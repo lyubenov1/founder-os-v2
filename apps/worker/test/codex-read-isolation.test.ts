@@ -270,7 +270,7 @@ it("allows a turn only for the verified version, platform and rules", () => {
   // The web app cannot know what runs and checks the declaration alone.
   expect(codexChatRefusal(undefined, declared)).toBeNull();
   expect(
-    codexChatRefusal({ ...running, platform: "linux-x64" }, declared),
+    codexChatRefusal({ ...running, platform: "another-platform" }, declared),
   ).not.toBeNull();
   expect(
     codexChatRefusal({ ...running, runtimeVersion: null }, declared),

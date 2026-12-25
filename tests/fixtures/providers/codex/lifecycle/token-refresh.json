@@ -1,0 +1,86 @@
+{
+  "scenario": "token-refresh",
+  "evidence": "live",
+  "transcript": [
+    {
+      "dir": "out",
+      "msg": {
+        "method": "account/read",
+        "id": 2,
+        "params": {
+          "refreshToken": true
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "remoteControl/status/changed",
+        "params": {
+          "status": "disabled",
+          "serverName": "<REDACTED>",
+          "installationId": "00000000-0000-4000-8000-000000000001",
+          "environmentId": null
+        },
+        "emittedAtMs": 946688315709
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "account/updated",
+        "params": {
+          "authMode": "chatgpt",
+          "planType": "<REDACTED>",
+          "reason": "workspaceRoutingReady"
+        },
+        "emittedAtMs": 946688316912
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "id": 2,
+        "result": {
+          "account": {
+            "type": "chatgpt",
+            "email": "<REDACTED>",
+            "planType": "<REDACTED>",
+            "workspaceName": null
+          },
+          "userId": "<REDACTED>",
+          "requiresOpenaiAuth": true,
+          "workspaceRouting": {
+            "chatgptAccountId": "<REDACTED>",
+            "backendOrigin": "https://chatgpt.com",
+            "accountRoutingOverride": "NO_CONSTRAINT"
+          }
+        }
+      }
+    }
+  ],
+  "notes": {
+    "codexVersion": "codex-cli 0.174.0",
+    "refreshed": "ok",
+    "credentialFileRewritten": true,
+    "accountUpdated": [
+      {
+        "authMode": "chatgpt"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "name": "account/read with refreshToken succeeds",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "still signed in with ChatGPT after refresh",
+      "pass": true,
+      "detail": {
+        "accountType": "chatgpt"
+      }
+    }
+  ]
+}

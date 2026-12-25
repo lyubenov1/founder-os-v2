@@ -1,0 +1,71 @@
+{
+  "description": "The provider process exits mid-turn after a tool started. Side effects may have happened.",
+  "source": "Synthetic. Normalized FounderOS events shaped after the codex-cli 0.174.0 generated schema and the recovery table. No live provider output.",
+  "expect": {
+    "valid": true,
+    "terminal": "run.interrupted"
+  },
+  "events": [
+    {
+      "contractVersion": 2,
+      "runId": "run_fixture_01",
+      "providerSessionId": "thr_redacted_01",
+      "providerEventId": "item_redacted_01",
+      "timestamp": "2026-12-10T12:00:01Z",
+      "type": "session.started",
+      "payload": {
+        "providerId": "codex-app-server",
+        "resumed": false,
+        "modelId": null
+      }
+    },
+    {
+      "contractVersion": 2,
+      "runId": "run_fixture_01",
+      "providerSessionId": "thr_redacted_01",
+      "providerTurnId": "turn_redacted_01",
+      "providerEventId": "item_redacted_02",
+      "timestamp": "2026-12-10T12:00:02Z",
+      "type": "tool.requested",
+      "payload": {
+        "toolCallId": "tool_01",
+        "toolName": "apply_patch",
+        "kind": "file_change",
+        "summary": "Edit a file in the sandbox directory"
+      }
+    },
+    {
+      "contractVersion": 2,
+      "runId": "run_fixture_01",
+      "providerSessionId": "thr_redacted_01",
+      "providerTurnId": "turn_redacted_01",
+      "providerEventId": "item_redacted_03",
+      "timestamp": "2026-12-10T12:00:03Z",
+      "type": "tool.started",
+      "payload": {
+        "toolCallId": "tool_01"
+      }
+    },
+    {
+      "contractVersion": 2,
+      "runId": "run_fixture_01",
+      "providerSessionId": "thr_redacted_01",
+      "providerTurnId": "turn_redacted_01",
+      "providerEventId": "item_redacted_04",
+      "timestamp": "2026-12-10T12:00:04Z",
+      "type": "run.interrupted",
+      "payload": {
+        "cause": "process_exited",
+        "sideEffects": "possible",
+        "usage": {
+          "tokens": {
+            "status": "unknown"
+          },
+          "cost": {
+            "status": "unknown"
+          }
+        }
+      }
+    }
+  ]
+}

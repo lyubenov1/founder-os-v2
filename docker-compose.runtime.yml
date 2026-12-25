@@ -1,0 +1,23 @@
+# The runtime creates and verifies these resources before Compose can attach
+# the container. Compose must not silently create or adopt them itself.
+services:
+  db:
+    environment:
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+    labels:
+      com.founderos.receipt: ${FOUNDEROS_RUNTIME_RECEIPT:?Run pnpm db:up instead of Compose}
+  db-test:
+    environment:
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+    labels:
+      com.founderos.receipt: ${FOUNDEROS_RUNTIME_RECEIPT:?Run pnpm db:up instead of Compose}
+networks:
+  default:
+    external: true
+    name: ${FOUNDEROS_RUNTIME_NETWORK:?Run pnpm db:up instead of Compose}
+volumes:
+  db-data:
+    external: true
+    name: ${FOUNDEROS_RUNTIME_VOLUME:?Run pnpm db:up instead of Compose}

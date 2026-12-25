@@ -1,0 +1,36 @@
+{
+  "description": "Sign-in is missing or expired before any output. Native App Server error code unauthorized.",
+  "source": "Synthetic. Normalized FounderOS events shaped after the codex-cli 0.174.0 generated schema and the recovery table. No live provider output.",
+  "expect": {
+    "valid": true,
+    "terminal": "run.failed",
+    "billingStatus": "sign_in_required"
+  },
+  "events": [
+    {
+      "contractVersion": 2,
+      "runId": "run_fixture_01",
+      "providerEventId": "item_redacted_01",
+      "timestamp": "2026-12-10T12:00:01Z",
+      "type": "run.failed",
+      "payload": {
+        "error": {
+          "code": "auth_required",
+          "message": "Sign-in is required. Open the official sign-in flow.",
+          "retryable": false,
+          "providerCode": "unauthorized",
+          "retryAfter": null
+        },
+        "sideEffects": "none",
+        "usage": {
+          "tokens": {
+            "status": "unknown"
+          },
+          "cost": {
+            "status": "unknown"
+          }
+        }
+      }
+    }
+  ]
+}

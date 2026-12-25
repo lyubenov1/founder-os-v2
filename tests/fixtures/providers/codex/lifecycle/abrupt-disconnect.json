@@ -1,0 +1,112 @@
+{
+  "scenario": "abrupt-disconnect",
+  "evidence": "live",
+  "transcript": [
+    {
+      "dir": "out",
+      "msg": {
+        "method": "initialize",
+        "id": 1,
+        "params": {
+          "clientInfo": {
+            "name": "founderos_smoke",
+            "version": "0.1.0"
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "id": 1,
+        "result": {
+          "userAgent": "<REDACTED>",
+          "codexHome": "<REDACTED>",
+          "platformFamily": "unix",
+          "platformOs": "macos"
+        }
+      }
+    },
+    {
+      "dir": "out",
+      "msg": {
+        "method": "initialized",
+        "params": {}
+      }
+    },
+    {
+      "dir": "out",
+      "msg": {
+        "method": "model/list",
+        "id": 2,
+        "params": {}
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "remoteControl/status/changed",
+        "params": {
+          "status": "disabled",
+          "serverName": "<REDACTED>",
+          "installationId": "00000000-0000-4000-8000-000000000001",
+          "environmentId": null
+        },
+        "emittedAtMs": 946684819453
+      }
+    }
+  ],
+  "notes": {
+    "codexVersion": "codex-cli 0.174.0",
+    "outcome": {
+      "ok": false,
+      "error": {
+        "name": "RpcDisconnectedError",
+        "message": "connection closed before model/list completed"
+      }
+    },
+    "exit": {
+      "code": null,
+      "signal": "SIGKILL"
+    },
+    "afterClose": {
+      "ok": false,
+      "error": {
+        "name": "RpcDisconnectedError",
+        "message": "connection closed before account/read completed"
+      }
+    }
+  },
+  "checks": [
+    {
+      "name": "process reports the kill signal",
+      "pass": true,
+      "detail": {
+        "code": null,
+        "signal": "SIGKILL"
+      }
+    },
+    {
+      "name": "pending request fails as disconnected or completes",
+      "pass": true,
+      "detail": {
+        "ok": false,
+        "error": {
+          "name": "RpcDisconnectedError",
+          "message": "connection closed before model/list completed"
+        }
+      }
+    },
+    {
+      "name": "requests after close fail as disconnected",
+      "pass": true,
+      "detail": {
+        "ok": false,
+        "error": {
+          "name": "RpcDisconnectedError",
+          "message": "connection closed before account/read completed"
+        }
+      }
+    }
+  ]
+}

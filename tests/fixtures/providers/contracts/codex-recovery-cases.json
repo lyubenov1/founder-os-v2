@@ -1,0 +1,92 @@
+{
+  "description": "Synthetic recovery cases. The plan-scope-missing case has no native code; FounderOS detects it from its own OAuth grant and reports plan_consent_required directly. The HTTP 401 forms and the retried upstream stream disconnect follow behaviour observed live.",
+  "cases": [
+    {
+      "signal": "Native unauthorized",
+      "nativeCode": "unauthorized",
+      "code": "auth_required",
+      "billingStatus": "sign_in_required"
+    },
+    {
+      "signal": "subscription_sharing_user_not_eligible",
+      "nativeCode": "subscription_sharing_user_not_eligible",
+      "code": "not_eligible",
+      "billingStatus": "not_eligible"
+    },
+    {
+      "signal": "Native usageLimitExceeded",
+      "nativeCode": "usageLimitExceeded",
+      "code": "usage_limit",
+      "billingStatus": "usage_limited"
+    },
+    {
+      "signal": "subscription_sharing_usage_limit_exceeded",
+      "nativeCode": "subscription_sharing_usage_limit_exceeded",
+      "code": "usage_limit",
+      "billingStatus": "usage_limited"
+    },
+    {
+      "signal": "subscription_sharing_usage_unavailable",
+      "nativeCode": "subscription_sharing_usage_unavailable",
+      "code": "temporarily_unavailable",
+      "billingStatus": "temporarily_unavailable",
+      "retryable": true
+    },
+    {
+      "signal": "Unrecognized native code",
+      "nativeCode": "somethingNew",
+      "code": "unknown",
+      "billingStatus": null
+    },
+    {
+      "signal": "No native code",
+      "nativeCode": null,
+      "code": "unknown",
+      "billingStatus": null
+    },
+    {
+      "signal": "Live: missing sign-in, retried stream disconnect with HTTP 401",
+      "nativeCode": "responseStreamDisconnected",
+      "httpStatusCode": 401,
+      "code": "auth_required",
+      "billingStatus": "sign_in_required"
+    },
+    {
+      "signal": "Live: missing sign-in or local sign-out, final httpConnectionFailed with HTTP 401",
+      "nativeCode": "httpConnectionFailed",
+      "httpStatusCode": 401,
+      "code": "auth_required",
+      "billingStatus": "sign_in_required"
+    },
+    {
+      "signal": "responseStreamConnectionFailed with HTTP 401",
+      "nativeCode": "responseStreamConnectionFailed",
+      "httpStatusCode": 401,
+      "code": "auth_required",
+      "billingStatus": "sign_in_required"
+    },
+    {
+      "signal": "Upstream stream disconnect without an HTTP status",
+      "nativeCode": "responseStreamDisconnected",
+      "httpStatusCode": null,
+      "code": "temporarily_unavailable",
+      "billingStatus": "temporarily_unavailable",
+      "retryable": true
+    },
+    {
+      "signal": "httpConnectionFailed with HTTP 500",
+      "nativeCode": "httpConnectionFailed",
+      "httpStatusCode": 500,
+      "code": "temporarily_unavailable",
+      "billingStatus": "temporarily_unavailable",
+      "retryable": true
+    },
+    {
+      "signal": "HTTP 401 on a code that carries no HTTP status",
+      "nativeCode": "usageLimitExceeded",
+      "httpStatusCode": 401,
+      "code": "usage_limit",
+      "billingStatus": "usage_limited"
+    }
+  ]
+}

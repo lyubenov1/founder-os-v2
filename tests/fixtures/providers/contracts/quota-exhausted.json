@@ -1,0 +1,64 @@
+{
+  "description": "Plan usage is exhausted mid-turn. Native App Server error code usageLimitExceeded.",
+  "source": "Synthetic. Normalized FounderOS events shaped after the codex-cli 0.174.0 generated schema and the recovery table. No live provider output.",
+  "expect": {
+    "valid": true,
+    "terminal": "run.failed",
+    "billingStatus": "usage_limited"
+  },
+  "events": [
+    {
+      "contractVersion": 2,
+      "runId": "run_fixture_01",
+      "providerSessionId": "thr_redacted_01",
+      "providerEventId": "item_redacted_01",
+      "timestamp": "2026-12-10T12:00:01Z",
+      "type": "session.started",
+      "payload": {
+        "providerId": "codex-app-server",
+        "resumed": false,
+        "modelId": null
+      }
+    },
+    {
+      "contractVersion": 2,
+      "runId": "run_fixture_01",
+      "providerSessionId": "thr_redacted_01",
+      "providerTurnId": "turn_redacted_01",
+      "providerEventId": "item_redacted_02",
+      "timestamp": "2026-12-10T12:00:02Z",
+      "type": "message.delta",
+      "payload": {
+        "messageId": "msg_01",
+        "text": "Partial "
+      }
+    },
+    {
+      "contractVersion": 2,
+      "runId": "run_fixture_01",
+      "providerSessionId": "thr_redacted_01",
+      "providerTurnId": "turn_redacted_01",
+      "providerEventId": "item_redacted_03",
+      "timestamp": "2026-12-10T12:00:03Z",
+      "type": "run.failed",
+      "payload": {
+        "error": {
+          "code": "usage_limit",
+          "message": "Plan usage limit reached. See ChatGPT usage settings.",
+          "retryable": false,
+          "providerCode": "usageLimitExceeded",
+          "retryAfter": "2026-12-10T17:00:00Z"
+        },
+        "sideEffects": "none",
+        "usage": {
+          "tokens": {
+            "status": "unknown"
+          },
+          "cost": {
+            "status": "unknown"
+          }
+        }
+      }
+    }
+  ]
+}

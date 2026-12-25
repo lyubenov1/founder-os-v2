@@ -1,0 +1,29 @@
+{
+  "name": "@founderos/web",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "build": "NEXT_TELEMETRY_DISABLED=1 next build",
+    "typecheck": "tsc --project tsconfig.json"
+  },
+  "dependencies": {
+    "@founderos/agents": "workspace:*",
+    "@founderos/core": "workspace:*",
+    "@founderos/database": "workspace:*",
+    "@founderos/knowledge": "workspace:*",
+    "@founderos/providers": "workspace:*",
+    "@founderos/security": "workspace:*",
+    "@founderos/worker": "workspace:*",
+    "lucide-react": "1.89.0",
+    "markdown-it": "15.1.0",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0"
+  }
+}

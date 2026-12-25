@@ -1,0 +1,19 @@
+{
+  "name": "@founderos/core",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    "./workspace-location": {
+      "types": "./dist/workspace-location.d.ts",
+      "default": "./dist/workspace-location.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.build.json",
+    "typecheck": "tsc --project tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

@@ -1,0 +1,193 @@
+{
+  "description": "Payloads the contract must reject. Values containing SECRET_MARKER must never appear in the rejection.",
+  "source": "Synthetic. Normalized FounderOS events shaped after the codex-cli 0.174.0 generated schema and the recovery table. No live provider output.",
+  "secretMarker": "SECRET_MARKER_must_not_be_echoed",
+  "cases": [
+    {
+      "name": "unknown event type",
+      "expectCode": "invalid_payload",
+      "payload": {
+        "contractVersion": 2,
+        "runId": "run_fixture_01",
+        "providerSessionId": "thr_redacted_01",
+        "providerTurnId": "turn_redacted_01",
+        "providerEventId": "item_redacted_04",
+        "timestamp": "2026-12-10T12:00:04Z",
+        "type": "message.secret",
+        "payload": {
+          "messageId": "msg_01",
+          "text": "ok"
+        }
+      }
+    },
+    {
+      "name": "newer contract version",
+      "expectCode": "contract_version_unsupported",
+      "payload": {
+        "contractVersion": 3,
+        "runId": "run_fixture_01",
+        "providerSessionId": "thr_redacted_01",
+        "providerTurnId": "turn_redacted_01",
+        "providerEventId": "item_redacted_04",
+        "timestamp": "2026-12-10T12:00:04Z",
+        "type": "message.delta",
+        "payload": {
+          "messageId": "msg_01",
+          "text": "ok"
+        }
+      }
+    },
+    {
+      "name": "missing run ID",
+      "expectCode": "invalid_payload",
+      "payload": {
+        "contractVersion": 2,
+        "providerSessionId": "thr_redacted_01",
+        "providerTurnId": "turn_redacted_01",
+        "providerEventId": "item_redacted_04",
+        "timestamp": "2026-12-10T12:00:04Z",
+        "type": "message.delta",
+        "payload": {
+          "messageId": "msg_01",
+          "text": "ok"
+        }
+      }
+    },
+    {
+      "name": "extra payload key carrying a secret",
+      "expectCode": "invalid_payload",
+      "payload": {
+        "contractVersion": 2,
+        "runId": "run_fixture_01",
+        "providerSessionId": "thr_redacted_01",
+        "providerTurnId": "turn_redacted_01",
+        "providerEventId": "item_redacted_04",
+        "timestamp": "2026-12-10T12:00:04Z",
+        "type": "message.delta",
+        "payload": {
+          "messageId": "msg_01",
+          "text": "ok",
+          "apiKey": "SECRET_MARKER_must_not_be_echoed"
+        }
+      }
+    },
+    {
+      "name": "extra envelope key with raw native payload",
+      "expectCode": "invalid_payload",
+      "payload": {
+        "contractVersion": 2,
+        "runId": "run_fixture_01",
+        "providerSessionId": "thr_redacted_01",
+        "providerTurnId": "turn_redacted_01",
+        "providerEventId": "item_redacted_04",
+        "timestamp": "2026-12-10T12:00:04Z",
+        "type": "message.delta",
+        "payload": {
+          "messageId": "msg_01",
+          "text": "ok"
+        },
+        "raw": {
+          "token": "SECRET_MARKER_must_not_be_echoed"
+        }
+      }
+    },
+    {
+      "name": "timestamp without offset",
+      "expectCode": "invalid_payload",
+      "payload": {
+        "contractVersion": 2,
+        "runId": "run_fixture_01",
+        "providerSessionId": "thr_redacted_01",
+        "providerTurnId": "turn_redacted_01",
+        "providerEventId": "item_redacted_04",
+        "timestamp": "2026-12-10 12:00:00",
+        "type": "message.delta",
+        "payload": {
+          "messageId": "msg_01",
+          "text": "ok"
+        }
+      }
+    },
+    {
+      "name": "identifier with path characters",
+      "expectCode": "invalid_payload",
+      "payload": {
+        "contractVersion": 2,
+        "runId": "../SECRET_MARKER_must_not_be_echoed",
+        "providerSessionId": "thr_redacted_01",
+        "providerTurnId": "turn_redacted_01",
+        "providerEventId": "item_redacted_04",
+        "timestamp": "2026-12-10T12:00:04Z",
+        "type": "message.delta",
+        "payload": {
+          "messageId": "msg_01",
+          "text": "ok"
+        }
+      }
+    },
+    {
+      "name": "empty delta",
+      "expectCode": "invalid_payload",
+      "payload": {
+        "contractVersion": 2,
+        "runId": "run_fixture_01",
+        "providerSessionId": "thr_redacted_01",
+        "providerTurnId": "turn_redacted_01",
+        "providerEventId": "item_redacted_04",
+        "timestamp": "2026-12-10T12:00:04Z",
+        "type": "message.delta",
+        "payload": {
+          "messageId": "msg_01",
+          "text": ""
+        }
+      }
+    },
+    {
+      "name": "usage reported as a bare number",
+      "expectCode": "invalid_payload",
+      "payload": {
+        "contractVersion": 2,
+        "runId": "run_fixture_01",
+        "providerSessionId": "thr_redacted_01",
+        "providerTurnId": "turn_redacted_01",
+        "providerEventId": "item_redacted_04",
+        "timestamp": "2026-12-10T12:00:04Z",
+        "type": "usage.updated",
+        "payload": {
+          "usage": 0
+        }
+      }
+    },
+    {
+      "name": "approval with an uppercase hash",
+      "expectCode": "invalid_payload",
+      "payload": {
+        "contractVersion": 2,
+        "runId": "run_fixture_01",
+        "providerSessionId": "thr_redacted_01",
+        "providerTurnId": "turn_redacted_01",
+        "providerEventId": "item_redacted_04",
+        "timestamp": "2026-12-10T12:00:04Z",
+        "type": "approval.requested",
+        "payload": {
+          "approvalId": "apr_01",
+          "providerRequestId": "req_01",
+          "kind": "command",
+          "summary": "x",
+          "actionHash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "expiresAt": null
+        }
+      }
+    },
+    {
+      "name": "not an object",
+      "expectCode": "invalid_payload",
+      "payload": "SECRET_MARKER_must_not_be_echoed"
+    },
+    {
+      "name": "null",
+      "expectCode": "invalid_payload",
+      "payload": null
+    }
+  ]
+}

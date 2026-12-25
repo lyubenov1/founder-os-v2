@@ -1,0 +1,23 @@
+{
+  "scenario": "account",
+  "evidence": "live",
+  "transcript": [],
+  "notes": {
+    "codexVersion": "codex-cli 0.174.0",
+    "platformOs": "macos",
+    "accountType": "chatgpt",
+    "planType": "<REDACTED>",
+    "requiresOpenaiAuth": true,
+    "rateLimitsRead": true,
+    "ordinaryUsageAllowed": true
+  },
+  "checks": [
+    {
+      "name": "signed in with ChatGPT (plan mode)",
+      "pass": true,
+      "detail": {
+        "accountType": "chatgpt"
+      }
+    }
+  ]
+}

@@ -1,0 +1,153 @@
+{
+  "description": "Streamed reply with tool use, reported token usage and a completed terminal event.",
+  "source": "Synthetic. Normalized FounderOS events shaped after the codex-cli 0.174.0 generated schema and the recovery table. No live provider output.",
+  "expect": {
+    "valid": true,
+    "terminal": "run.completed"
+  },
+  "events": [
+    {
+      "contractVersion": 2,
+      "runId": "run_fixture_01",
+      "providerSessionId": "thr_redacted_01",
+      "providerEventId": "item_redacted_01",
+      "timestamp": "2026-12-10T12:00:01Z",
+      "type": "session.started",
+      "payload": {
+        "providerId": "codex-app-server",
+        "resumed": false,
+        "modelId": null
+      }
+    },
+    {
+      "contractVersion": 2,
+      "runId": "run_fixture_01",
+      "providerSessionId": "thr_redacted_01",
+      "providerTurnId": "turn_redacted_01",
+      "providerEventId": "item_redacted_02",
+      "timestamp": "2026-12-10T12:00:02Z",
+      "type": "message.delta",
+      "payload": {
+        "messageId": "msg_01",
+        "text": "Checking the "
+      }
+    },
+    {
+      "contractVersion": 2,
+      "runId": "run_fixture_01",
+      "providerSessionId": "thr_redacted_01",
+      "providerTurnId": "turn_redacted_01",
+      "providerEventId": "item_redacted_03",
+      "timestamp": "2026-12-10T12:00:03Z",
+      "type": "message.delta",
+      "payload": {
+        "messageId": "msg_01",
+        "text": "workspace."
+      }
+    },
+    {
+      "contractVersion": 2,
+      "runId": "run_fixture_01",
+      "providerSessionId": "thr_redacted_01",
+      "providerTurnId": "turn_redacted_01",
+      "providerEventId": "item_redacted_04",
+      "timestamp": "2026-12-10T12:00:04Z",
+      "type": "tool.requested",
+      "payload": {
+        "toolCallId": "tool_01",
+        "toolName": "list_files",
+        "kind": "command",
+        "summary": "List files in the sandbox directory"
+      }
+    },
+    {
+      "contractVersion": 2,
+      "runId": "run_fixture_01",
+      "providerSessionId": "thr_redacted_01",
+      "providerTurnId": "turn_redacted_01",
+      "providerEventId": "item_redacted_05",
+      "timestamp": "2026-12-10T12:00:05Z",
+      "type": "tool.started",
+      "payload": {
+        "toolCallId": "tool_01"
+      }
+    },
+    {
+      "contractVersion": 2,
+      "runId": "run_fixture_01",
+      "providerSessionId": "thr_redacted_01",
+      "providerTurnId": "turn_redacted_01",
+      "providerEventId": "item_redacted_06",
+      "timestamp": "2026-12-10T12:00:06Z",
+      "type": "tool.completed",
+      "payload": {
+        "toolCallId": "tool_01",
+        "summary": "3 files listed",
+        "artifactId": null
+      }
+    },
+    {
+      "contractVersion": 2,
+      "runId": "run_fixture_01",
+      "providerSessionId": "thr_redacted_01",
+      "providerTurnId": "turn_redacted_01",
+      "providerEventId": "item_redacted_07",
+      "timestamp": "2026-12-10T12:00:07Z",
+      "type": "message.completed",
+      "payload": {
+        "messageId": "msg_01",
+        "text": "Checking the workspace."
+      }
+    },
+    {
+      "contractVersion": 2,
+      "runId": "run_fixture_01",
+      "providerSessionId": "thr_redacted_01",
+      "providerTurnId": "turn_redacted_01",
+      "providerEventId": "item_redacted_08",
+      "timestamp": "2026-12-10T12:00:08Z",
+      "type": "usage.updated",
+      "payload": {
+        "usage": {
+          "tokens": {
+            "status": "reported",
+            "scope": "turn",
+            "inputTokens": 1200,
+            "cachedInputTokens": 0,
+            "outputTokens": 85,
+            "reasoningOutputTokens": 40,
+            "totalTokens": 1325
+          },
+          "cost": {
+            "status": "unknown"
+          }
+        }
+      }
+    },
+    {
+      "contractVersion": 2,
+      "runId": "run_fixture_01",
+      "providerSessionId": "thr_redacted_01",
+      "providerTurnId": "turn_redacted_01",
+      "providerEventId": "item_redacted_09",
+      "timestamp": "2026-12-10T12:00:09Z",
+      "type": "run.completed",
+      "payload": {
+        "usage": {
+          "tokens": {
+            "status": "reported",
+            "scope": "turn",
+            "inputTokens": 1200,
+            "cachedInputTokens": 0,
+            "outputTokens": 85,
+            "reasoningOutputTokens": 40,
+            "totalTokens": 1325
+          },
+          "cost": {
+            "status": "unknown"
+          }
+        }
+      }
+    }
+  ]
+}

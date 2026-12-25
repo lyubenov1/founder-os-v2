@@ -1,0 +1,4 @@
+import { chatApi } from "../../../../src/chat/live";
+
+export const dynamic = "force-dynamic";
+export const GET = chatApi.getBranch;

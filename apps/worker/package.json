@@ -1,0 +1,37 @@
+{
+  "name": "@founderos/worker",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    "./fixture-provider": {
+      "types": "./dist/fixture-provider.d.ts",
+      "default": "./dist/fixture-provider.js"
+    },
+    "./health": {
+      "types": "./dist/health.d.ts",
+      "default": "./dist/health.js"
+    },
+    "./queue": {
+      "types": "./dist/queue.d.ts",
+      "default": "./dist/queue.js"
+    },
+    "./runs": {
+      "types": "./dist/runs.d.ts",
+      "default": "./dist/runs.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.build.json",
+    "typecheck": "tsc --project tsconfig.json"
+  },
+  "dependencies": {
+    "@founderos/agents": "workspace:*",
+    "@founderos/core": "workspace:*",
+    "@founderos/database": "workspace:*",
+    "@founderos/providers": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "pg-boss": "12.41.0",
+    "zod": "4.6.7"
+  }
+}

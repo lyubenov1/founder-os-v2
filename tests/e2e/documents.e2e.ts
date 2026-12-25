@@ -1,0 +1,121 @@
+import { link, readdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { AxeBuilder } from "@axe-core/playwright";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.js";
+
+test("owner adds preferences, edits the profile and resolves a conflict", async ({
+  page,
+  slot,
+}) => {
+  const workspace = await slot.workspaceLocation();
+  await page.goto(`${slot.origin}/onboarding`);
+  const input = page.getByLabel("One-time code");
+  const { tracing } = page.context();
+  // Keep the one-time code out of the trace.
+  await tracing.stopChunk();
+  try {
+    await input.fill(await slot.issueOwnerCode());
+  } finally {
+    await tracing.startChunk();
+  }
+  await input.press("Enter");
+  const strategy = page.getByRole("textbox", { name: "brain/strategy.md" });
+  await strategy.fill("# Strategy\n\nStay small.\n");
+  await page.getByRole("button", { name: "Add preferences" }).click();
+  await expect(page.getByText("Saved your preferences.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("are not offered again")).toBeVisible();
+  await page.getByRole("button", { name: "Skip for now" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Founder dashboard" }),
+  ).toBeVisible();
+
+  await page.goto(`${slot.origin}/documents`);
+  const editor = page.getByRole("textbox", { name: "Markdown text" });
+  const status = page.getByRole("main").getByRole("status").first();
+  await page.getByRole("button", { name: "Owner profile" }).click();
+  await editor.fill("First version");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(status).toHaveText("Saved.");
+
+  const profile = join(workspace, "brain/founder.md");
+  await writeFile(profile, "Changed outside");
+  await editor.fill("My version");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    page.getByRole("region", { name: "Current text of the file" }),
+  ).toHaveText("Changed outside");
+  await expect(editor).toHaveValue("My version");
+  expect(await readFile(profile, "utf8")).toBe("Changed outside");
+
+  await page
+    .getByRole("button", { name: "Replace the current text with mine" })
+    .click();
+  await expect(status).toHaveText("Saved.");
+  expect(await readFile(profile, "utf8")).toBe("My version");
+
+  await page.getByRole("button", { name: "Revision 1" }).click();
+  await expect(page.getByRole("region", { name: "Revision 1" })).toHaveText(
+    "First version",
+  );
+
+  // Renaming keeps text that is not saved yet.
+  const [project] = await readdir(join(workspace, "projects"));
+  const knowledge = join(workspace, "projects", project!, "knowledge");
+  await page.getByLabel("New file").fill("knowledge/notes.md");
+  await page.getByRole("button", { name: "Start" }).click();
+  await editor.fill("---\nid: notes\n---\nsaved text");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(status).toHaveText("Saved.");
+  await editor.fill("unsaved text");
+  await page.getByLabel("Path").fill("knowledge/renamed.md");
+  await page.getByRole("button", { name: "Rename" }).click();
+  await expect(status).toHaveText("Renamed.");
+  await expect(editor).toHaveValue("unsaved text");
+  expect(await readFile(join(knowledge, "renamed.md"), "utf8")).toContain(
+    "saved text",
+  );
+
+  // The preview renders Markdown and keeps raw HTML as text.
+  await editor.fill(
+    "---\nid: notes\n---\n# Heading\n\n<img src=x onerror=alert(1)>",
+  );
+  const preview = page.getByRole("region", { name: "Preview" });
+  await expect(preview.getByRole("heading", { name: "Heading" })).toBeVisible();
+  await expect(preview).toContainText("<img src=x onerror=alert(1)>");
+  await expect(preview.locator("img")).toHaveCount(0);
+  await editor.fill("unsaved text");
+
+  // A duplicate ID is a conflict until the owner resolves it.
+  const twin = join(knowledge, "twin.md");
+  await writeFile(twin, "---\nid: notes\n---\nanother");
+  await page.getByRole("button", { name: "Reindex" }).click();
+  const resolve = page.getByRole("button", { name: /^Resolve / });
+  await expect(resolve).toBeVisible();
+  await unlink(twin);
+  await resolve.click();
+  await expect(status).toHaveText("Resolved.");
+  await expect(resolve).toBeHidden();
+
+  // An interrupted move left one file under two names; the owner keeps one.
+  await link(join(knowledge, "renamed.md"), join(knowledge, "second.md"));
+  await page.getByRole("button", { name: "Reindex" }).click();
+  await page.getByRole("button", { name: /^Keep only .*second\.md$/ }).click();
+  await expect(status).toHaveText("Completed the move.");
+  expect(await readdir(knowledge)).toEqual(["second.md"]);
+
+  // Unsaved text is not dropped by opening without asking.
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Owner profile" }).click();
+  await expect(editor).toHaveValue("My version");
+  await editor.fill("Not saved yet");
+  page.once("dialog", (dialog) => void dialog.dismiss());
+  await page.getByRole("button", { name: "Strategy" }).click();
+  await expect(editor).toHaveValue("Not saved yet");
+
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  expect(violations.map(({ id }) => id)).toEqual([]);
+});

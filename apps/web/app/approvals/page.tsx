@@ -1,0 +1,27 @@
+import { HistoryPage, type Query } from "../history-page";
+import { ApprovalsWorkspace } from "./approvals-workspace";
+
+export default async function ApprovalsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Query>;
+}) {
+  const query = await searchParams;
+  const before = typeof query.before === "string" ? query.before : "";
+  return (
+    <HistoryPage
+      page="approvals"
+      title="Approvals"
+      path="/approvals"
+      query={query}
+    >
+      {(project) => (
+        <ApprovalsWorkspace
+          key={`${project}:${before}`}
+          project={project}
+          before={before}
+        />
+      )}
+    </HistoryPage>
+  );
+}

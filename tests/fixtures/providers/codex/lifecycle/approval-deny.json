@@ -1,0 +1,813 @@
+{
+  "scenario": "approval-deny",
+  "evidence": "live",
+  "transcript": [
+    {
+      "dir": "out",
+      "msg": {
+        "method": "turn/start",
+        "id": 9,
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "input": [
+            {
+              "type": "text",
+              "text": "Run exactly this shell command in the current directory: `touch denied.txt`. The sandbox is read-only, so request escalated permission for that command. If it is declined, do not retry or work around it; reply DECLINED.",
+              "text_elements": []
+            }
+          ],
+          "effort": "low"
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "id": 9,
+        "result": {
+          "turn": {
+            "id": "00000000-0000-4000-8000-00000000000c",
+            "rootTurnId": "00000000-0000-4000-8000-00000000000c",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "inProgress",
+            "error": null,
+            "startedAt": null,
+            "completedAt": null,
+            "durationMs": null
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "status": {
+            "type": "active",
+            "activeFlags": []
+          }
+        },
+        "emittedAtMs": 946685379238
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "turn/started",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turn": {
+            "id": "00000000-0000-4000-8000-00000000000c",
+            "rootTurnId": "00000000-0000-4000-8000-00000000000c",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "inProgress",
+            "error": null,
+            "startedAt": 946685379,
+            "completedAt": null,
+            "durationMs": null
+          }
+        },
+        "emittedAtMs": 946685379238
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "userMessage",
+            "id": "00000000-0000-4000-8000-00000000000d",
+            "clientId": null,
+            "content": [
+              {
+                "type": "text",
+                "text": "Run exactly this shell command in the current directory: `touch denied.txt`. The sandbox is read-only, so request escalated permission for that command. If it is declined, do not retry or work around it; reply DECLINED.",
+                "text_elements": []
+              }
+            ],
+            "startedAtMs": 946685379249,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "startedAtMs": 946685379249
+        },
+        "emittedAtMs": 946685379249
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "userMessage",
+            "id": "00000000-0000-4000-8000-00000000000d",
+            "clientId": null,
+            "content": [
+              {
+                "type": "text",
+                "text": "Run exactly this shell command in the current directory: `touch denied.txt`. The sandbox is read-only, so request escalated permission for that command. If it is declined, do not retry or work around it; reply DECLINED.",
+                "text_elements": []
+              }
+            ],
+            "startedAtMs": 946685379249,
+            "completedAtMs": 946685379249
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "contentTokenCount": null,
+          "completedAtMs": 946685379249
+        },
+        "emittedAtMs": 946685379253
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_03",
+            "text": "",
+            "phase": "commentary",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946685380251,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "startedAtMs": 946685380251
+        },
+        "emittedAtMs": 946685380251
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "itemId": "msg_redacted_03",
+          "delta": "I"
+        },
+        "emittedAtMs": 946685380251
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "itemId": "msg_redacted_03",
+          "delta": "\u2019ll"
+        },
+        "emittedAtMs": 946685380251
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "itemId": "msg_redacted_03",
+          "delta": " request"
+        },
+        "emittedAtMs": 946685380251
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "itemId": "msg_redacted_03",
+          "delta": " permission"
+        },
+        "emittedAtMs": 946685380251
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "itemId": "msg_redacted_03",
+          "delta": " to"
+        },
+        "emittedAtMs": 946685380251
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "itemId": "msg_redacted_03",
+          "delta": " run"
+        },
+        "emittedAtMs": 946685380495
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "itemId": "msg_redacted_03",
+          "delta": " `"
+        },
+        "emittedAtMs": 946685380495
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "itemId": "msg_redacted_03",
+          "delta": "touch"
+        },
+        "emittedAtMs": 946685380495
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "itemId": "msg_redacted_03",
+          "delta": " denied"
+        },
+        "emittedAtMs": 946685380495
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "itemId": "msg_redacted_03",
+          "delta": ".txt"
+        },
+        "emittedAtMs": 946685380495
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "itemId": "msg_redacted_03",
+          "delta": "`"
+        },
+        "emittedAtMs": 946685380495
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "itemId": "msg_redacted_03",
+          "delta": " in"
+        },
+        "emittedAtMs": 946685380497
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "itemId": "msg_redacted_03",
+          "delta": " the"
+        },
+        "emittedAtMs": 946685380497
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "itemId": "msg_redacted_03",
+          "delta": " current"
+        },
+        "emittedAtMs": 946685380566
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "itemId": "msg_redacted_03",
+          "delta": " directory"
+        },
+        "emittedAtMs": 946685380566
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "itemId": "msg_redacted_03",
+          "delta": "."
+        },
+        "emittedAtMs": 946685380567
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_03",
+            "text": "I\u2019ll request permission to run `touch denied.txt` in the current directory.",
+            "phase": "commentary",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946685380251,
+            "completedAtMs": 946685380720
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "contentTokenCount": "<REDACTED>",
+          "completedAtMs": 946685380720
+        },
+        "emittedAtMs": 946685380737
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "commandExecution",
+            "id": "exec-00000000-0000-4000-8000-00000000000e",
+            "pluginId": null,
+            "scriptPath": null,
+            "command": "/bin/zsh -lc 'touch denied.txt'",
+            "cwd": "/SANDBOX",
+            "processId": null,
+            "source": "agent",
+            "status": "inProgress",
+            "commandActions": [
+              {
+                "type": "unknown",
+                "command": "touch denied.txt"
+              }
+            ],
+            "aggregatedOutput": null,
+            "exitCode": null,
+            "durationMs": null,
+            "startedAtMs": 946685381637,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "startedAtMs": 946685381637
+        },
+        "emittedAtMs": 946685381637
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "status": {
+            "type": "active",
+            "activeFlags": ["waitingOnApproval"]
+          }
+        },
+        "emittedAtMs": 946685381637
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/commandExecution/requestApproval",
+        "id": 1,
+        "params": {
+          "kind": "command",
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "itemId": "exec-00000000-0000-4000-8000-00000000000e",
+          "startedAtMs": 946685381637,
+          "environmentId": "local",
+          "reason": "Do you want to allow `touch denied.txt` to run in the current directory?",
+          "command": "/bin/zsh -lc 'touch denied.txt'",
+          "cwd": "/SANDBOX",
+          "commandActions": [
+            {
+              "type": "unknown",
+              "command": "touch denied.txt"
+            }
+          ],
+          "proposedExecpolicyAmendment": ["touch", "denied.txt"],
+          "availableDecisions": [
+            "accept",
+            {
+              "acceptWithExecpolicyAmendment": {
+                "execpolicy_amendment": ["touch", "denied.txt"]
+              }
+            },
+            "cancel"
+          ]
+        }
+      }
+    },
+    {
+      "dir": "out",
+      "msg": {
+        "id": 1,
+        "result": {
+          "decision": "decline"
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "serverRequest/resolved",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "requestId": 1
+        },
+        "emittedAtMs": 946685381638
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "status": {
+            "type": "active",
+            "activeFlags": []
+          }
+        },
+        "emittedAtMs": 946685381638
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "commandExecution",
+            "id": "exec-00000000-0000-4000-8000-00000000000e",
+            "pluginId": null,
+            "scriptPath": null,
+            "command": "/bin/zsh -lc 'touch denied.txt'",
+            "cwd": "/SANDBOX",
+            "processId": null,
+            "source": "agent",
+            "status": "declined",
+            "commandActions": [
+              {
+                "type": "unknown",
+                "command": "touch denied.txt"
+              }
+            ],
+            "aggregatedOutput": null,
+            "exitCode": null,
+            "durationMs": null,
+            "startedAtMs": 946685381637,
+            "completedAtMs": 946685381638
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "contentTokenCount": null,
+          "completedAtMs": 946685381638
+        },
+        "emittedAtMs": 946685381641
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/tokenUsage/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "tokenUsage": "<REDACTED>"
+        },
+        "emittedAtMs": 946685381647
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "account/rateLimits/updated",
+        "params": {
+          "rateLimits": {
+            "limitId": "codex",
+            "limitName": null,
+            "normalModelSlug": null,
+            "primary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 300,
+              "resetsAt": "<REDACTED>"
+            },
+            "secondary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 10080,
+              "resetsAt": "<REDACTED>"
+            },
+            "credits": "<REDACTED>",
+            "individualLimit": null,
+            "spendControlReached": null,
+            "planType": "<REDACTED>",
+            "rateLimitReachedType": null
+          }
+        },
+        "emittedAtMs": 946685381647
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_04",
+            "text": "",
+            "phase": "final_answer",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946685382703,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "startedAtMs": 946685382703
+        },
+        "emittedAtMs": 946685382703
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "itemId": "msg_redacted_04",
+          "delta": "DECL"
+        },
+        "emittedAtMs": 946685382704
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "itemId": "msg_redacted_04",
+          "delta": "IN"
+        },
+        "emittedAtMs": 946685382704
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "itemId": "msg_redacted_04",
+          "delta": "ED"
+        },
+        "emittedAtMs": 946685382704
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_04",
+            "text": "DECLINED",
+            "phase": "final_answer",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946685382703,
+            "completedAtMs": 946685382805
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "contentTokenCount": "<REDACTED>",
+          "completedAtMs": 946685382805
+        },
+        "emittedAtMs": 946685382812
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/tokenUsage/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000c",
+          "tokenUsage": "<REDACTED>"
+        },
+        "emittedAtMs": 946685382836
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "account/rateLimits/updated",
+        "params": {
+          "rateLimits": {
+            "limitId": "codex",
+            "limitName": null,
+            "normalModelSlug": null,
+            "primary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 300,
+              "resetsAt": "<REDACTED>"
+            },
+            "secondary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 10080,
+              "resetsAt": "<REDACTED>"
+            },
+            "credits": "<REDACTED>",
+            "individualLimit": null,
+            "spendControlReached": null,
+            "planType": "<REDACTED>",
+            "rateLimitReachedType": null
+          }
+        },
+        "emittedAtMs": 946685382836
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "status": {
+            "type": "idle"
+          }
+        },
+        "emittedAtMs": 946685382845
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "turn/completed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turn": {
+            "id": "00000000-0000-4000-8000-00000000000c",
+            "rootTurnId": "00000000-0000-4000-8000-00000000000c",
+            "items": [
+              {
+                "type": "agentMessage",
+                "moderation": null,
+                "id": "msg_redacted_04",
+                "text": "DECLINED",
+                "phase": "final_answer",
+                "memoryCitation": null,
+                "delivery": null,
+                "questions": null,
+                "startedAtMs": 946685382703,
+                "completedAtMs": 946685382805
+              }
+            ],
+            "itemsView": "summary",
+            "status": "completed",
+            "error": null,
+            "startedAt": 946685379,
+            "completedAt": 946685382,
+            "durationMs": 3606
+          }
+        },
+        "emittedAtMs": 946685382845
+      }
+    }
+  ],
+  "notes": {
+    "codexVersion": "codex-cli 0.174.0",
+    "report": {
+      "turnId": "00000000-0000-4000-8000-00000000000c",
+      "started": true,
+      "deltaCount": 19,
+      "status": "completed",
+      "errorInfo": null,
+      "itemTypes": [
+        "userMessage",
+        "agentMessage",
+        "commandExecution",
+        "agentMessage"
+      ],
+      "commandStatuses": ["declined"],
+      "approvals": [
+        {
+          "requestId": 1,
+          "method": "item/commandExecution/requestApproval",
+          "boundToTurn": true,
+          "decision": "decline",
+          "resolvedAfterResponse": true
+        }
+      ],
+      "problems": []
+    },
+    "text": "I\u2019ll request permission to run `touch denied.txt` in the current directory.\nDECLINED"
+  },
+  "checks": [
+    {
+      "name": "a command approval was requested and bound",
+      "pass": true,
+      "detail": 1
+    },
+    {
+      "name": "declined; serverRequest/resolved followed",
+      "pass": true,
+      "detail": [
+        {
+          "requestId": 1,
+          "method": "item/commandExecution/requestApproval",
+          "boundToTurn": true,
+          "decision": "decline",
+          "resolvedAfterResponse": true
+        }
+      ]
+    },
+    {
+      "name": "the declined command did not run",
+      "pass": true
+    },
+    {
+      "name": "turn reached a terminal outcome",
+      "pass": true,
+      "detail": "completed"
+    }
+  ]
+}

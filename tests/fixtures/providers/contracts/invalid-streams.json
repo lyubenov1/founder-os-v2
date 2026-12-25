@@ -1,0 +1,485 @@
+{
+  "description": "Event streams whose events are valid but whose order breaks the stream rules.",
+  "source": "Synthetic. Normalized FounderOS events shaped after the codex-cli 0.174.0 generated schema and the recovery table. No live provider output.",
+  "cases": [
+    {
+      "name": "event after terminal",
+      "expectProblem": "terminal event is not last",
+      "events": [
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerEventId": "item_redacted_01",
+          "timestamp": "2026-12-10T12:00:01Z",
+          "type": "session.started",
+          "payload": {
+            "providerId": "codex-app-server",
+            "resumed": false,
+            "modelId": null
+          }
+        },
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerTurnId": "turn_redacted_01",
+          "providerEventId": "item_redacted_02",
+          "timestamp": "2026-12-10T12:00:02Z",
+          "type": "run.completed",
+          "payload": {
+            "usage": {
+              "tokens": {
+                "status": "unknown"
+              },
+              "cost": {
+                "status": "unknown"
+              }
+            }
+          }
+        },
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerTurnId": "turn_redacted_01",
+          "providerEventId": "item_redacted_03",
+          "timestamp": "2026-12-10T12:00:03Z",
+          "type": "message.delta",
+          "payload": {
+            "messageId": "msg_01",
+            "text": "late"
+          }
+        }
+      ]
+    },
+    {
+      "name": "no terminal event",
+      "expectProblem": "stream has no terminal event",
+      "events": [
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerEventId": "item_redacted_01",
+          "timestamp": "2026-12-10T12:00:01Z",
+          "type": "session.started",
+          "payload": {
+            "providerId": "codex-app-server",
+            "resumed": false,
+            "modelId": null
+          }
+        },
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerTurnId": "turn_redacted_01",
+          "providerEventId": "item_redacted_04",
+          "timestamp": "2026-12-10T12:00:04Z",
+          "type": "message.delta",
+          "payload": {
+            "messageId": "msg_01",
+            "text": "x"
+          }
+        }
+      ]
+    },
+    {
+      "name": "run ID changes",
+      "expectProblem": "run ID changed",
+      "events": [
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerEventId": "item_redacted_01",
+          "timestamp": "2026-12-10T12:00:01Z",
+          "type": "session.started",
+          "payload": {
+            "providerId": "codex-app-server",
+            "resumed": false,
+            "modelId": null
+          }
+        },
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_02",
+          "providerSessionId": "thr_redacted_01",
+          "providerTurnId": "turn_redacted_01",
+          "providerEventId": "item_redacted_04",
+          "timestamp": "2026-12-10T12:00:04Z",
+          "type": "message.delta",
+          "payload": {
+            "messageId": "msg_01",
+            "text": "x"
+          }
+        },
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerTurnId": "turn_redacted_01",
+          "providerEventId": "item_redacted_02",
+          "timestamp": "2026-12-10T12:00:02Z",
+          "type": "run.completed",
+          "payload": {
+            "usage": {
+              "tokens": {
+                "status": "unknown"
+              },
+              "cost": {
+                "status": "unknown"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "approval resolved without request",
+      "expectProblem": "approval was not requested",
+      "events": [
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerEventId": "item_redacted_01",
+          "timestamp": "2026-12-10T12:00:01Z",
+          "type": "session.started",
+          "payload": {
+            "providerId": "codex-app-server",
+            "resumed": false,
+            "modelId": null
+          }
+        },
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerTurnId": "turn_redacted_01",
+          "providerEventId": "item_redacted_05",
+          "timestamp": "2026-12-10T12:00:05Z",
+          "type": "approval.resolved",
+          "payload": {
+            "approvalId": "apr_09",
+            "outcome": "approved",
+            "resolvedBy": "owner"
+          }
+        },
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerTurnId": "turn_redacted_01",
+          "providerEventId": "item_redacted_02",
+          "timestamp": "2026-12-10T12:00:02Z",
+          "type": "run.completed",
+          "payload": {
+            "usage": {
+              "tokens": {
+                "status": "unknown"
+              },
+              "cost": {
+                "status": "unknown"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "turn ID changes",
+      "expectProblem": "provider turn ID changed",
+      "events": [
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerEventId": "item_redacted_01",
+          "timestamp": "2026-12-10T12:00:01Z",
+          "type": "session.started",
+          "payload": {
+            "providerId": "codex-app-server",
+            "resumed": false,
+            "modelId": null
+          }
+        },
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerTurnId": "turn_redacted_01",
+          "providerEventId": "item_redacted_04",
+          "timestamp": "2026-12-10T12:00:04Z",
+          "type": "message.delta",
+          "payload": {
+            "messageId": "msg_01",
+            "text": "x"
+          }
+        },
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerTurnId": "turn_redacted_99",
+          "providerEventId": "item_redacted_06",
+          "timestamp": "2026-12-10T12:00:06Z",
+          "type": "message.delta",
+          "payload": {
+            "messageId": "msg_02",
+            "text": "y"
+          }
+        },
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerTurnId": "turn_redacted_01",
+          "providerEventId": "item_redacted_02",
+          "timestamp": "2026-12-10T12:00:02Z",
+          "type": "run.completed",
+          "payload": {
+            "usage": {
+              "tokens": {
+                "status": "unknown"
+              },
+              "cost": {
+                "status": "unknown"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "two terminal events",
+      "expectProblem": "terminal event is not last",
+      "events": [
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerEventId": "item_redacted_01",
+          "timestamp": "2026-12-10T12:00:01Z",
+          "type": "session.started",
+          "payload": {
+            "providerId": "codex-app-server",
+            "resumed": false,
+            "modelId": null
+          }
+        },
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerTurnId": "turn_redacted_01",
+          "providerEventId": "item_redacted_02",
+          "timestamp": "2026-12-10T12:00:02Z",
+          "type": "run.completed",
+          "payload": {
+            "usage": {
+              "tokens": {
+                "status": "unknown"
+              },
+              "cost": {
+                "status": "unknown"
+              }
+            }
+          }
+        },
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerTurnId": "turn_redacted_01",
+          "providerEventId": "item_redacted_02",
+          "timestamp": "2026-12-10T12:00:02Z",
+          "type": "run.completed",
+          "payload": {
+            "usage": {
+              "tokens": {
+                "status": "unknown"
+              },
+              "cost": {
+                "status": "unknown"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "approval requested twice while pending",
+      "expectProblem": "approval requested twice",
+      "events": [
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerEventId": "item_redacted_01",
+          "timestamp": "2026-12-10T12:00:01Z",
+          "type": "session.started",
+          "payload": {
+            "providerId": "codex-app-server",
+            "resumed": false,
+            "modelId": null
+          }
+        },
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerTurnId": "turn_redacted_01",
+          "providerEventId": "item_redacted_03",
+          "timestamp": "2026-12-10T12:00:03Z",
+          "type": "approval.requested",
+          "payload": {
+            "approvalId": "apr_01",
+            "providerRequestId": "req_redacted_01",
+            "kind": "command",
+            "summary": "Run a command that writes outside the sandbox directory",
+            "actionHash": "9f2c1a0b5d7e4f3a8b6c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a",
+            "expiresAt": "2026-12-10T12:10:00Z"
+          }
+        },
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerTurnId": "turn_redacted_01",
+          "providerEventId": "item_redacted_03",
+          "timestamp": "2026-12-10T12:00:03Z",
+          "type": "approval.requested",
+          "payload": {
+            "approvalId": "apr_01",
+            "providerRequestId": "req_redacted_01",
+            "kind": "command",
+            "summary": "Run a command that writes outside the sandbox directory",
+            "actionHash": "9f2c1a0b5d7e4f3a8b6c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a",
+            "expiresAt": "2026-12-10T12:10:00Z"
+          }
+        },
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerTurnId": "turn_redacted_01",
+          "providerEventId": "item_redacted_04",
+          "timestamp": "2026-12-10T12:00:04Z",
+          "type": "approval.resolved",
+          "payload": {
+            "approvalId": "apr_01",
+            "outcome": "denied",
+            "resolvedBy": "owner"
+          }
+        },
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerTurnId": "turn_redacted_01",
+          "providerEventId": "item_redacted_07",
+          "timestamp": "2026-12-10T12:00:07Z",
+          "type": "run.completed",
+          "payload": {
+            "usage": {
+              "tokens": {
+                "status": "unknown"
+              },
+              "cost": {
+                "status": "unknown"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "approval requested again after resolution",
+      "expectProblem": "approval requested twice",
+      "events": [
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerEventId": "item_redacted_01",
+          "timestamp": "2026-12-10T12:00:01Z",
+          "type": "session.started",
+          "payload": {
+            "providerId": "codex-app-server",
+            "resumed": false,
+            "modelId": null
+          }
+        },
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerTurnId": "turn_redacted_01",
+          "providerEventId": "item_redacted_03",
+          "timestamp": "2026-12-10T12:00:03Z",
+          "type": "approval.requested",
+          "payload": {
+            "approvalId": "apr_01",
+            "providerRequestId": "req_redacted_01",
+            "kind": "command",
+            "summary": "Run a command that writes outside the sandbox directory",
+            "actionHash": "9f2c1a0b5d7e4f3a8b6c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a",
+            "expiresAt": "2026-12-10T12:10:00Z"
+          }
+        },
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerTurnId": "turn_redacted_01",
+          "providerEventId": "item_redacted_04",
+          "timestamp": "2026-12-10T12:00:04Z",
+          "type": "approval.resolved",
+          "payload": {
+            "approvalId": "apr_01",
+            "outcome": "denied",
+            "resolvedBy": "owner"
+          }
+        },
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerTurnId": "turn_redacted_01",
+          "providerEventId": "item_redacted_03",
+          "timestamp": "2026-12-10T12:00:03Z",
+          "type": "approval.requested",
+          "payload": {
+            "approvalId": "apr_01",
+            "providerRequestId": "req_redacted_01",
+            "kind": "command",
+            "summary": "Run a command that writes outside the sandbox directory",
+            "actionHash": "9f2c1a0b5d7e4f3a8b6c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a",
+            "expiresAt": "2026-12-10T12:10:00Z"
+          }
+        },
+        {
+          "contractVersion": 2,
+          "runId": "run_fixture_01",
+          "providerSessionId": "thr_redacted_01",
+          "providerTurnId": "turn_redacted_01",
+          "providerEventId": "item_redacted_07",
+          "timestamp": "2026-12-10T12:00:07Z",
+          "type": "run.completed",
+          "payload": {
+            "usage": {
+              "tokens": {
+                "status": "unknown"
+              },
+              "cost": {
+                "status": "unknown"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

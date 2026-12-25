@@ -1,0 +1,72 @@
+import {
+  createApprovalStore,
+  createContextStore,
+  createConversationStore,
+  createProjectStore,
+  createRunStore,
+  type ApprovalStore,
+  type ContextStore,
+  type ConversationStore,
+  type EnqueueRun,
+  type ProjectStore,
+  type RunStore,
+} from "@founderos/agents";
+import { ensureProjectFolders } from "@founderos/knowledge";
+import { loadDatabaseConfig } from "@founderos/database/connection";
+import { localWebConfig } from "@founderos/security";
+import { fixtureProviderEnabled } from "@founderos/worker/fixture-provider";
+import { liveProvidersEnabled } from "./run-spec";
+import { createQueueClient } from "@founderos/worker/queue";
+import { ensureRunQueue, runEnqueuer } from "@founderos/worker/runs";
+import { webDatabase, webOwnerStore } from "../live-auth";
+import { webWorkspace } from "../web-workspace";
+import { createChatApi } from "./api";
+import { createRedactor, sensitiveRoots } from "./projection";
+
+let conversations: ConversationStore | undefined;
+let runs: RunStore | undefined;
+let projects: ProjectStore | undefined;
+let approvals: ApprovalStore | undefined;
+let context: ContextStore | undefined;
+let enqueuer: Promise<EnqueueRun> | undefined;
+
+/** A queue producer for the web process. Jobs are sent inside the turn's transaction. */
+function webEnqueuer() {
+  enqueuer ??= (async () => {
+    const boss = createQueueClient(loadDatabaseConfig(), "producer");
+    await boss.start();
+    await ensureRunQueue(boss);
+    return runEnqueuer(boss);
+  })().catch((error: unknown) => {
+    enqueuer = undefined;
+    throw error;
+  });
+  return enqueuer;
+}
+
+export const chatApi = createChatApi({
+  config: localWebConfig(),
+  owners: webOwnerStore,
+  conversations: () =>
+    (conversations ??= createConversationStore(webDatabase())),
+  runs: () => (runs ??= createRunStore(webDatabase())),
+  approvals: () => (approvals ??= createApprovalStore(webDatabase())),
+  projects: () => (projects ??= createProjectStore(webDatabase())),
+  context: () => (context ??= createContextStore(webDatabase())),
+  enqueue: webEnqueuer,
+  workspace: webWorkspace,
+  prepareProject: ensureProjectFolders,
+  fixtureEnabled: fixtureProviderEnabled(),
+  liveProvidersEnabled: liveProvidersEnabled(),
+  redact: createRedactor(sensitiveRoots()),
+});
+
+// Open event streams would keep a stopping server waiting until their runs end.
+// Development reloads evaluate this module again, so the listeners are added once.
+const shutdown = globalThis as { founderosChatShutdown?: () => void };
+if (!shutdown.founderosChatShutdown) {
+  for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    process.once(signal, () => shutdown.founderosChatShutdown?.());
+  }
+}
+shutdown.founderosChatShutdown = () => chatApi.closeStreams();

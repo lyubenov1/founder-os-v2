@@ -1,0 +1,52 @@
+# Local PostgreSQL with pgvector. The pnpm DB commands supply a checkout-specific
+# project, receipt and loopback ports using docker-compose.runtime.yml.
+
+x-postgres:
+  &postgres # PostgreSQL 18.7 with pgvector 0.8.7, pinned by multi-architecture digest.
+  image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa
+  environment:
+    POSTGRES_USER: ${FOUNDEROS_DB_USER:-founderos}
+    POSTGRES_DB: ${FOUNDEROS_DB_NAME:-founderos}
+    POSTGRES_PASSWORD: ${FOUNDEROS_DB_PASSWORD:?Run pnpm db:up instead of Compose}
+  healthcheck:
+    # TCP probe: the image's initialization server listens only on a Unix socket.
+    test:
+      [
+        "CMD-SHELL",
+        'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"',
+      ]
+    interval: 2s
+    timeout: 3s
+    retries: 30
+    start_period: 5s
+
+services:
+  db:
+    <<: *postgres
+    ports:
+      - "127.0.0.1:${FOUNDEROS_DB_PORT:-55400}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql
+
+  # Disposable instance for integration tests: data lives in memory and is lost
+  # when the container stops. Tests create a separate database per test file.
+  db-test:
+    <<: *postgres
+    profiles: [test]
+    ports:
+      - "127.0.0.1:${FOUNDEROS_TEST_DB_PORT:-55500}:5432"
+    tmpfs:
+      - /var/lib/postgresql
+    command:
+      [
+        "postgres",
+        "-c",
+        "fsync=off",
+        "-c",
+        "synchronous_commit=off",
+        "-c",
+        "full_page_writes=off",
+      ]
+
+volumes:
+  db-data:

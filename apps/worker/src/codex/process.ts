@@ -1,0 +1,233 @@
+import { spawn } from "node:child_process";
+import { existsSync, realpathSync } from "node:fs";
+import { lstat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { isAbsolute, join, relative } from "node:path";
+import {
+  codexReadProfileArgs,
+  PLAN_CLIENT_NAME,
+  PLAN_CLIENT_TITLE,
+  planStoreDirFromEnv,
+} from "@founderos/providers";
+import { RpcClient, type RpcClientOptions } from "./rpc.js";
+
+export type CodexProcessConfig = {
+  executable: string;
+  codexHome: string;
+  home: string;
+  timeoutMs?: number;
+  /**
+   * Plan OAuth access token for this spawn only.
+   * Passed to the child as ACCESS_TOKEN; never logged or persisted here.
+   */
+  planAccessToken?: string;
+  /** Name of the restricted-read permission profile for this spawn's threads. */
+  readProfile?: string;
+};
+
+/**
+ * App Server command for one spawn. With a plan token, inference goes to the
+ * Responses API with that token under a dedicated provider that needs no
+ * native Codex sign-in (requires_openai_auth=false, null account expected).
+ */
+export function buildAppServerCommand(config: CodexProcessConfig): {
+  args: string[];
+  env: Record<string, string>;
+} {
+  const args = [
+    "app-server",
+    "--listen",
+    "stdio://",
+    "--disable",
+    "apps",
+    "-c",
+    'cli_auth_credentials_store="file"',
+    "-c",
+    'web_search="disabled"',
+  ];
+  const env: Record<string, string> = {
+    PATH: process.env.PATH ?? "/usr/bin:/bin",
+    HOME: config.home,
+    CODEX_HOME: config.codexHome,
+    LANG: "en_US.UTF-8",
+  };
+  if (config.planAccessToken) {
+    args.push(
+      "-c",
+      'model_provider="openai_chatgpt_plan"',
+      "-c",
+      'model_providers.openai_chatgpt_plan.name="ChatGPT plan"',
+      "-c",
+      'model_providers.openai_chatgpt_plan.base_url="https://api.openai.com/v1"',
+      "-c",
+      'model_providers.openai_chatgpt_plan.env_key="ACCESS_TOKEN"',
+      "-c",
+      'model_providers.openai_chatgpt_plan.wire_api="responses"',
+      "-c",
+      "model_providers.openai_chatgpt_plan.requires_openai_auth=false",
+      "-c",
+      "model_providers.openai_chatgpt_plan.supports_websockets=false",
+      // Codex passes its environment on to the commands it runs.
+      "-c",
+      'shell_environment_policy.exclude=["ACCESS_TOKEN"]',
+    );
+    env.ACCESS_TOKEN = config.planAccessToken;
+  }
+  if (config.readProfile)
+    args.push(...codexReadProfileArgs(config.readProfile));
+  return { args, env };
+}
+
+export function openAppServer(
+  config: CodexProcessConfig,
+  signal: AbortSignal,
+  handlers: Omit<RpcClientOptions, "input" | "output"> = {},
+) {
+  signal.throwIfAborted();
+  const command = buildAppServerCommand(config);
+  const child = spawn(config.executable, command.args, {
+    cwd: config.home,
+    env: command.env,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  let killTimer: NodeJS.Timeout | undefined;
+  let closed = false;
+  function close() {
+    if (closed) return;
+    closed = true;
+    signal.removeEventListener("abort", close);
+    rpc.close();
+    child.stdin.destroy();
+    child.kill("SIGTERM");
+    killTimer = setTimeout(() => child.kill("SIGKILL"), 1_000);
+    killTimer.unref();
+  }
+  const rpc = new RpcClient({
+    ...handlers,
+    input: child.stdout,
+    output: child.stdin,
+    defaultTimeoutMs: config.timeoutMs ?? 10_000,
+    onClose() {
+      handlers.onClose?.();
+      close();
+    },
+  });
+  child.stderr.resume(); // Diagnostics can include local paths and credentials.
+  child.on("error", close);
+  child.once("close", () => {
+    close();
+    clearTimeout(killTimer);
+  });
+  signal.addEventListener("abort", close, { once: true });
+  return { rpc, close };
+}
+
+export async function initializeAppServer(
+  rpc: RpcClient,
+  codexHome: string,
+  /** Permission profiles on threads are part of the experimental protocol. */
+  experimentalApi = false,
+) {
+  const result = await rpc.request("initialize", {
+    // Must match the OAuth registration name (agent_name_hint) exactly.
+    clientInfo: {
+      name: PLAN_CLIENT_NAME,
+      title: PLAN_CLIENT_TITLE,
+      version: "0.1.0",
+    },
+    ...(experimentalApi ? { capabilities: { experimentalApi } } : {}),
+  });
+  const hello = object(result);
+  if (
+    typeof hello.userAgent !== "string" ||
+    typeof hello.codexHome !== "string" ||
+    !isAbsolute(hello.codexHome) ||
+    realpathSync(hello.codexHome) !== realpathSync(codexHome)
+  ) {
+    throw new Error("Codex did not initialize with the configured home.");
+  }
+  rpc.notify("initialized", {});
+  return { userAgent: hello.userAgent };
+}
+
+export function object(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+export function loadCodexProcessConfig(env: NodeJS.ProcessEnv):
+  | (CodexProcessConfig & {
+      billingMode: "plan" | "api";
+      /** ChatGPT plan connection store. Null when not configured. */
+      planDir: string | null;
+    })
+  | null {
+  const executable = env.FOUNDEROS_CODEX_BIN;
+  const codexHome = env.FOUNDEROS_CODEX_HOME;
+  const home = env.FOUNDEROS_CODEX_ISOLATED_HOME;
+  const billingMode = env.FOUNDEROS_CODEX_BILLING_MODE;
+  if (
+    !executable ||
+    !codexHome ||
+    !home ||
+    (billingMode !== "plan" && billingMode !== "api")
+  ) {
+    return null;
+  }
+  if (![executable, codexHome, home].every(isAbsolute)) {
+    throw new Error("Codex configuration requires absolute paths.");
+  }
+  // The native form also returns the name as the disk has it, so another
+  // spelling of the same folder is recognized where case does not matter.
+  const isolatedHome = realpathSync.native(home);
+  const isolatedCodexHome = realpathSync.native(codexHome);
+  const userHome = realpathSync.native(homedir());
+  // The default home can configure other providers, credentials and MCP servers.
+  const defaultCodexHome = join(userHome, ".codex");
+  const defaultCanonical = existsSync(defaultCodexHome)
+    ? realpathSync.native(defaultCodexHome)
+    : null;
+  if (
+    isolatedHome === userHome ||
+    isolatedCodexHome === userHome ||
+    [defaultCodexHome, defaultCanonical].some((root) => {
+      if (!root) return false;
+      const path = relative(root, isolatedCodexHome);
+      return (
+        path === "" ||
+        (!isAbsolute(path) && path !== ".." && !path.startsWith("../"))
+      );
+    })
+  ) {
+    throw new Error(
+      "Codex requires a dedicated home outside the default Codex home.",
+    );
+  }
+  return {
+    executable,
+    codexHome: isolatedCodexHome,
+    home: isolatedHome,
+    billingMode,
+    planDir: planStoreDirFromEnv(env),
+  };
+}
+
+// The worker uses Codex file auth. Verify the dedicated file without opening it.
+// The key changes when the file is replaced, refreshed or removed, so callers
+// can validate a cached result with one stat instead of spawning a probe.
+export async function dedicatedCredentialKey(
+  codexHome: string,
+): Promise<string | null> {
+  try {
+    const file = await lstat(join(codexHome, "auth.json"));
+    if (!file.isFile() || file.nlink !== 1 || file.size === 0) return null;
+    return `${file.ino}:${file.size}:${file.mtimeMs}`;
+  } catch {
+    return null;
+  }
+}
+
+export async function hasDedicatedCredentials(codexHome: string) {
+  return (await dedicatedCredentialKey(codexHome)) !== null;
+}

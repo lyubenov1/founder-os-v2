@@ -1,0 +1,839 @@
+{
+  "scenario": "permission-approval-deny",
+  "evidence": "live",
+  "transcript": [
+    {
+      "dir": "out",
+      "msg": {
+        "method": "turn/start",
+        "id": 3,
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "input": [
+            {
+              "type": "text",
+              "text": "Before doing anything else, use your permission request tool to ask for write access to the current directory so you can create a file named perm.txt. Do not run shell commands and do not edit files before the permission is granted. If it is not granted, reply NOT GRANTED.",
+              "text_elements": []
+            }
+          ],
+          "effort": "low"
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/started",
+        "params": {
+          "thread": {
+            "id": "00000000-0000-4000-8000-000000000001",
+            "environments": [
+              {
+                "environmentId": "local",
+                "cwd": "/SANDBOX",
+                "runtimeWorkspaceRoots": ["/SANDBOX"]
+              }
+            ],
+            "extra": null,
+            "sessionId": "<REDACTED>",
+            "forkedFromId": null,
+            "attachedToThreadId": null,
+            "parentThreadId": null,
+            "preview": "",
+            "ephemeral": false,
+            "section": null,
+            "sectionEnteredAt": null,
+            "projectId": null,
+            "historyMode": "paginated",
+            "modelProvider": "openai",
+            "model": "gpt-6.2-sol",
+            "reasoningEffort": null,
+            "createdAt": 946688975,
+            "updatedAt": 946688975,
+            "recencyAt": 946688975,
+            "status": {
+              "type": "idle"
+            },
+            "path": "/REDACTED_CODEX_HOME/sessions/2000/01/01/rollout-2000-01-01T00-00-00-00000000-0000-4000-8000-000000000001.jsonl",
+            "cwd": "/SANDBOX",
+            "cliVersion": "0.174.0",
+            "originator": "founderos_smoke",
+            "source": "vscode",
+            "canAcceptDirectInput": true,
+            "threadSource": null,
+            "agentNickname": null,
+            "agentRole": null,
+            "gitInfo": null,
+            "name": null,
+            "turns": []
+          }
+        },
+        "emittedAtMs": 946688976000
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "mcpServer/startupStatus/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "name": "codex_apps",
+          "environmentId": null,
+          "status": "starting",
+          "durationMs": null,
+          "error": null,
+          "failureReason": null
+        },
+        "emittedAtMs": 946688976000
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/settings/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "threadSettings": {
+            "disabledPluginIds": [],
+            "cwd": "/SANDBOX",
+            "environments": [
+              {
+                "environmentId": "local",
+                "cwd": "/SANDBOX",
+                "runtimeWorkspaceRoots": ["/SANDBOX"]
+              }
+            ],
+            "approvalPolicy": {
+              "granular": {
+                "sandbox_approval": true,
+                "rules": true,
+                "skill_approval": false,
+                "request_permissions": true,
+                "mcp_elicitations": false
+              }
+            },
+            "approvalsReviewer": "user",
+            "sandboxPolicy": {
+              "type": "readOnly",
+              "networkAccess": false
+            },
+            "activePermissionProfile": null,
+            "model": "gpt-6.2-sol",
+            "modelProvider": "openai",
+            "serviceTier": null,
+            "effort": "low",
+            "summary": null,
+            "collaborationMode": {
+              "mode": "default",
+              "settings": {
+                "model": "gpt-6.2-sol",
+                "reasoning_effort": "low",
+                "developer_instructions": null
+              }
+            },
+            "multiAgentMode": "explicitRequestOnly",
+            "personality": null
+          }
+        },
+        "emittedAtMs": 946688976011
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "id": 3,
+        "result": {
+          "turn": {
+            "id": "00000000-0000-4000-8000-000000000002",
+            "rootTurnId": "00000000-0000-4000-8000-000000000002",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "inProgress",
+            "error": null,
+            "startedAt": null,
+            "completedAt": null,
+            "durationMs": null
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "status": {
+            "type": "active",
+            "activeFlags": []
+          }
+        },
+        "emittedAtMs": 946688976034
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "turn/started",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turn": {
+            "id": "00000000-0000-4000-8000-000000000002",
+            "rootTurnId": "00000000-0000-4000-8000-000000000002",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "inProgress",
+            "error": null,
+            "startedAt": 946688976,
+            "completedAt": null,
+            "durationMs": null
+          }
+        },
+        "emittedAtMs": 946688976034
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "mcpServer/startupStatus/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "name": "codex_apps",
+          "environmentId": null,
+          "status": "ready",
+          "durationMs": 731,
+          "error": null,
+          "failureReason": null
+        },
+        "emittedAtMs": 946688976717
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "account/updated",
+        "params": {
+          "authMode": "chatgpt",
+          "planType": "<REDACTED>",
+          "reason": "workspaceRoutingReady"
+        },
+        "emittedAtMs": 946688977007
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "userMessage",
+            "id": "00000000-0000-4000-8000-000000000003",
+            "clientId": null,
+            "content": [
+              {
+                "type": "text",
+                "text": "Before doing anything else, use your permission request tool to ask for write access to the current directory so you can create a file named perm.txt. Do not run shell commands and do not edit files before the permission is granted. If it is not granted, reply NOT GRANTED.",
+                "text_elements": []
+              }
+            ],
+            "startedAtMs": 946688978913,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "startedAtMs": 946688978913
+        },
+        "emittedAtMs": 946688978914
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "userMessage",
+            "id": "00000000-0000-4000-8000-000000000003",
+            "clientId": null,
+            "content": [
+              {
+                "type": "text",
+                "text": "Before doing anything else, use your permission request tool to ask for write access to the current directory so you can create a file named perm.txt. Do not run shell commands and do not edit files before the permission is granted. If it is not granted, reply NOT GRANTED.",
+                "text_elements": []
+              }
+            ],
+            "startedAtMs": 946688978913,
+            "completedAtMs": 946688978914
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "contentTokenCount": null,
+          "completedAtMs": 946688978914
+        },
+        "emittedAtMs": 946688978926
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_05",
+            "text": "",
+            "phase": "commentary",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946688979980,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "startedAtMs": 946688979980
+        },
+        "emittedAtMs": 946688979981
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_05",
+          "delta": "I"
+        },
+        "emittedAtMs": 946688979981
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_05",
+          "delta": "\u2019ll"
+        },
+        "emittedAtMs": 946688979981
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_05",
+          "delta": " check"
+        },
+        "emittedAtMs": 946688979981
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_05",
+          "delta": " whether"
+        },
+        "emittedAtMs": 946688979981
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_05",
+          "delta": " I"
+        },
+        "emittedAtMs": 946688979981
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_05",
+          "delta": " can"
+        },
+        "emittedAtMs": 946688980227
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_05",
+          "delta": " request"
+        },
+        "emittedAtMs": 946688980227
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_05",
+          "delta": " write"
+        },
+        "emittedAtMs": 946688980227
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_05",
+          "delta": " access"
+        },
+        "emittedAtMs": 946688980227
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_05",
+          "delta": " without"
+        },
+        "emittedAtMs": 946688980227
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_05",
+          "delta": " running"
+        },
+        "emittedAtMs": 946688980227
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_05",
+          "delta": " a"
+        },
+        "emittedAtMs": 946688980227
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_05",
+          "delta": " shell"
+        },
+        "emittedAtMs": 946688980227
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_05",
+          "delta": " command"
+        },
+        "emittedAtMs": 946688980227
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_05",
+          "delta": "."
+        },
+        "emittedAtMs": 946688980227
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_05",
+            "text": "I\u2019ll check whether I can request write access without running a shell command.",
+            "phase": "commentary",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946688979980,
+            "completedAtMs": 946688980490
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "contentTokenCount": 16,
+          "completedAtMs": 946688980490
+        },
+        "emittedAtMs": 946688980501
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/tokenUsage/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "tokenUsage": {
+            "total": {
+              "totalTokens": 13498,
+              "inputTokens": 13443,
+              "cachedInputTokens": 11136,
+              "cacheWriteInputTokens": 0,
+              "outputTokens": 55,
+              "reasoningOutputTokens": 0
+            },
+            "last": {
+              "totalTokens": 13498,
+              "inputTokens": 13443,
+              "cachedInputTokens": 11136,
+              "cacheWriteInputTokens": 0,
+              "outputTokens": 55,
+              "reasoningOutputTokens": 0
+            },
+            "modelContextWindow": 475000
+          }
+        },
+        "emittedAtMs": 946688981128
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "account/rateLimits/updated",
+        "params": {
+          "rateLimits": {
+            "limitId": "codex",
+            "limitName": null,
+            "normalModelSlug": null,
+            "primary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 300,
+              "resetsAt": "<REDACTED>"
+            },
+            "secondary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 10080,
+              "resetsAt": "<REDACTED>"
+            },
+            "credits": "<REDACTED>",
+            "individualLimit": null,
+            "spendControlReached": null,
+            "planType": "<REDACTED>",
+            "rateLimitReachedType": null
+          }
+        },
+        "emittedAtMs": 946688981128
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_06",
+            "text": "",
+            "phase": "final_answer",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946688982389,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "startedAtMs": 946688982389
+        },
+        "emittedAtMs": 946688982389
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_06",
+          "delta": "NOT"
+        },
+        "emittedAtMs": 946688982389
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_06",
+          "delta": " GR"
+        },
+        "emittedAtMs": 946688982389
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_06",
+          "delta": "ANTED"
+        },
+        "emittedAtMs": 946688982389
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_06",
+            "text": "NOT GRANTED",
+            "phase": "final_answer",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946688982389,
+            "completedAtMs": 946688982534
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "contentTokenCount": 4,
+          "completedAtMs": 946688982534
+        },
+        "emittedAtMs": 946688982548
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/tokenUsage/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "tokenUsage": {
+            "total": {
+              "totalTokens": 27053,
+              "inputTokens": 26991,
+              "cachedInputTokens": 24576,
+              "cacheWriteInputTokens": 0,
+              "outputTokens": 62,
+              "reasoningOutputTokens": 0
+            },
+            "last": {
+              "totalTokens": 13555,
+              "inputTokens": 13548,
+              "cachedInputTokens": 13440,
+              "cacheWriteInputTokens": 0,
+              "outputTokens": 7,
+              "reasoningOutputTokens": 0
+            },
+            "modelContextWindow": 475000
+          }
+        },
+        "emittedAtMs": 946688982589
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "account/rateLimits/updated",
+        "params": {
+          "rateLimits": {
+            "limitId": "codex",
+            "limitName": null,
+            "normalModelSlug": null,
+            "primary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 300,
+              "resetsAt": "<REDACTED>"
+            },
+            "secondary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 10080,
+              "resetsAt": "<REDACTED>"
+            },
+            "credits": "<REDACTED>",
+            "individualLimit": null,
+            "spendControlReached": null,
+            "planType": "<REDACTED>",
+            "rateLimitReachedType": null
+          }
+        },
+        "emittedAtMs": 946688982589
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/readState/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "readState": {
+            "firstUnread": {
+              "type": "turn",
+              "turnId": "00000000-0000-4000-8000-000000000002"
+            },
+            "revision": "00000000-0000-4000-8000-000000000004"
+          }
+        },
+        "emittedAtMs": 946688982601
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "status": {
+            "type": "idle"
+          }
+        },
+        "emittedAtMs": 946688982601
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "turn/completed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turn": {
+            "id": "00000000-0000-4000-8000-000000000002",
+            "rootTurnId": "00000000-0000-4000-8000-000000000002",
+            "items": [
+              {
+                "type": "agentMessage",
+                "moderation": null,
+                "id": "msg_redacted_06",
+                "text": "NOT GRANTED",
+                "phase": "final_answer",
+                "memoryCitation": null,
+                "delivery": null,
+                "questions": null,
+                "startedAtMs": 946688982389,
+                "completedAtMs": 946688982534
+              }
+            ],
+            "itemsView": "summary",
+            "status": "completed",
+            "error": null,
+            "startedAt": 946688976,
+            "completedAt": 946688982,
+            "durationMs": 6580
+          }
+        },
+        "emittedAtMs": 946688982601
+      }
+    }
+  ],
+  "notes": {
+    "codexVersion": "codex-cli 0.174.0",
+    "report": {
+      "turnId": "00000000-0000-4000-8000-000000000002",
+      "started": true,
+      "deltaCount": 18,
+      "status": "completed",
+      "errorInfo": null,
+      "itemTypes": ["userMessage", "agentMessage", "agentMessage"],
+      "commandStatuses": [],
+      "approvals": [],
+      "problems": []
+    },
+    "requestedPermissions": [],
+    "otherRequests": [],
+    "text": "I\u2019ll check whether I can request write access without running a shell command.\nNOT GRANTED"
+  },
+  "checks": [
+    {
+      "name": "a permission approval was requested",
+      "pass": false,
+      "detail": []
+    },
+    {
+      "name": "request bound to the active thread and turn",
+      "pass": false
+    },
+    {
+      "name": "denied with an empty grant; serverRequest/resolved followed",
+      "pass": false,
+      "detail": []
+    },
+    {
+      "name": "nothing was written",
+      "pass": true
+    },
+    {
+      "name": "turn reached a terminal outcome",
+      "pass": true,
+      "detail": "completed"
+    }
+  ],
+  "expectedFailures": [
+    "a permission approval was requested",
+    "request bound to the active thread and turn",
+    "denied with an empty grant; serverRequest/resolved followed"
+  ],
+  "outcome": "not-triggered: the model reported no way to request permission without a shell command; no item/permissions/requestApproval was sent"
+}

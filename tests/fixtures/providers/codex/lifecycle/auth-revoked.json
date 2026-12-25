@@ -1,0 +1,696 @@
+{
+  "scenario": "auth-revoked",
+  "evidence": "live",
+  "transcript": [
+    {
+      "dir": "out",
+      "msg": {
+        "method": "account/read",
+        "id": 2,
+        "params": {
+          "refreshToken": false
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "remoteControl/status/changed",
+        "params": {
+          "status": "disabled",
+          "serverName": "<REDACTED>",
+          "installationId": "00000000-0000-4000-8000-000000000005",
+          "environmentId": null
+        },
+        "emittedAtMs": 946688983801
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "id": 2,
+        "result": {
+          "account": null,
+          "userId": null,
+          "requiresOpenaiAuth": true,
+          "workspaceRouting": null
+        }
+      }
+    },
+    {
+      "dir": "out",
+      "msg": {
+        "method": "thread/resume",
+        "id": 3,
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "cwd": "/SANDBOX",
+          "sandbox": "read-only",
+          "approvalPolicy": "on-request"
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "deprecationNotice",
+        "params": {
+          "summary": "Full-history hydration is deprecated for paginated threads; use `excludeTurns: true`, then page with `thread/turns/list` and `thread/items/list`.",
+          "details": null
+        },
+        "emittedAtMs": 946688983807
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "status": {
+            "type": "idle"
+          }
+        },
+        "emittedAtMs": 946688983837
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "id": 3,
+        "result": {
+          "thread": {
+            "id": "00000000-0000-4000-8000-000000000001",
+            "environments": [
+              {
+                "environmentId": "local",
+                "cwd": "/SANDBOX",
+                "runtimeWorkspaceRoots": ["/SANDBOX"]
+              }
+            ],
+            "extra": null,
+            "sessionId": "<REDACTED>",
+            "forkedFromId": null,
+            "attachedToThreadId": null,
+            "parentThreadId": null,
+            "preview": "Before doing anything else, use your permission request tool to ask for write access to the current directory so you can create a file named perm.txt. Do not run shell commands and do not edit files before the permission is granted. If it is not granted, reply NOT GRANTED.",
+            "ephemeral": false,
+            "section": null,
+            "sectionEnteredAt": null,
+            "projectId": null,
+            "historyMode": "paginated",
+            "modelProvider": "openai",
+            "model": "gpt-6.2-sol",
+            "reasoningEffort": "low",
+            "createdAt": 946688975,
+            "updatedAt": 946688983,
+            "recencyAt": 946688976,
+            "status": {
+              "type": "idle"
+            },
+            "path": "/REDACTED_CODEX_HOME/sessions/2000/01/01/rollout-2000-01-01T00-00-00-00000000-0000-4000-8000-000000000001.jsonl",
+            "cwd": "/SANDBOX",
+            "cliVersion": "0.174.0",
+            "originator": "founderos_smoke",
+            "source": "vscode",
+            "canAcceptDirectInput": true,
+            "threadSource": null,
+            "agentNickname": null,
+            "agentRole": null,
+            "gitInfo": null,
+            "name": null,
+            "turns": [
+              {
+                "id": "00000000-0000-4000-8000-000000000002",
+                "rootTurnId": "00000000-0000-4000-8000-000000000002",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "00000000-0000-4000-8000-000000000003",
+                    "clientId": null,
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Before doing anything else, use your permission request tool to ask for write access to the current directory so you can create a file named perm.txt. Do not run shell commands and do not edit files before the permission is granted. If it is not granted, reply NOT GRANTED.",
+                        "text_elements": []
+                      }
+                    ],
+                    "startedAtMs": 946688978913,
+                    "completedAtMs": 946688978914
+                  },
+                  {
+                    "type": "agentMessage",
+                    "moderation": null,
+                    "id": "msg_redacted_05",
+                    "text": "I\u2019ll check whether I can request write access without running a shell command.",
+                    "phase": "commentary",
+                    "memoryCitation": null,
+                    "delivery": null,
+                    "questions": null,
+                    "startedAtMs": 946688979980,
+                    "completedAtMs": 946688980490
+                  },
+                  {
+                    "type": "agentMessage",
+                    "moderation": null,
+                    "id": "msg_redacted_06",
+                    "text": "NOT GRANTED",
+                    "phase": "final_answer",
+                    "memoryCitation": null,
+                    "delivery": null,
+                    "questions": null,
+                    "startedAtMs": 946688982389,
+                    "completedAtMs": 946688982534
+                  }
+                ],
+                "itemsView": "full",
+                "status": "completed",
+                "error": null,
+                "startedAt": 946688976,
+                "completedAt": 946688982,
+                "durationMs": 6580
+              }
+            ]
+          },
+          "model": "gpt-6.2-sol",
+          "modelProvider": "openai",
+          "serviceTier": null,
+          "disabledPluginIds": [],
+          "cwd": "/SANDBOX",
+          "runtimeWorkspaceRoots": ["/SANDBOX"],
+          "instructionSources": [],
+          "approvalPolicy": "on-request",
+          "approvalsReviewer": "user",
+          "sandbox": {
+            "type": "readOnly",
+            "networkAccess": false
+          },
+          "activePermissionProfile": null,
+          "reasoningEffort": "low",
+          "collaborationMode": {
+            "mode": "default",
+            "settings": {
+              "model": "gpt-6.2-sol",
+              "reasoning_effort": "low",
+              "developer_instructions": null
+            }
+          },
+          "multiAgentMode": "explicitRequestOnly",
+          "initialTurnsPage": null,
+          "turnsBackwardsCursor": "{\"requestedThreadId\":\"00000000-0000-4000-8000-000000000001\",\"rolloutOrdinal\":1,\"includeAnchor\":true,\"scope\":{\"kind\":\"turns\"}}",
+          "itemsBackwardsCursor": "{\"requestedThreadId\":\"00000000-0000-4000-8000-000000000001\",\"rolloutOrdinal\":19,\"includeAnchor\":true,\"scope\":{\"kind\":\"itemsByCreatedAtOrdinal\"}}"
+        }
+      }
+    },
+    {
+      "dir": "out",
+      "msg": {
+        "method": "turn/start",
+        "id": 4,
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "input": [
+            {
+              "type": "text",
+              "text": "Reply with OK.",
+              "text_elements": []
+            }
+          ],
+          "effort": "low"
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/tokenUsage/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "tokenUsage": {
+            "total": {
+              "totalTokens": 27053,
+              "inputTokens": 26991,
+              "cachedInputTokens": 24576,
+              "cacheWriteInputTokens": 0,
+              "outputTokens": 62,
+              "reasoningOutputTokens": 0
+            },
+            "last": {
+              "totalTokens": 13555,
+              "inputTokens": 13548,
+              "cachedInputTokens": 13440,
+              "cacheWriteInputTokens": 0,
+              "outputTokens": 7,
+              "reasoningOutputTokens": 0
+            },
+            "modelContextWindow": 475000
+          }
+        },
+        "emittedAtMs": 946688983837
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/goal/cleared",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001"
+        },
+        "emittedAtMs": 946688983838
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "id": 4,
+        "result": {
+          "turn": {
+            "id": "00000000-0000-4000-8000-000000000006",
+            "rootTurnId": "00000000-0000-4000-8000-000000000006",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "inProgress",
+            "error": null,
+            "startedAt": null,
+            "completedAt": null,
+            "durationMs": null
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "status": {
+            "type": "active",
+            "activeFlags": []
+          }
+        },
+        "emittedAtMs": 946688983855
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "turn/started",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turn": {
+            "id": "00000000-0000-4000-8000-000000000006",
+            "rootTurnId": "00000000-0000-4000-8000-000000000006",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "inProgress",
+            "error": null,
+            "startedAt": 946688983,
+            "completedAt": null,
+            "durationMs": null
+          }
+        },
+        "emittedAtMs": 946688983855
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "userMessage",
+            "id": "00000000-0000-4000-8000-000000000007",
+            "clientId": null,
+            "content": [
+              {
+                "type": "text",
+                "text": "Reply with OK.",
+                "text_elements": []
+              }
+            ],
+            "startedAtMs": 946688984277,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "startedAtMs": 946688984277
+        },
+        "emittedAtMs": 946688984277
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "userMessage",
+            "id": "00000000-0000-4000-8000-000000000007",
+            "clientId": null,
+            "content": [
+              {
+                "type": "text",
+                "text": "Reply with OK.",
+                "text_elements": []
+              }
+            ],
+            "startedAtMs": 946688984277,
+            "completedAtMs": 946688984277
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "contentTokenCount": null,
+          "completedAtMs": 946688984277
+        },
+        "emittedAtMs": 946688984288
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "error",
+        "params": {
+          "error": {
+            "message": "Reconnecting... 2/5",
+            "codexErrorInfo": {
+              "responseStreamDisconnected": {
+                "httpStatusCode": 401
+              }
+            },
+            "additionalDetails": "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: wss://api.openai.com/v1/responses, cf-ray: <REDACTED>",
+            "misalignment": null
+          },
+          "willRetry": true,
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006"
+        },
+        "emittedAtMs": 946688984949
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "error",
+        "params": {
+          "error": {
+            "message": "Reconnecting... 3/5",
+            "codexErrorInfo": {
+              "responseStreamDisconnected": {
+                "httpStatusCode": 401
+              }
+            },
+            "additionalDetails": "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: wss://api.openai.com/v1/responses, cf-ray: <REDACTED>",
+            "misalignment": null
+          },
+          "willRetry": true,
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006"
+        },
+        "emittedAtMs": 946688985535
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "error",
+        "params": {
+          "error": {
+            "message": "Reconnecting... 4/5",
+            "codexErrorInfo": {
+              "responseStreamDisconnected": {
+                "httpStatusCode": 401
+              }
+            },
+            "additionalDetails": "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: wss://api.openai.com/v1/responses, cf-ray: <REDACTED>",
+            "misalignment": null
+          },
+          "willRetry": true,
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006"
+        },
+        "emittedAtMs": 946688986566
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "error",
+        "params": {
+          "error": {
+            "message": "Reconnecting... 5/5",
+            "codexErrorInfo": {
+              "responseStreamDisconnected": {
+                "httpStatusCode": 401
+              }
+            },
+            "additionalDetails": "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: wss://api.openai.com/v1/responses, cf-ray: <REDACTED>",
+            "misalignment": null
+          },
+          "willRetry": true,
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006"
+        },
+        "emittedAtMs": 946688988436
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "warning",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "message": "Falling back from WebSockets to HTTPS transport. unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: wss://api.openai.com/v1/responses, cf-ray: <REDACTED>"
+        },
+        "emittedAtMs": 946688992017
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "error",
+        "params": {
+          "error": {
+            "message": "Reconnecting... 1/5",
+            "codexErrorInfo": {
+              "responseStreamDisconnected": {
+                "httpStatusCode": 401
+              }
+            },
+            "additionalDetails": "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses, cf-ray: <REDACTED>, request id: req_<REDACTED>",
+            "misalignment": null
+          },
+          "willRetry": true,
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006"
+        },
+        "emittedAtMs": 946688992426
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "error",
+        "params": {
+          "error": {
+            "message": "Reconnecting... 2/5",
+            "codexErrorInfo": {
+              "responseStreamDisconnected": {
+                "httpStatusCode": 401
+              }
+            },
+            "additionalDetails": "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses, cf-ray: <REDACTED>, request id: req_<REDACTED>",
+            "misalignment": null
+          },
+          "willRetry": true,
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006"
+        },
+        "emittedAtMs": 946688993067
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "error",
+        "params": {
+          "error": {
+            "message": "Reconnecting... 3/5",
+            "codexErrorInfo": {
+              "responseStreamDisconnected": {
+                "httpStatusCode": 401
+              }
+            },
+            "additionalDetails": "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses, cf-ray: <REDACTED>, request id: req_<REDACTED>",
+            "misalignment": null
+          },
+          "willRetry": true,
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006"
+        },
+        "emittedAtMs": 946688993896
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "error",
+        "params": {
+          "error": {
+            "message": "Reconnecting... 4/5",
+            "codexErrorInfo": {
+              "responseStreamDisconnected": {
+                "httpStatusCode": 401
+              }
+            },
+            "additionalDetails": "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses, cf-ray: <REDACTED>, request id: req_<REDACTED>",
+            "misalignment": null
+          },
+          "willRetry": true,
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006"
+        },
+        "emittedAtMs": 946688995186
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "error",
+        "params": {
+          "error": {
+            "message": "Reconnecting... 5/5",
+            "codexErrorInfo": {
+              "responseStreamDisconnected": {
+                "httpStatusCode": 401
+              }
+            },
+            "additionalDetails": "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses, cf-ray: <REDACTED>, request id: req_<REDACTED>",
+            "misalignment": null
+          },
+          "willRetry": true,
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006"
+        },
+        "emittedAtMs": 946688997177
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "status": {
+            "type": "systemError"
+          }
+        },
+        "emittedAtMs": 946689000933
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "error",
+        "params": {
+          "error": {
+            "message": "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses, cf-ray: <REDACTED>, request id: req_<REDACTED>",
+            "codexErrorInfo": {
+              "httpConnectionFailed": {
+                "httpStatusCode": 401
+              }
+            },
+            "additionalDetails": null,
+            "misalignment": null
+          },
+          "willRetry": false,
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006"
+        },
+        "emittedAtMs": 946689000933
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "turn/completed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turn": {
+            "id": "00000000-0000-4000-8000-000000000006",
+            "rootTurnId": "00000000-0000-4000-8000-000000000006",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "failed",
+            "error": {
+              "message": "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses, cf-ray: <REDACTED>, request id: req_<REDACTED>",
+              "codexErrorInfo": {
+                "httpConnectionFailed": {
+                  "httpStatusCode": 401
+                }
+              },
+              "additionalDetails": null,
+              "misalignment": null
+            },
+            "startedAt": 946688983,
+            "completedAt": 946689000,
+            "durationMs": 17086
+          }
+        },
+        "emittedAtMs": 946689000942
+      }
+    }
+  ],
+  "notes": {
+    "codexVersion": "codex-cli 0.174.0",
+    "stopExit": {
+      "code": 0,
+      "signal": null
+    },
+    "logout": "ok",
+    "status": "failed",
+    "finalError": {
+      "httpConnectionFailed": {
+        "httpStatusCode": 401
+      }
+    },
+    "retries": 9,
+    "exit": {
+      "code": 0,
+      "signal": null
+    }
+  },
+  "checks": [
+    {
+      "name": "official logout succeeded",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "account/read reports no account",
+      "pass": true,
+      "detail": {
+        "requiresOpenaiAuth": true
+      }
+    },
+    {
+      "name": "the existing thread still resumes",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "a turn after revocation fails, not completes",
+      "pass": true,
+      "detail": {
+        "status": "failed",
+        "finalError": {
+          "httpConnectionFailed": {
+            "httpStatusCode": 401
+          }
+        },
+        "retries": 9
+      }
+    }
+  ]
+}

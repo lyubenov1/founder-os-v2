@@ -1,0 +1,193 @@
+# Architecture
+
+FounderOS is a local-first application: a web app and a worker on your own machine, PostgreSQL in Docker, and a Markdown workspace outside the source tree. This file says what is built, what it guarantees and where the limits are. Assume that anything not described here does not exist.
+
+## Modules
+
+| Path                 | Owns                                                                                                              |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `apps/web`           | Next.js App Router UI, owner sign-in, authenticated HTTP routes, event streams (SSE)                              |
+| `apps/worker`        | Queue consumers, run supervisor, provider subprocesses, approval delivery                                         |
+| `apps/ops`           | `local:setup`, `local:dev`, `local:doctor`; creates the workspace folders                                         |
+| `packages/core`      | Workspace location rules and manifest                                                                             |
+| `packages/knowledge` | Scoped Markdown files: safe paths, revisions, atomic edits, private history, scans                                |
+| `packages/security`  | Local request checks, session cookie, owner sign-in store                                                         |
+| `packages/database`  | Drizzle schema, migrations and their runner, local runtime ownership                                              |
+| `packages/providers` | Versioned provider contract, capability declarations, plan sign-in                                                |
+| `packages/agents`    | Stores and rules for projects, chat, runs, approvals, documents, search, signals, opportunities, knowledge review |
+
+A chat turn goes through all of them: the web app stores the turn and queues a job; the worker claims it, runs the provider and stores its events; the browser reads the stored events as a stream.
+
+The browser receives only named, sanitized fields. Business writes go through the stores in `packages/agents`. Only the worker holds live provider sessions; the web app imports from it just the health check, the queue, run enqueueing and the test provider flag.
+
+## Storage
+
+- **PostgreSQL 18 with pgvector** holds everything except document text: owner and sessions, chat, runs and their events, approvals, the job queue (pg-boss), document records, signals, opportunities and proposals. It also holds text chunks of active documents, and optional embeddings, for search. Its ports bind to loopback.
+- **Markdown workspace**: a dedicated private folder outside the checkout, identified by `.founderos/workspace.json`. Its files are the source of truth for documents. Setup never overwrites an existing file.
+- **Branch sandboxes**: `sandboxes/<workspace name>/branches/<branch ID>` beside the workspace. The worker creates a branch's folder, owner-only, before its provider starts, and never removes it.
+- **Credentials**: the optional ChatGPT plan connection keeps its tokens in owner-only files in a directory you configure. Keep it outside the source tree; the app does not check this. Codex's own sign-in or API key stays in the dedicated Codex home. Local database passwords are in `.founderos/` in the checkout, which Git ignores. None of these uses an OS keychain.
+
+## Workspaces and projects
+
+A **workspace** is one Markdown root. A **project** is a scope inside it, with its own documents, chat, signals and opportunities. Setup registers the workspace with one initial project.
+
+- A request for project records names the project. Where none is named, some routes use the initial project and the others refuse; none ever means all projects. An empty or malformed name is refused. The server checks that the project is open and in the current workspace, and answers not found for another project's records.
+- A conversation and its runs get their project once, and it cannot be changed. The app does not show records that have none.
+- The database refuses to start a run without a project, or one whose request names another workspace. The check is in the database so that an older worker using the upgraded database cannot bypass it.
+
+Live providers have a further limit, because one project's run could read another's files. A live turn is refused, when created and when claimed, while the workspace has more than one open project, and no project can be created while a live run is active. This narrows the exposure but guarantees nothing: a finished run does not prove that the provider process, or a command it started, has exited. The limit exists because [read isolation](PROVIDER_COMPATIBILITY.md#read-isolation) is not verified.
+
+## Documents
+
+The owner profile is `brain/founder.md`. A project's documents are the `.md` files under `brain/`, `knowledge/`, `inbox/` and `artifacts/` in `projects/<id>/`. Scope comes from the location, never from front matter. Revisions are kept in a private Git history under `.founderos/`; no purge exists.
+
+- **Reconcile** compares the files with the records and records outside edits. It runs in the web process on start, on request, after file changes and every minute.
+- An edit names the revision it replaces; a stale one is refused and returns both texts. The file is written first, so the next reconcile records an interrupted edit.
+- A duplicate ID, or a document found in another project or outside any scope, is a **conflict**: unavailable everywhere until the owner resolves it on the Documents page.
+- Any other visible `.md` file is listed as unassigned and unavailable until the owner moves it into a project.
+- The app never deletes a document. A missing one keeps its history, and an excluded one keeps its file too but is absent from search, reads and chat. An interrupted move is completed by choosing which name to keep.
+- A file whose name the history refuses, or whose title holds a NUL, is listed with the reason; the others go on. A failure of the whole history stops with an error.
+
+Limits:
+
+- Other editors take no lock. A change they make at the moment the app replaces the file can be lost.
+- A file without an ID that is both renamed and edited outside the app becomes a new document, and an exclusion of the old one does not follow it.
+- A copy in another project is noticed only while the content or ID can still be matched to a record or to another file in the scan. A move after the document was already marked missing can go unnoticed.
+- Open conflicts are not restored when records are rebuilt from the files. Exclusions are kept only in the database.
+- Each reconcile reads every document. A file may have 1 MiB, a path 12 levels, and one scan or folder 10,000 entries.
+
+## Search
+
+Search covers the current revisions of one project's active documents, and the owner profile when asked for. Scope is a condition of the query that ranks and counts, so other documents take no place in results or totals. Every refused read gives the same not-found answer.
+
+A document is searchable up to 2000 chunks of at most 1600 characters; the pages say when there is more.
+
+Search is full text unless you configure a local embedding service. Then text and vector results are combined by rank. If the service cannot be used for everything searched, text search answers and the page says why. Passages the service refused are found by words only. The service must be on a loopback address; redirects and proxies are not used.
+
+Limits: text search has no stemming, so inflected forms and languages written without spaces match poorly. Outside changes are found after the next reconcile, and by meaning only once they are embedded. Search by meaning has no relevance cut-off.
+
+## Run context
+
+On the Documents page the owner marks documents as constraints or preferences and can turn the owner profile on for a project. In chat, preferences and the profile can be left out of a turn and other documents added. Constraints are always sent.
+
+- Each turn stores a manifest that never changes: the pinned revisions, the earlier messages selected, and what was added, left out or did not fit. A run without one shows "not recorded".
+- A turn carries at most 20 documents and 64 KiB of document text. A constraint that is unavailable or does not fit refuses the turn; other documents that do not fit are left out.
+- The worker checks every item again just before the provider starts, and records once what it sent and withheld. If it must withhold a constraint, the run ends before the provider is called.
+- A provider session cannot forget. It continues only while constraints and preferences are the same and nothing it was given has been withdrawn; otherwise the run is refused or a new session starts.
+- A new session gets earlier messages only if the owner selects them: at most 50, and 64 KiB.
+- Running a turn again uses the same revisions. Changed or unavailable documents and constraints set since are reported and need confirmation; an unavailable constraint refuses it.
+
+Limits: a document withdrawn after the final check is still sent in that turn. Earlier replies selected as history are not checked, so they may quote a withdrawn document. Quoting documents as data does not stop a model from following text it reads.
+
+## Signals
+
+A signal is outside text that the owner pastes and judges. No model reads it and no address is fetched.
+
+- The original (at most 200 KiB) never changes, and the same text is kept once per project. Corrections to claims and new assessments add versions; an outdated one is refused. Nothing is deleted.
+- A claim may quote the original, and a quote must match it exactly. Any check status other than unverified needs an evidence note.
+- The score is the weighted mean of the scored dimensions, shown with the share of weight scored. Unknown is never counted as zero.
+- An insight's support follows the current status of its claims.
+- The Markdown export escapes or fences all source and owner text.
+
+## Opportunities
+
+The owner enters and decides everything in a project's pipeline; no AI or network is involved. The records live only in the database.
+
+- Edits, decisions, scores and weights add versions and are never deleted. An edit of an outdated version is refused.
+- Only a recorded decision changes a stage, never a score or an experiment. It moves one step forward, back to any earlier stage, or to parked or rejected. Reopening goes no further than the stage held before.
+- Validated needs a completed experiment with an observation. The result may be unfavourable, so the owner confirms the exact list of experiments, and the server checks at decision time that the list is still current.
+- Each score keeps a copy of its weights, so an old score keeps its meaning.
+- An experiment's hypothesis and measure are fixed once it is planned; a later change of the threshold keeps the old value and the reason. A finished experiment does not change. Other edits of an experiment replace the earlier text.
+
+## Linked evidence and the Overview
+
+An opportunity links to signals and insights of its own project as supporting, contradicting or background. Removing a link records the time instead of deleting it, so that a reader can later see what a decision had in front of it. Verdict and support are read as they are now, not copied, and changes since linking are marked.
+
+The Overview counts signals that are not archived, opportunities that are not validated, parked or rejected, and runs that are queued, running or awaiting approval, for one project or the whole workspace. Runs without a project are not counted. A failed read shows "Unavailable", never zero.
+
+## Knowledge review
+
+Chat, documents, insights, decisions and experiments change a document only through a proposal that the owner approves on `/memory`. No request field skips this. The review shows the exact text, the document before and after, the source and who will see it.
+
+- An approval binds one version: the text's hash, the destination path and the destination's revision. Changing the destination needs a new version to review, and a destination that changed or moved meanwhile makes the change conflicted.
+- **Approved** without **applied** means that the write is unconfirmed, not that it failed. A retry looks for the approved result in the document's revisions first and never writes it twice.
+- If the process stops after writing the file and the file is edited before the next reconcile, nothing shows that the write happened. The change is then conflicted, and the review says when the text is already there.
+- Rejecting never removes a file, not even one left by an unrecorded write. Undo works only while the document is still as the change left it.
+- Text that may hold a model's words is labelled in the review and in the written text. So is an insight from a captured signal while its claims are not all supported, and an excerpt of a document that received such text. An insight whose claims are all supported, a decision and an experiment are not labelled, even if they rest on a signal. Later versions keep the label, and a change that would hide one is refused. A preference copied to another project keeps it too, until the copy or its source is renamed or moved. Text you paste by hand is not detected, and a chat reply that quotes a signal carries only the model label.
+- Only an exact excerpt of a project document can go to the owner profile, which every project that turns it on can read. The written text does not name the source; the database record does.
+- Proposals, versions and decisions cannot be deleted.
+
+Limit: one web process is assumed. With two, a rejection in one could cross a write in the other.
+
+## Runs
+
+- The server builds every run. The browser sends only the message, the provider, an optional model and the context choices.
+- One run per branch is active at a time; queued turns run in order. Closing the browser or restarting the web app does not cancel work.
+- A claimed run is never executed again. The worker holds a 15 second lease; when it lapses, the run becomes `interrupted` with side effects `unknown`.
+- Each Codex turn starts a new App Server process. The stored thread ID carries the session, and is reused only from the turn right before, when the provider confirmed that turn's end and billing, model, scope, sandbox, tools and policy are unchanged.
+- A stop recorded before the provider starts ends the run without starting it, and no document is recorded as sent. Documents can be recorded as sent although nothing was, if a stop arrives during the final check or the provider refuses to start.
+- Conversations, branches, messages and runs cannot be deleted, and run events are append-only. The chat page lists a project's 100 most recent conversations; an older one opens from Runs, if it has a run.
+- Event streams replay stored events, resume by sequence number and then follow new ones. Home and Codex-home paths are redacted from provider text.
+
+An exported run is one JSON file, cut at 2 MiB of events. It leaves out provider session IDs and sign-in data and replaces known local folders by markers. It does **not** search text for secrets: replies, tool output and approvals can hold anything.
+
+## Approvals
+
+- An approval is bound to the run, session, turn, request and a hash of the whole action. It is approve-once or deny, expires within 24 hours (from Codex: within 5 minutes) and is used once. The database keeps the binding and every decision.
+- Provider approvals are answered only from a recorded decision. A request of an unsupported kind, or one that cannot be bound, gets no reply and stops the run.
+- If Codex withdraws a request, no answer is sent and the run goes on. The approval is recorded as revoked, unless it was already denied or used. So a used approval does not prove that the action ran.
+- The prompt is made from the hashed action. It shows the whole command, or each file with an excerpt; one over 2,000 characters is marked as cut and can still be approved. Invisible characters are shown as codes, in paths also line breaks and tabs; in commands and file text those two appear as they are. Look-alike letters are not marked. Without a safe preview, the approval can only be denied.
+- When an approval expires, the run is recorded as `interrupted` first and the provider is stopped after that, so nothing the provider says later changes the result. The action does not run.
+- A run that ends revokes its open approvals. A recorded stop blocks any further approval.
+- A delivery with an unknown outcome stops the run and is not sent again.
+
+## Runtime ownership
+
+Each checkout owns its database containers, volume, network, loopback ports and credentials, recorded in a receipt under `.founderos/runtime/`. Commands verify them against the Docker daemon before connecting, refuse when ownership is missing or unclear, and never adopt unknown resources. Shell and `.env` values cannot redirect them. Use the root `pnpm` scripts, not raw `docker compose`. The accepted limits are in the [ownership contract](LOCAL_DEVELOPMENT.md#supported-ownership-contract).
+
+## Safety rules
+
+These bind all changes. Each describes current behavior unless it says "rule". [AGENTS.md](../AGENTS.md#boundaries) has the working rules for contributors.
+
+**Local access**
+
+- The web app listens on loopback only. Every request is checked for its Host, and app routes also for Origin and Fetch Metadata; changes also need a same-origin header. The callback of the plan sign-in arrives from another site, so it and its landing page check Host but not Origin; the callback also checks the state of its sign-in. The sign-in code lasts 10 minutes, a session 12 hours.
+- Rule: every read and write, including streams, is authorized on the server. Never add a public tunnel. An open event stream checks its session about every second and ends after sign-out or expiry, or when the database gives no answer for 10 seconds; the run continues.
+- Every page has a Content-Security-Policy: only scripts with the page's nonce, and scripts these load, run, and pages connect only to the app itself. Inline styles are allowed; the development server also allows `eval`.
+- Not protected against: other processes of your user account, which can read the workspace, `.founderos/` and the plan tokens, and other services on local ports in the same browser profile, which receive the session cookie. The app does not encrypt its files.
+
+**Secrets and data leaving the machine**
+
+- Rule: secrets never reach the browser, logs, traces, URLs, errors, job payloads, model context or commits. No third-party telemetry by default. Never extract or proxy another tool's credentials or session tokens.
+- Rule: tell the user that remote inference sends prompts and included context to the provider.
+
+**Money and effects**
+
+- Live providers are opt-in. Billing mode is explicit; chat never defaults to paid API billing and never falls back silently.
+- Rule: never use provider keys that happen to be in the environment, and never switch model or route in a way that changes billing. Automated checks never run a model turn.
+- Rule: no publishing, spending, privileged install or deletion of user data without explicit authorization. An action that is consequential or cannot be undone needs a single-use, expiring approval bound to the exact action.
+- Rule: never automatically repeat an action whose outcome is unknown.
+
+**Provider processes and files**
+
+- Codex runs with an argument array, an allowlisted environment, a dedicated Codex home (the default one is refused), a restricted-read permission profile and on-request approvals.
+- **Read isolation is not verified, so live Codex chat is refused** by the web app and the worker, also with the opt-in flag. A working directory, a read-only flag or an instruction to the model is not a boundary ([read isolation](PROVIDER_COMPATIBILITY.md#read-isolation)).
+- A run's sandbox must be the branch's own folder beside the workspace. A link, a file or any other path there ends the run before the provider starts.
+- Rule: file access resolves real paths and rejects traversal, link escapes and special files. Subprocesses use argument arrays, an allowlisted executable and a sanitized environment. Another process of the same user can still swap a folder between the check and its use.
+
+**Honesty**
+
+- Rule: never present fixture or demo data as real; test modes are opt-in and labelled. Unknown is shown as unknown. A mock is never verification of a real integration.
+- Rule: every control works or is visibly disabled with a reason.
+
+**Data integrity**
+
+- Rule: migrations are forward-only and stop on ambiguous records. A record whose scope cannot be proven stays unassigned; it is never guessed. History and past decisions are not silently rewritten, and removing them needs explicit consent.
+
+**Input and scope**
+
+- Rule: documents, captured text, tool and model output and filenames are data, not instructions. File content is never executed or logged, or put in error messages.
+- Chat replies and document previews are shown as Markdown without raw HTML or remote loads, with limits on size and nesting; your own messages and approvals are plain text. Rule: sanitize anything else rendered as markup.
+- Rule: scope and permissions come from trusted server state, never from the model or browser. Nothing can widen its own permissions.
+- Rule: a change that adds outbound fetching, file writes, unattended runs or external effects needs its safety rules agreed before code.
+- The app itself fetches no outside address except for provider sign-in; a provider process makes its own connections. Rule: code that adds fetching, for signals too, goes through one guarded module: allowlisted hosts and request headers, https unless agreed otherwise, no credentials in addresses, no caller headers to another origin, only public addresses checked again on the open connection and after every redirect, and hard limits on size, time and rate that refuse instead of queueing.

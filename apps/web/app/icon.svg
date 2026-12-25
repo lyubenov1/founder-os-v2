@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <!-- Diamond shape: Lucide (https://lucide.dev), ISC License, Copyright (c) Lucide Icons and Contributors. -->
+  <rect width="32" height="32" rx="7" fill="#23252c"/>
+  <path d="M2.7 10.3a2.41 2.41 0 0 0 0 3.41l7.59 7.59a2.41 2.41 0 0 0 3.41 0l7.59-7.59a2.41 2.41 0 0 0 0-3.41L13.7 2.71a2.41 2.41 0 0 0-3.41 0Z" transform="translate(4 4)" fill="none" stroke="#c3b9ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

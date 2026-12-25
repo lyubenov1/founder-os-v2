@@ -1,0 +1,284 @@
+import { realpathSync } from "node:fs";
+import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  CODEX_READ_RULES,
+  codexChatRefusal,
+  codexReadIsolation,
+  codexRuntimeVersion,
+  CONTRACT_VERSION,
+  type AgentRequest,
+  type CodexReadIsolation,
+} from "@founderos/providers";
+import type { Database } from "@founderos/database/connection";
+import { afterEach, expect, it } from "vitest";
+import { createCodexAdapter } from "../src/codex/adapter.js";
+import { createWorkerCodexProvider } from "../src/codex/worker-provider.js";
+
+const fake = fileURLToPath(
+  new URL(
+    "../../../tests/fixtures/providers/codex/fake-app-server.mjs",
+    import.meta.url,
+  ),
+);
+const signal = new AbortController().signal;
+const dirs: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(
+    dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })),
+  );
+});
+
+async function setup(
+  mode: Record<string, unknown> | ((home: string) => object) = {},
+) {
+  const home = await mkdtemp(join(tmpdir(), "founderos-isolation-"));
+  dirs.push(home);
+  await writeFile(join(home, "auth.json"), "{}");
+  await writeFile(
+    join(home, "fake-mode.json"),
+    JSON.stringify({
+      mode: "replay",
+      account: { account: { type: "chatgpt" }, requiresOpenaiAuth: true },
+      threadId: "thread",
+      turnId: "turn",
+      frames: [],
+      requestLog: true,
+      ...(typeof mode === "function" ? mode(home) : mode),
+    }),
+  );
+  const config = {
+    billingMode: "plan" as const,
+    home,
+    codexHome: home,
+    executable: fake,
+    timeoutMs: 2_000,
+  };
+  const request: AgentRequest = {
+    contractVersion: CONTRACT_VERSION,
+    runId: "run",
+    workspaceId: "workspace",
+    projectId: "00000000-0000-4000-8000-000000000002",
+    agentVersionId: "agent",
+    skillVersionIds: [],
+    policyVersionId: "policy",
+    contextManifestId: "manifest",
+    billingMode: "plan",
+    sandboxDir: home,
+    prompt: "Say hello.",
+    tools: [],
+    limits: {
+      maxDurationMs: 5_000,
+      maxToolCalls: 1,
+      maxOutputBytes: 1024,
+    },
+  };
+  const log = () =>
+    readFile(join(home, "fake-methods.log"), "utf8").catch(() => "");
+  return { home, config, request, log };
+}
+
+const adapterFor = (
+  config: Awaited<ReturnType<typeof setup>>["config"],
+  runtimeVersion = "codex-cli 0.0.0-fake",
+) =>
+  createCodexAdapter({
+    ...config,
+    approvals: {} as never,
+    readIsolation: verified(runtimeVersion),
+  });
+
+const sentProfile = (log: string) =>
+  (
+    JSON.parse(log.split("\n").find((line) => line.startsWith("{"))!) as {
+      permissions: string;
+    }
+  ).permissions;
+
+// The gate and these requests never reach the database.
+const noDatabase = {} as Database;
+
+it.each([false, true])(
+  "requests restricted reads of the run directory (resume %s)",
+  async (resume) => {
+    const { config, request, log } = await setup();
+    const adapter = adapterFor(config);
+    const outcome = resume
+      ? await adapter.resume(
+          { ...request, providerSessionId: "thread" },
+          signal,
+        )
+      : await adapter.execute(request, signal);
+    expect(outcome.status).toBe("started");
+    const sent = (await log())
+      .split("\n")
+      .filter((line) => line.startsWith("{"))
+      .map((line) => JSON.parse(line) as Record<string, unknown>)[0]!;
+    expect(sent.permissions).toMatch(/^founderos-read-[0-9a-f-]{36}$/);
+    expect(sent.runtimeWorkspaceRoots).toEqual([request.sandboxDir]);
+    expect(sent).not.toHaveProperty("sandbox");
+    await adapter.cancel({ runId: "run" });
+  },
+);
+
+it("accepts the root of a run directory that does not exist yet", async () => {
+  const { home, config, request } = await setup();
+  const adapter = adapterFor(config);
+  const outcome = await adapter.execute(
+    { ...request, sandboxDir: join(home, "not-created") },
+    signal,
+  );
+  expect(outcome.status).toBe("started");
+  await adapter.cancel({ runId: "run" });
+});
+
+it("accepts the resolved path of a linked run directory", async () => {
+  const { home, config, request } = await setup((dir) => ({
+    confirm: { runtimeWorkspaceRoots: [realpathSync(dir)] },
+  }));
+  const link = join(home, "link");
+  await symlink(home, link);
+  const adapter = adapterFor(config);
+  const outcome = await adapter.execute(
+    { ...request, sandboxDir: link },
+    signal,
+  );
+  expect(outcome.status).toBe("started");
+  await adapter.cancel({ runId: "run" });
+});
+
+it.each([
+  ["no profile", { activePermissionProfile: null }],
+  ["another profile", { activePermissionProfile: { id: ":read-only" } }],
+  ["another root", { runtimeWorkspaceRoots: ["/"] }],
+  ["network", { sandbox: { type: "readOnly", networkAccess: true } }],
+  ["full access", { sandbox: { type: "dangerFullAccess" } }],
+  [
+    "a writable sandbox",
+    { sandbox: { type: "workspaceWrite", networkAccess: false } },
+  ],
+  [
+    "roots that are no list",
+    (home: string) => ({ runtimeWorkspaceRoots: { 0: home, length: 1 } }),
+  ],
+  [
+    // Node's file functions would take this object for the directory.
+    "a root that is no string",
+    (home: string) => ({
+      runtimeWorkspaceRoots: [
+        {
+          href: pathToFileURL(home).href,
+          protocol: "file:",
+          hostname: "",
+          pathname: pathToFileURL(home).pathname,
+        },
+      ],
+    }),
+  ],
+  ["a missing root", { runtimeWorkspaceRoots: ["/not/there"] }],
+  ["an extra root", (home: string) => ({ runtimeWorkspaceRoots: [home, "/"] })],
+  ["an extended profile", null],
+])("starts no turn when the runtime confirms %s", async (_name, confirm) => {
+  const { config, request, log } = await setup((home) =>
+    confirm === null
+      ? { extends: ":read-only" }
+      : { confirm: typeof confirm === "function" ? confirm(home) : confirm },
+  );
+  const adapter = adapterFor(config);
+  expect(await adapter.execute(request, signal)).toMatchObject({
+    status: "rejected",
+    error: { code: "policy_blocked" },
+  });
+  expect(await log()).not.toContain("turn/start");
+});
+
+const verified = (runtimeVersion: string): CodexReadIsolation => ({
+  ...codexReadIsolation,
+  status: "verified",
+  runtimeVersion,
+  platform: `${process.platform}-${process.arch}`,
+});
+
+it("refuses a live turn in the worker while isolation is unverified", async () => {
+  const { config, request, log } = await setup();
+  const provider = createWorkerCodexProvider(noDatabase, config);
+  for (const outcome of [
+    await provider.execute(request, signal),
+    await provider.resume({ ...request, providerSessionId: "thread" }, signal),
+  ])
+    expect(outcome).toMatchObject({
+      status: "rejected",
+      error: { code: "policy_blocked" },
+    });
+  expect(await log()).toBe("");
+});
+
+it("names a new profile for every process", async () => {
+  const names = [];
+  for (const attempt of [1, 2]) {
+    const { config, request, log } = await setup();
+    const adapter = adapterFor(config);
+    const outcome = await adapter.execute(request, signal);
+    expect(outcome.status, `attempt ${attempt}`).toBe("started");
+    names.push(sentProfile(await log()));
+    await adapter.cancel({ runId: "run" });
+  }
+  expect(names[0]).not.toBe(names[1]);
+});
+
+it("starts no thread when the running server is another version", async () => {
+  const { config, request, log } = await setup({
+    userAgent: "fake/0.0.1 (test)",
+  });
+  expect(await adapterFor(config).execute(request, signal)).toMatchObject({
+    status: "rejected",
+    error: { message: expect.stringContaining("another") as string },
+  });
+  expect(await log()).toContain("initialize");
+  expect(await log()).not.toContain("thread/start");
+});
+
+it("starts no turn when cancelled during the start", async () => {
+  const { config, request, log } = await setup();
+  const adapter = adapterFor(config);
+  const started = adapter.execute(request, signal);
+  expect(await adapter.cancel({ runId: "run" })).toMatchObject({
+    status: "requested",
+  });
+  expect((await started).status).toBe("rejected");
+  expect(await log()).not.toContain("turn/start");
+});
+
+it("reads the version from the server's user agent", () => {
+  expect(codexRuntimeVersion("some app/0.176.0 (Mac OS; arm64)")).toBe(
+    "codex-cli 0.176.0",
+  );
+  expect(codexRuntimeVersion("fake")).toBeNull();
+});
+
+it("allows a turn only for the verified version, platform and rules", () => {
+  const declared = verified("codex-cli 1.0.0");
+  const running = {
+    runtimeVersion: declared.runtimeVersion,
+    platform: declared.platform,
+  };
+  expect(codexReadIsolation.status).toBe("unverified");
+  expect(codexChatRefusal(running, declared)).toBeNull();
+  // The web app cannot know what runs and checks the declaration alone.
+  expect(codexChatRefusal(undefined, declared)).toBeNull();
+  expect(
+    codexChatRefusal({ ...running, platform: "linux-x64" }, declared),
+  ).not.toBeNull();
+  expect(
+    codexChatRefusal({ ...running, runtimeVersion: null }, declared),
+  ).not.toBeNull();
+  expect(
+    codexChatRefusal(running, {
+      ...declared,
+      configuration: CODEX_READ_RULES.replace("deny", "read"),
+    }),
+  ).not.toBeNull();
+});

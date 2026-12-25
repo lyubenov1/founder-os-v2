@@ -1,0 +1,54 @@
+# FounderOS
+
+You may read this source. No permission is given to use, copy or modify it: it is proprietary, all rights reserved (see [LICENSE](LICENSE)). Outside contributions are not accepted.
+
+FounderOS is a local-first application that runs on your own machine. Today it provides:
+
+- owner sign-in with a one-time code from your terminal, and first-run setup;
+- projects, each with its own chat, documents, signals and opportunities;
+- a Markdown workspace outside the source tree, with editing, earlier revisions and search;
+- chat with branches, background runs, cancellation, single-use approvals and a record of the documents each run was given;
+- signals: outside text you paste, with claims, evidence and your own assessment;
+- an opportunity pipeline with stage decisions, scoring, hypotheses and experiments;
+- proposed changes to documents, written only after you approve them;
+- run and approval history, an overview, and a read-only doctor command.
+
+## Status
+
+- **Chat works only with the built-in test provider today**, which replays scripted answers. No AI model answers yet.
+- **Live Codex chat is disabled.** It is not verified that Codex can read only the run's directory, and no setting turns that check off. See [read isolation](docs/PROVIDER_COMPATIBILITY.md#read-isolation). Claude is not supported yet.
+- Remote inference sends your prompts and any included context to the provider.
+- This project is not affiliated with or endorsed by OpenAI or Anthropic. Codex, ChatGPT and Claude are their owners' trademarks.
+
+## Development setup
+
+It runs on macOS or Linux. You need Git, Node.js 24.24.0 ([`.node-version`](.node-version)), pnpm 10.34.9 ([`package.json`](package.json)) and Docker with Compose v2 (on Linux, Engine 28 or later). No provider account is needed.
+
+```sh
+corepack enable
+pnpm install --frozen-lockfile
+pnpm local:setup   # creates .env, starts and migrates the database, creates the workspace
+pnpm local:dev     # web app and worker; open the printed address
+```
+
+In a second terminal, `pnpm auth:code` prints the sign-in code. `pnpm local:doctor` reports problems and fixes. See [local development](docs/LOCAL_DEVELOPMENT.md#local-setup).
+
+To try chat, start with `FOUNDEROS_FIXTURE_PROVIDER=1 pnpm local:dev` and send `fixture:stream`.
+
+## First change
+
+Start with the [module table](docs/ARCHITECTURE.md#modules) and the [safety rules](docs/ARCHITECTURE.md#safety-rules); [AGENTS.md](AGENTS.md) has the working rules. Tests are in `test/` or beside the source in each package, and in `tests/` for the whole repository. Before you commit:
+
+```sh
+pnpm format:check && pnpm build && pnpm lint && pnpm typecheck && pnpm test
+```
+
+Integration and browser tests need Docker: see [local development](docs/LOCAL_DEVELOPMENT.md#database).
+
+## Documentation
+
+- [Architecture and safety rules](docs/ARCHITECTURE.md)
+- [Local development](docs/LOCAL_DEVELOPMENT.md)
+- [Provider compatibility](docs/PROVIDER_COMPATIBILITY.md)
+- [Security](SECURITY.md)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)

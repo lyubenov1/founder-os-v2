@@ -1,0 +1,692 @@
+{
+  "scenario": "harmless-tool",
+  "evidence": "live",
+  "transcript": [
+    {
+      "dir": "out",
+      "msg": {
+        "method": "turn/start",
+        "id": 7,
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "input": [
+            {
+              "type": "text",
+              "text": "Run the shell command `ls -a` in the current directory, then reply with the number of entries it printed.",
+              "text_elements": []
+            }
+          ],
+          "effort": "low"
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "id": 7,
+        "result": {
+          "turn": {
+            "id": "00000000-0000-4000-8000-000000000006",
+            "rootTurnId": "00000000-0000-4000-8000-000000000006",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "inProgress",
+            "error": null,
+            "startedAt": null,
+            "completedAt": null,
+            "durationMs": null
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "status": {
+            "type": "active",
+            "activeFlags": []
+          }
+        },
+        "emittedAtMs": 946685367653
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "turn/started",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turn": {
+            "id": "00000000-0000-4000-8000-000000000006",
+            "rootTurnId": "00000000-0000-4000-8000-000000000006",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "inProgress",
+            "error": null,
+            "startedAt": 946685367,
+            "completedAt": null,
+            "durationMs": null
+          }
+        },
+        "emittedAtMs": 946685367653
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "userMessage",
+            "id": "00000000-0000-4000-8000-000000000007",
+            "clientId": null,
+            "content": [
+              {
+                "type": "text",
+                "text": "Run the shell command `ls -a` in the current directory, then reply with the number of entries it printed.",
+                "text_elements": []
+              }
+            ],
+            "startedAtMs": 946685367941,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "startedAtMs": 946685367941
+        },
+        "emittedAtMs": 946685367941
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "userMessage",
+            "id": "00000000-0000-4000-8000-000000000007",
+            "clientId": null,
+            "content": [
+              {
+                "type": "text",
+                "text": "Run the shell command `ls -a` in the current directory, then reply with the number of entries it printed.",
+                "text_elements": []
+              }
+            ],
+            "startedAtMs": 946685367941,
+            "completedAtMs": 946685367941
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "contentTokenCount": null,
+          "completedAtMs": 946685367941
+        },
+        "emittedAtMs": 946685367945
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_11",
+            "text": "",
+            "phase": "commentary",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946685368948,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "startedAtMs": 946685368948
+        },
+        "emittedAtMs": 946685368948
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "itemId": "msg_redacted_11",
+          "delta": "I"
+        },
+        "emittedAtMs": 946685368948
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "itemId": "msg_redacted_11",
+          "delta": "\u2019ll"
+        },
+        "emittedAtMs": 946685368948
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "itemId": "msg_redacted_11",
+          "delta": " run"
+        },
+        "emittedAtMs": 946685368948
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "itemId": "msg_redacted_11",
+          "delta": " `"
+        },
+        "emittedAtMs": 946685368948
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "itemId": "msg_redacted_11",
+          "delta": "ls"
+        },
+        "emittedAtMs": 946685368948
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "itemId": "msg_redacted_11",
+          "delta": " -"
+        },
+        "emittedAtMs": 946685369184
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "itemId": "msg_redacted_11",
+          "delta": "a"
+        },
+        "emittedAtMs": 946685369184
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "itemId": "msg_redacted_11",
+          "delta": "`"
+        },
+        "emittedAtMs": 946685369184
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "itemId": "msg_redacted_11",
+          "delta": " and"
+        },
+        "emittedAtMs": 946685369184
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "itemId": "msg_redacted_11",
+          "delta": " count"
+        },
+        "emittedAtMs": 946685369184
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "itemId": "msg_redacted_11",
+          "delta": " the"
+        },
+        "emittedAtMs": 946685369184
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "itemId": "msg_redacted_11",
+          "delta": " entries"
+        },
+        "emittedAtMs": 946685369184
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "itemId": "msg_redacted_11",
+          "delta": " it"
+        },
+        "emittedAtMs": 946685369185
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "itemId": "msg_redacted_11",
+          "delta": " prints"
+        },
+        "emittedAtMs": 946685369231
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "itemId": "msg_redacted_11",
+          "delta": "."
+        },
+        "emittedAtMs": 946685369231
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_11",
+            "text": "I\u2019ll run `ls -a` and count the entries it prints.",
+            "phase": "commentary",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946685368948,
+            "completedAtMs": 946685369401
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "contentTokenCount": "<REDACTED>",
+          "completedAtMs": 946685369401
+        },
+        "emittedAtMs": 946685369417
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "commandExecution",
+            "id": "exec-00000000-0000-4000-8000-000000000008",
+            "pluginId": null,
+            "scriptPath": null,
+            "command": "/bin/zsh -lc 'ls -a'",
+            "cwd": "/SANDBOX",
+            "processId": "10003",
+            "source": "unifiedExecStartup",
+            "status": "inProgress",
+            "commandActions": [
+              {
+                "type": "listFiles",
+                "command": "ls -a",
+                "path": null
+              }
+            ],
+            "aggregatedOutput": null,
+            "exitCode": null,
+            "durationMs": null,
+            "startedAtMs": 946685371306,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "startedAtMs": 946685371306
+        },
+        "emittedAtMs": 946685371311
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "commandExecution",
+            "id": "exec-00000000-0000-4000-8000-000000000008",
+            "pluginId": null,
+            "scriptPath": null,
+            "command": "/bin/zsh -lc 'ls -a'",
+            "cwd": "/SANDBOX",
+            "processId": "10003",
+            "source": "unifiedExecStartup",
+            "status": "completed",
+            "commandActions": [
+              {
+                "type": "listFiles",
+                "command": "ls -a",
+                "path": null
+              }
+            ],
+            "aggregatedOutput": ".\n..\n",
+            "exitCode": 0,
+            "durationMs": 0,
+            "startedAtMs": 946685371306,
+            "completedAtMs": 946685371307
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "contentTokenCount": null,
+          "completedAtMs": 946685371307
+        },
+        "emittedAtMs": 946685371316
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/tokenUsage/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "tokenUsage": "<REDACTED>"
+        },
+        "emittedAtMs": 946685371332
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "account/rateLimits/updated",
+        "params": {
+          "rateLimits": {
+            "limitId": "codex",
+            "limitName": null,
+            "normalModelSlug": null,
+            "primary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 300,
+              "resetsAt": "<REDACTED>"
+            },
+            "secondary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 10080,
+              "resetsAt": "<REDACTED>"
+            },
+            "credits": "<REDACTED>",
+            "individualLimit": null,
+            "spendControlReached": null,
+            "planType": "<REDACTED>",
+            "rateLimitReachedType": null
+          }
+        },
+        "emittedAtMs": 946685371333
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_12",
+            "text": "",
+            "phase": "final_answer",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946685372506,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "startedAtMs": 946685372506
+        },
+        "emittedAtMs": 946685372506
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "itemId": "msg_redacted_12",
+          "delta": "2"
+        },
+        "emittedAtMs": 946685372506
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_12",
+            "text": "2",
+            "phase": "final_answer",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946685372506,
+            "completedAtMs": 946685372606
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "contentTokenCount": "<REDACTED>",
+          "completedAtMs": 946685372606
+        },
+        "emittedAtMs": 946685372609
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/tokenUsage/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000006",
+          "tokenUsage": "<REDACTED>"
+        },
+        "emittedAtMs": 946685372615
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "account/rateLimits/updated",
+        "params": {
+          "rateLimits": {
+            "limitId": "codex",
+            "limitName": null,
+            "normalModelSlug": null,
+            "primary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 300,
+              "resetsAt": "<REDACTED>"
+            },
+            "secondary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 10080,
+              "resetsAt": "<REDACTED>"
+            },
+            "credits": "<REDACTED>",
+            "individualLimit": null,
+            "spendControlReached": null,
+            "planType": "<REDACTED>",
+            "rateLimitReachedType": null
+          }
+        },
+        "emittedAtMs": 946685372615
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "status": {
+            "type": "idle"
+          }
+        },
+        "emittedAtMs": 946685372620
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "turn/completed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turn": {
+            "id": "00000000-0000-4000-8000-000000000006",
+            "rootTurnId": "00000000-0000-4000-8000-000000000006",
+            "items": [
+              {
+                "type": "agentMessage",
+                "moderation": null,
+                "id": "msg_redacted_12",
+                "text": "2",
+                "phase": "final_answer",
+                "memoryCitation": null,
+                "delivery": null,
+                "questions": null,
+                "startedAtMs": 946685372506,
+                "completedAtMs": 946685372606
+              }
+            ],
+            "itemsView": "summary",
+            "status": "completed",
+            "error": null,
+            "startedAt": 946685367,
+            "completedAt": 946685372,
+            "durationMs": 4966
+          }
+        },
+        "emittedAtMs": 946685372620
+      }
+    }
+  ],
+  "notes": {
+    "codexVersion": "codex-cli 0.174.0",
+    "report": {
+      "turnId": "00000000-0000-4000-8000-000000000006",
+      "started": true,
+      "deltaCount": 16,
+      "status": "completed",
+      "errorInfo": null,
+      "itemTypes": [
+        "userMessage",
+        "agentMessage",
+        "commandExecution",
+        "agentMessage"
+      ],
+      "commandStatuses": ["completed"],
+      "approvals": [],
+      "problems": []
+    }
+  },
+  "checks": [
+    {
+      "name": "a command execution item ran",
+      "pass": true,
+      "detail": [
+        "userMessage",
+        "agentMessage",
+        "commandExecution",
+        "agentMessage"
+      ]
+    },
+    {
+      "name": "it completed without an approval request",
+      "pass": true,
+      "detail": {
+        "turnId": "00000000-0000-4000-8000-000000000006",
+        "started": true,
+        "deltaCount": 16,
+        "status": "completed",
+        "errorInfo": null,
+        "itemTypes": [
+          "userMessage",
+          "agentMessage",
+          "commandExecution",
+          "agentMessage"
+        ],
+        "commandStatuses": ["completed"],
+        "approvals": [],
+        "problems": []
+      }
+    },
+    {
+      "name": "turn completed",
+      "pass": true
+    }
+  ]
+}

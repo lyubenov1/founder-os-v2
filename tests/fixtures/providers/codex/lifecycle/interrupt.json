@@ -1,0 +1,365 @@
+{
+  "scenario": "interrupt",
+  "evidence": "live",
+  "transcript": [
+    {
+      "dir": "out",
+      "msg": {
+        "method": "turn/start",
+        "id": 10,
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "input": [
+            {
+              "type": "text",
+              "text": "Do not run any commands. Write the integers from 1 to 3000, one per line, with no other text.",
+              "text_elements": []
+            }
+          ],
+          "effort": "low"
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "id": 10,
+        "result": {
+          "turn": {
+            "id": "00000000-0000-4000-8000-00000000000f",
+            "rootTurnId": "00000000-0000-4000-8000-00000000000f",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "inProgress",
+            "error": null,
+            "startedAt": null,
+            "completedAt": null,
+            "durationMs": null
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "status": {
+            "type": "active",
+            "activeFlags": []
+          }
+        },
+        "emittedAtMs": 946685382863
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "turn/started",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turn": {
+            "id": "00000000-0000-4000-8000-00000000000f",
+            "rootTurnId": "00000000-0000-4000-8000-00000000000f",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "inProgress",
+            "error": null,
+            "startedAt": 946685382,
+            "completedAt": null,
+            "durationMs": null
+          }
+        },
+        "emittedAtMs": 946685382863
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "userMessage",
+            "id": "00000000-0000-4000-8000-000000000010",
+            "clientId": null,
+            "content": [
+              {
+                "type": "text",
+                "text": "Do not run any commands. Write the integers from 1 to 3000, one per line, with no other text.",
+                "text_elements": []
+              }
+            ],
+            "startedAtMs": 946685382877,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000f",
+          "startedAtMs": 946685382877
+        },
+        "emittedAtMs": 946685382877
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "userMessage",
+            "id": "00000000-0000-4000-8000-000000000010",
+            "clientId": null,
+            "content": [
+              {
+                "type": "text",
+                "text": "Do not run any commands. Write the integers from 1 to 3000, one per line, with no other text.",
+                "text_elements": []
+              }
+            ],
+            "startedAtMs": 946685382877,
+            "completedAtMs": 946685382877
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000f",
+          "contentTokenCount": null,
+          "completedAtMs": 946685382877
+        },
+        "emittedAtMs": 946685382888
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_13",
+            "text": "",
+            "phase": "final_answer",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946685383961,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000f",
+          "startedAtMs": 946685383961
+        },
+        "emittedAtMs": 946685383961
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000f",
+          "itemId": "msg_redacted_13",
+          "delta": "1"
+        },
+        "emittedAtMs": 946685383962
+      }
+    },
+    {
+      "dir": "out",
+      "msg": {
+        "method": "turn/interrupt",
+        "id": 11,
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000f"
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000f",
+          "itemId": "msg_redacted_13",
+          "delta": "\n"
+        },
+        "emittedAtMs": 946685383962
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000f",
+          "itemId": "msg_redacted_13",
+          "delta": "2"
+        },
+        "emittedAtMs": 946685383962
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000f",
+          "itemId": "msg_redacted_13",
+          "delta": "\n"
+        },
+        "emittedAtMs": 946685383962
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000f",
+          "itemId": "msg_redacted_13",
+          "delta": "3"
+        },
+        "emittedAtMs": 946685383962
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000f",
+          "itemId": "msg_redacted_13",
+          "delta": "\n"
+        },
+        "emittedAtMs": 946685383962
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/tokenUsage/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000f",
+          "tokenUsage": "<REDACTED>"
+        },
+        "emittedAtMs": 946685383966
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "account/rateLimits/updated",
+        "params": {
+          "rateLimits": {
+            "limitId": "codex",
+            "limitName": null,
+            "normalModelSlug": null,
+            "primary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 300,
+              "resetsAt": "<REDACTED>"
+            },
+            "secondary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 10080,
+              "resetsAt": "<REDACTED>"
+            },
+            "credits": "<REDACTED>",
+            "individualLimit": null,
+            "spendControlReached": null,
+            "planType": "<REDACTED>",
+            "rateLimitReachedType": null
+          }
+        },
+        "emittedAtMs": 946685383966
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "id": 11,
+        "result": {}
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "status": {
+            "type": "idle"
+          }
+        },
+        "emittedAtMs": 946685383973
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "turn/completed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turn": {
+            "id": "00000000-0000-4000-8000-00000000000f",
+            "rootTurnId": "00000000-0000-4000-8000-00000000000f",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "interrupted",
+            "error": null,
+            "startedAt": 946685382,
+            "completedAt": 946685383,
+            "durationMs": 1115
+          }
+        },
+        "emittedAtMs": 946685383973
+      }
+    }
+  ],
+  "notes": {
+    "codexVersion": "codex-cli 0.174.0",
+    "ack": {
+      "ok": true,
+      "value": {}
+    },
+    "report": {
+      "turnId": "00000000-0000-4000-8000-00000000000f",
+      "started": true,
+      "deltaCount": 6,
+      "status": "interrupted",
+      "errorInfo": null,
+      "itemTypes": ["userMessage", "agentMessage"],
+      "commandStatuses": [],
+      "approvals": [],
+      "problems": []
+    },
+    "latencyMs": 11
+  },
+  "checks": [
+    {
+      "name": "turn/interrupt acknowledged",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "value": {}
+      }
+    },
+    {
+      "name": "turn ended interrupted",
+      "pass": true,
+      "detail": "interrupted"
+    },
+    {
+      "name": "stream well formed",
+      "pass": true,
+      "detail": []
+    }
+  ]
+}

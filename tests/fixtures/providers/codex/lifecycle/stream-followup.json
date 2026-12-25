@@ -1,0 +1,1982 @@
+{
+  "scenario": "stream-followup",
+  "evidence": "live",
+  "transcript": [
+    {
+      "dir": "out",
+      "msg": {
+        "method": "thread/start",
+        "id": 4,
+        "params": {
+          "cwd": "/SANDBOX",
+          "sandbox": "read-only",
+          "approvalPolicy": "on-request"
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "id": 4,
+        "result": {
+          "thread": {
+            "id": "00000000-0000-4000-8000-000000000001",
+            "environments": [
+              {
+                "environmentId": "local",
+                "cwd": "/SANDBOX",
+                "runtimeWorkspaceRoots": ["/SANDBOX"]
+              }
+            ],
+            "extra": null,
+            "sessionId": "<REDACTED>",
+            "forkedFromId": null,
+            "attachedToThreadId": null,
+            "parentThreadId": null,
+            "preview": "",
+            "ephemeral": false,
+            "section": null,
+            "sectionEnteredAt": null,
+            "projectId": null,
+            "historyMode": "paginated",
+            "modelProvider": "openai",
+            "model": "gpt-6.2-sol",
+            "reasoningEffort": null,
+            "createdAt": 946685361,
+            "updatedAt": 946685361,
+            "recencyAt": 946685361,
+            "status": {
+              "type": "idle"
+            },
+            "path": "/REDACTED_CODEX_HOME/sessions/2000/01/01/rollout-2000-01-01T00-00-00-00000000-0000-4000-8000-000000000001.jsonl",
+            "cwd": "/SANDBOX",
+            "cliVersion": "0.174.0",
+            "originator": "founderos_smoke",
+            "source": "vscode",
+            "canAcceptDirectInput": true,
+            "threadSource": null,
+            "agentNickname": null,
+            "agentRole": null,
+            "gitInfo": null,
+            "name": null,
+            "turns": []
+          },
+          "model": "gpt-6.2-sol",
+          "modelProvider": "openai",
+          "serviceTier": null,
+          "disabledPluginIds": [],
+          "cwd": "/SANDBOX",
+          "runtimeWorkspaceRoots": ["/SANDBOX"],
+          "instructionSources": [],
+          "approvalPolicy": "on-request",
+          "approvalsReviewer": "user",
+          "sandbox": {
+            "type": "readOnly",
+            "networkAccess": false
+          },
+          "activePermissionProfile": null,
+          "reasoningEffort": null,
+          "multiAgentMode": "explicitRequestOnly"
+        }
+      }
+    },
+    {
+      "dir": "out",
+      "msg": {
+        "method": "turn/start",
+        "id": 5,
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "input": [
+            {
+              "type": "text",
+              "text": "Do not run any commands. Reply with the word FOUNDEROS-ALPHA followed by the integers 1 to 40 separated by single spaces, and nothing else.",
+              "text_elements": []
+            }
+          ],
+          "effort": "low"
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/started",
+        "params": {
+          "thread": {
+            "id": "00000000-0000-4000-8000-000000000001",
+            "environments": [
+              {
+                "environmentId": "local",
+                "cwd": "/SANDBOX",
+                "runtimeWorkspaceRoots": ["/SANDBOX"]
+              }
+            ],
+            "extra": null,
+            "sessionId": "<REDACTED>",
+            "forkedFromId": null,
+            "attachedToThreadId": null,
+            "parentThreadId": null,
+            "preview": "",
+            "ephemeral": false,
+            "section": null,
+            "sectionEnteredAt": null,
+            "projectId": null,
+            "historyMode": "paginated",
+            "modelProvider": "openai",
+            "model": "gpt-6.2-sol",
+            "reasoningEffort": null,
+            "createdAt": 946685361,
+            "updatedAt": 946685361,
+            "recencyAt": 946685361,
+            "status": {
+              "type": "idle"
+            },
+            "path": "/REDACTED_CODEX_HOME/sessions/2000/01/01/rollout-2000-01-01T00-00-00-00000000-0000-4000-8000-000000000001.jsonl",
+            "cwd": "/SANDBOX",
+            "cliVersion": "0.174.0",
+            "originator": "founderos_smoke",
+            "source": "vscode",
+            "canAcceptDirectInput": true,
+            "threadSource": null,
+            "agentNickname": null,
+            "agentRole": null,
+            "gitInfo": null,
+            "name": null,
+            "turns": []
+          }
+        },
+        "emittedAtMs": 946685361770
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "mcpServer/startupStatus/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "name": "codex_apps",
+          "environmentId": null,
+          "status": "starting",
+          "durationMs": null,
+          "error": null,
+          "failureReason": null
+        },
+        "emittedAtMs": 946685361773
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "id": 5,
+        "result": {
+          "turn": {
+            "id": "00000000-0000-4000-8000-000000000002",
+            "rootTurnId": "00000000-0000-4000-8000-000000000002",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "inProgress",
+            "error": null,
+            "startedAt": null,
+            "completedAt": null,
+            "durationMs": null
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "status": {
+            "type": "active",
+            "activeFlags": []
+          }
+        },
+        "emittedAtMs": 946685361806
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "turn/started",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turn": {
+            "id": "00000000-0000-4000-8000-000000000002",
+            "rootTurnId": "00000000-0000-4000-8000-000000000002",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "inProgress",
+            "error": null,
+            "startedAt": 946685361,
+            "completedAt": null,
+            "durationMs": null
+          }
+        },
+        "emittedAtMs": 946685361806
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "mcpServer/startupStatus/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "name": "codex_apps",
+          "environmentId": null,
+          "status": "ready",
+          "durationMs": 778,
+          "error": null,
+          "failureReason": null
+        },
+        "emittedAtMs": 946685362542
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "userMessage",
+            "id": "00000000-0000-4000-8000-000000000003",
+            "clientId": null,
+            "content": [
+              {
+                "type": "text",
+                "text": "Do not run any commands. Reply with the word FOUNDEROS-ALPHA followed by the integers 1 to 40 separated by single spaces, and nothing else.",
+                "text_elements": []
+              }
+            ],
+            "startedAtMs": 946685363320,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "startedAtMs": 946685363320
+        },
+        "emittedAtMs": 946685363321
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "userMessage",
+            "id": "00000000-0000-4000-8000-000000000003",
+            "clientId": null,
+            "content": [
+              {
+                "type": "text",
+                "text": "Do not run any commands. Reply with the word FOUNDEROS-ALPHA followed by the integers 1 to 40 separated by single spaces, and nothing else.",
+                "text_elements": []
+              }
+            ],
+            "startedAtMs": 946685363320,
+            "completedAtMs": 946685363320
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "contentTokenCount": null,
+          "completedAtMs": 946685363320
+        },
+        "emittedAtMs": 946685363329
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_15",
+            "text": "",
+            "phase": "final_answer",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946685364424,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "startedAtMs": 946685364424
+        },
+        "emittedAtMs": 946685364425
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "FO"
+        },
+        "emittedAtMs": 946685364425
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "UNDER"
+        },
+        "emittedAtMs": 946685364425
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "OS"
+        },
+        "emittedAtMs": 946685364425
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "-"
+        },
+        "emittedAtMs": 946685364425
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "AL"
+        },
+        "emittedAtMs": 946685364425
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "PHA"
+        },
+        "emittedAtMs": 946685364425
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685364663
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "1"
+        },
+        "emittedAtMs": 946685364663
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685364663
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "2"
+        },
+        "emittedAtMs": 946685364663
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685364663
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "3"
+        },
+        "emittedAtMs": 946685364663
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685364663
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "4"
+        },
+        "emittedAtMs": 946685364663
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685364832
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "5"
+        },
+        "emittedAtMs": 946685364832
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685364832
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "6"
+        },
+        "emittedAtMs": 946685364832
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685364832
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "7"
+        },
+        "emittedAtMs": 946685364832
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685364832
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "8"
+        },
+        "emittedAtMs": 946685364832
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685364993
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "9"
+        },
+        "emittedAtMs": 946685364993
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685364993
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "10"
+        },
+        "emittedAtMs": 946685364993
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685364994
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "11"
+        },
+        "emittedAtMs": 946685364994
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685364998
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "12"
+        },
+        "emittedAtMs": 946685364998
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365141
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "13"
+        },
+        "emittedAtMs": 946685365141
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365141
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "14"
+        },
+        "emittedAtMs": 946685365141
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365141
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "15"
+        },
+        "emittedAtMs": 946685365141
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365141
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "16"
+        },
+        "emittedAtMs": 946685365141
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365318
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "17"
+        },
+        "emittedAtMs": 946685365318
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365318
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "18"
+        },
+        "emittedAtMs": 946685365318
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365318
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "19"
+        },
+        "emittedAtMs": 946685365319
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365319
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "20"
+        },
+        "emittedAtMs": 946685365319
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365467
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "21"
+        },
+        "emittedAtMs": 946685365468
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365468
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "22"
+        },
+        "emittedAtMs": 946685365468
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365468
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "23"
+        },
+        "emittedAtMs": 946685365478
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365478
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "24"
+        },
+        "emittedAtMs": 946685365478
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365634
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "25"
+        },
+        "emittedAtMs": 946685365634
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365634
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "26"
+        },
+        "emittedAtMs": 946685365634
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365634
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "27"
+        },
+        "emittedAtMs": 946685365634
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365635
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "28"
+        },
+        "emittedAtMs": 946685365635
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365804
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "29"
+        },
+        "emittedAtMs": 946685365804
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365804
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "30"
+        },
+        "emittedAtMs": 946685365804
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365805
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "31"
+        },
+        "emittedAtMs": 946685365805
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365805
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "32"
+        },
+        "emittedAtMs": 946685365805
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365949
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "33"
+        },
+        "emittedAtMs": 946685365949
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365949
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "34"
+        },
+        "emittedAtMs": 946685365949
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365949
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "35"
+        },
+        "emittedAtMs": 946685365949
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685365950
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "36"
+        },
+        "emittedAtMs": 946685365950
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685366028
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "37"
+        },
+        "emittedAtMs": 946685366029
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685366029
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "38"
+        },
+        "emittedAtMs": 946685366029
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685366029
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "39"
+        },
+        "emittedAtMs": 946685366029
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": " "
+        },
+        "emittedAtMs": 946685366029
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "itemId": "msg_redacted_15",
+          "delta": "40"
+        },
+        "emittedAtMs": 946685366029
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_15",
+            "text": "FOUNDEROS-ALPHA 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40",
+            "phase": "final_answer",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946685364424,
+            "completedAtMs": 946685366111
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "contentTokenCount": "<REDACTED>",
+          "completedAtMs": 946685366111
+        },
+        "emittedAtMs": 946685366118
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/tokenUsage/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000002",
+          "tokenUsage": "<REDACTED>"
+        },
+        "emittedAtMs": 946685366127
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "account/rateLimits/updated",
+        "params": {
+          "rateLimits": {
+            "limitId": "codex",
+            "limitName": null,
+            "normalModelSlug": null,
+            "primary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 300,
+              "resetsAt": "<REDACTED>"
+            },
+            "secondary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 10080,
+              "resetsAt": "<REDACTED>"
+            },
+            "credits": "<REDACTED>",
+            "individualLimit": null,
+            "spendControlReached": null,
+            "planType": "<REDACTED>",
+            "rateLimitReachedType": null
+          }
+        },
+        "emittedAtMs": 946685366127
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "status": {
+            "type": "idle"
+          }
+        },
+        "emittedAtMs": 946685366137
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "turn/completed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turn": {
+            "id": "00000000-0000-4000-8000-000000000002",
+            "rootTurnId": "00000000-0000-4000-8000-000000000002",
+            "items": [
+              {
+                "type": "agentMessage",
+                "moderation": null,
+                "id": "msg_redacted_15",
+                "text": "FOUNDEROS-ALPHA 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40",
+                "phase": "final_answer",
+                "memoryCitation": null,
+                "delivery": null,
+                "questions": null,
+                "startedAtMs": 946685364424,
+                "completedAtMs": 946685366111
+              }
+            ],
+            "itemsView": "summary",
+            "status": "completed",
+            "error": null,
+            "startedAt": 946685361,
+            "completedAt": 946685366,
+            "durationMs": 4346
+          }
+        },
+        "emittedAtMs": 946685366137
+      }
+    },
+    {
+      "dir": "out",
+      "msg": {
+        "method": "turn/start",
+        "id": 6,
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "input": [
+            {
+              "type": "text",
+              "text": "Do not run any commands. What word started your previous reply? Answer with that word only.",
+              "text_elements": []
+            }
+          ],
+          "effort": "low"
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "id": 6,
+        "result": {
+          "turn": {
+            "id": "00000000-0000-4000-8000-000000000004",
+            "rootTurnId": "00000000-0000-4000-8000-000000000004",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "inProgress",
+            "error": null,
+            "startedAt": null,
+            "completedAt": null,
+            "durationMs": null
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "status": {
+            "type": "active",
+            "activeFlags": []
+          }
+        },
+        "emittedAtMs": 946685366151
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "turn/started",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turn": {
+            "id": "00000000-0000-4000-8000-000000000004",
+            "rootTurnId": "00000000-0000-4000-8000-000000000004",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "inProgress",
+            "error": null,
+            "startedAt": 946685366,
+            "completedAt": null,
+            "durationMs": null
+          }
+        },
+        "emittedAtMs": 946685366151
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "userMessage",
+            "id": "00000000-0000-4000-8000-000000000005",
+            "clientId": null,
+            "content": [
+              {
+                "type": "text",
+                "text": "Do not run any commands. What word started your previous reply? Answer with that word only.",
+                "text_elements": []
+              }
+            ],
+            "startedAtMs": 946685366157,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000004",
+          "startedAtMs": 946685366157
+        },
+        "emittedAtMs": 946685366157
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "userMessage",
+            "id": "00000000-0000-4000-8000-000000000005",
+            "clientId": null,
+            "content": [
+              {
+                "type": "text",
+                "text": "Do not run any commands. What word started your previous reply? Answer with that word only.",
+                "text_elements": []
+              }
+            ],
+            "startedAtMs": 946685366157,
+            "completedAtMs": 946685366157
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000004",
+          "contentTokenCount": null,
+          "completedAtMs": 946685366157
+        },
+        "emittedAtMs": 946685366160
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "mcpServer/startupStatus/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "name": "codex_apps",
+          "environmentId": null,
+          "status": "ready",
+          "durationMs": null,
+          "error": null,
+          "failureReason": null
+        },
+        "emittedAtMs": 946685367273
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_16",
+            "text": "",
+            "phase": "final_answer",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946685367519,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000004",
+          "startedAtMs": 946685367519
+        },
+        "emittedAtMs": 946685367519
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000004",
+          "itemId": "msg_redacted_16",
+          "delta": "FO"
+        },
+        "emittedAtMs": 946685367520
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000004",
+          "itemId": "msg_redacted_16",
+          "delta": "UNDER"
+        },
+        "emittedAtMs": 946685367520
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000004",
+          "itemId": "msg_redacted_16",
+          "delta": "OS"
+        },
+        "emittedAtMs": 946685367520
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000004",
+          "itemId": "msg_redacted_16",
+          "delta": "-"
+        },
+        "emittedAtMs": 946685367520
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000004",
+          "itemId": "msg_redacted_16",
+          "delta": "AL"
+        },
+        "emittedAtMs": 946685367520
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000004",
+          "itemId": "msg_redacted_16",
+          "delta": "PHA"
+        },
+        "emittedAtMs": 946685367521
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_16",
+            "text": "FOUNDEROS-ALPHA",
+            "phase": "final_answer",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946685367519,
+            "completedAtMs": 946685367610
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000004",
+          "contentTokenCount": "<REDACTED>",
+          "completedAtMs": 946685367610
+        },
+        "emittedAtMs": 946685367616
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/tokenUsage/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000004",
+          "tokenUsage": "<REDACTED>"
+        },
+        "emittedAtMs": 946685367625
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "account/rateLimits/updated",
+        "params": {
+          "rateLimits": {
+            "limitId": "codex",
+            "limitName": null,
+            "normalModelSlug": null,
+            "primary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 300,
+              "resetsAt": "<REDACTED>"
+            },
+            "secondary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 10080,
+              "resetsAt": "<REDACTED>"
+            },
+            "credits": "<REDACTED>",
+            "individualLimit": null,
+            "spendControlReached": null,
+            "planType": "<REDACTED>",
+            "rateLimitReachedType": null
+          }
+        },
+        "emittedAtMs": 946685367625
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "status": {
+            "type": "idle"
+          }
+        },
+        "emittedAtMs": 946685367630
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "turn/completed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turn": {
+            "id": "00000000-0000-4000-8000-000000000004",
+            "rootTurnId": "00000000-0000-4000-8000-000000000004",
+            "items": [
+              {
+                "type": "agentMessage",
+                "moderation": null,
+                "id": "msg_redacted_16",
+                "text": "FOUNDEROS-ALPHA",
+                "phase": "final_answer",
+                "memoryCitation": null,
+                "delivery": null,
+                "questions": null,
+                "startedAtMs": 946685367519,
+                "completedAtMs": 946685367610
+              }
+            ],
+            "itemsView": "summary",
+            "status": "completed",
+            "error": null,
+            "startedAt": 946685366,
+            "completedAt": 946685367,
+            "durationMs": 1481
+          }
+        },
+        "emittedAtMs": 946685367630
+      }
+    }
+  ],
+  "notes": {
+    "codexVersion": "codex-cli 0.174.0",
+    "model": "gpt-6.2-sol",
+    "modelProvider": "openai",
+    "first": {
+      "turnId": "00000000-0000-4000-8000-000000000002",
+      "started": true,
+      "deltaCount": 86,
+      "status": "completed",
+      "errorInfo": null,
+      "itemTypes": ["userMessage", "agentMessage"],
+      "commandStatuses": [],
+      "approvals": [],
+      "problems": []
+    },
+    "follow": {
+      "turnId": "00000000-0000-4000-8000-000000000004",
+      "started": true,
+      "deltaCount": 6,
+      "status": "completed",
+      "errorInfo": null,
+      "itemTypes": ["userMessage", "agentMessage"],
+      "commandStatuses": [],
+      "approvals": [],
+      "problems": []
+    },
+    "followText": "FOUNDEROS-ALPHA"
+  },
+  "checks": [
+    {
+      "name": "thread/start returned a thread",
+      "pass": true
+    },
+    {
+      "name": "incremental deltas before the terminal event",
+      "pass": true,
+      "detail": {
+        "turnId": "00000000-0000-4000-8000-000000000002",
+        "started": true,
+        "deltaCount": 86,
+        "status": "completed",
+        "errorInfo": null,
+        "itemTypes": ["userMessage", "agentMessage"],
+        "commandStatuses": [],
+        "approvals": [],
+        "problems": []
+      }
+    },
+    {
+      "name": "terminal outcome completed",
+      "pass": true
+    },
+    {
+      "name": "first reply has the marker",
+      "pass": true
+    },
+    {
+      "name": "follow-up in the same thread completes",
+      "pass": true,
+      "detail": {
+        "turnId": "00000000-0000-4000-8000-000000000004",
+        "started": true,
+        "deltaCount": 6,
+        "status": "completed",
+        "errorInfo": null,
+        "itemTypes": ["userMessage", "agentMessage"],
+        "commandStatuses": [],
+        "approvals": [],
+        "problems": []
+      }
+    },
+    {
+      "name": "follow-up recalls the first turn",
+      "pass": true,
+      "detail": {
+        "text": "FOUNDEROS-ALPHA"
+      }
+    }
+  ]
+}

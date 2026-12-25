@@ -1,0 +1,317 @@
+{
+  "scenario": "protocol-errors",
+  "evidence": "live",
+  "transcript": [
+    {
+      "dir": "out",
+      "msg": {
+        "method": "thread/start",
+        "id": 1,
+        "params": {}
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "error": {
+          "code": -32600,
+          "message": "Not initialized"
+        },
+        "id": 1
+      }
+    },
+    {
+      "dir": "out",
+      "msg": {
+        "method": "initialize",
+        "id": 2,
+        "params": {
+          "clientInfo": {
+            "name": "founderos_smoke",
+            "version": "0.1.0"
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "id": 2,
+        "result": {
+          "userAgent": "<REDACTED>",
+          "codexHome": "<REDACTED>",
+          "platformFamily": "unix",
+          "platformOs": "macos"
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "remoteControl/status/changed",
+        "params": {
+          "status": "disabled",
+          "serverName": "<REDACTED>",
+          "installationId": "00000000-0000-4000-8000-000000000001",
+          "environmentId": null
+        },
+        "emittedAtMs": 946684800720
+      }
+    },
+    {
+      "dir": "out",
+      "msg": {
+        "method": "initialized",
+        "params": {}
+      }
+    },
+    {
+      "dir": "out",
+      "msg": {
+        "method": "initialize",
+        "id": 3,
+        "params": {
+          "clientInfo": {
+            "name": "founderos_smoke",
+            "version": "0.1.0"
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "error": {
+          "code": -32600,
+          "message": "Already initialized"
+        },
+        "id": 3
+      }
+    },
+    {
+      "dir": "out",
+      "msg": {
+        "raw": "{not json"
+      }
+    },
+    {
+      "dir": "out",
+      "msg": {
+        "method": "founderos/doesNotExist",
+        "id": 4,
+        "params": {}
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "error": {
+          "code": -32600,
+          "message": "Invalid request: unknown variant `founderos/doesNotExist`, expected one of `initialize`, `server/diagnostics`, `userVerification/status`, `userVerification/enroll`, `userVerification/delete`, `userVerification/verify`, `userVerification/cancel`, `thread/start`, `thread/resume`, `thread/fork`, `thread/sample`, `thread/sample/cancel`, `thread/archive`, `thread/delete`, `thread/unsubscribe`, `thread/increment_elicitation`, `thread/decrement_elicitation`, `thread/name/set`, `thread/prediction/request`, `thread/goal/set`, `thread/goal/get`, `thread/goal/clear`, `thread/queue/add`, `thread/queue/list`, `thread/queue/update`, `thread/queue/delete`, `thread/queue/reorder`, `thread/queue/start`, `thread/metadata/update`, `thread/attachment/add`, `thread/attachment/list`, `thread/attachmentOwner/list`, `thread/attachment/remove`, `thread/section/move`, `thread/settings/update`, `thread/memoryMode/set`, `thread/memory/read`, `memory/status`, `memory/reset`, `rollout/compress`, `thread/unarchive`, `thread/compact/start`, `thread/shellCommand`, `thread/approveGuardianDeniedAction`, `thread/backgroundTerminals/clean`, `thread/backgroundTerminals/list`, `thread/backgroundTerminals/terminate`, `thread/revert`, `thread/list`, `project/list`, `project/read`, `project/create`, `project/import`, `project/update`, `project/move`, `project/delete`, `threadSection/list`, `threadSection/create`, `threadSection/update`, `threadSection/delete`, `thread/search`, `thread/search/stream`, `thread/search/cancel`, `thread/search/stream/cancel`, `thread/searchOccurrences`, `thread/loaded/list`, `thread/read`, `thread/readState/update`, `thread/turns/list`, `thread/items/list`, `thread/items/read`, `thread/guardianReview`, `thread/inject_items`, `thread/prepareApprovedPlan`, `skills/list`, `skills/extraRoots/set`, `hooks/list`, `marketplace/add`, `marketplace/remove`, `marketplace/upgrade`, `plugin/list`, `plugin/search`, `plugin/installed`, `plugin/reconcile`, `plugin/read`, `plugin/skill/read`, `plugin/share/save`, `plugin/share/updateTargets`, `plugin/share/list`, `plugin/share/checkout`, `plugin/share/delete`, `app/read`, `app/list`, `app/installed`, `fs/readFile`, `fs/writeFile`, `fs/createDirectory`, `fs/getMetadata`, `fs/readDirectory`, `fs/remove`, `fs/copy`, `fs/watch`, `fs/unwatch`, `skills/config/write`, `plugin/install`, `plugin/uninstall`, `turn/start`, `turn/settings/update`, `turn/steer`, `turn/interrupt`, `thread/realtime/start`, `thread/realtime/appendAudio`, `thread/realtime/appendText`, `thread/realtime/appendSpeech`, `thread/realtime/stop`, `thread/timeline/list`, `thread/realtime/list`, `thread/realtime/listVoices`, `review/start`, `model/list`, `account/gatewayOAuth/read`, `account/gatewayOAuth/login`, `account/gatewayOAuth/cancel`, `modelProvider/list`, `modelProvider/config/write`, `modelProvider/default/set`, `modelProvider/capabilities/read`, `experimentalFeature/list`, `permissionProfile/list`, `experimentalFeature/enablement/set`, `remoteControl/enable`, `remoteControl/disable`, `remoteControl/status/read`, `remoteControl/pairing/start`, `remoteControl/pairing/status`, `remoteControl/client/list`, `remoteControl/client/revoke`, `collaborationMode/list`, `mock/experimentalMethod`, `environment/add`, `environment/info`, `environment/status`, `mcpServer/oauth/login`, `config/mcpServer/reload`, `mcpServerStatus/list`, `mcpServer/resource/read`, `mcpServer/event/stream/start`, `mcpServer/event/stream/stop`, `mcpServer/tool/call`, `windowsSandbox/setupStart`, `windowsSandbox/readiness`, `account/login/start`, `account/bedrock/discover`, `account/bedrock/setup`, `account/gcp/setup`, `account/bedrock/checkGovCloudRequirements`, `account/login/cancel`, `accountSession/list`, `accountSession/switch`, `account/logout`, `account/securitySetup/read`, `account/rateLimits/read`, `account/rateLimitResetCredit/consume`, `account/usage/read`, `account/voiceSettings/read`, `account/voiceSettings/write`, `account/workspaceMessages/read`, `account/sendAddCreditsNudgeEmail`, `feedback/upload`, `feedback/save`, `command/exec`, `command/exec/write`, `command/exec/terminate`, `command/exec/resize`, `process/spawn`, `process/writeStdin`, `process/kill`, `process/resizePty`, `config/read`, `externalAgentConfig/detect`, `externalAgentConfig/import`, `externalAgentConfig/import/recordHistory`, `externalAgentConfig/import/readHistories`, `config/value/write`, `config/batchWrite`, `configRequirements/read`, `account/read`, `getConversationSummary`, `gitDiffToRemote`, `getAuthStatus`, `fuzzyFileSearch`, `fuzzyFileSearch/sessionStart`, `fuzzyFileSearch/sessionUpdate`, `fuzzyFileSearch/sessionStop`"
+        },
+        "id": 4
+      }
+    },
+    {
+      "dir": "out",
+      "msg": {
+        "method": "turn/start",
+        "id": 5,
+        "params": {
+          "input": []
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "error": {
+          "code": -32600,
+          "message": "Invalid request: missing field `threadId`"
+        },
+        "id": 5
+      }
+    },
+    {
+      "dir": "out",
+      "msg": {
+        "method": "turn/start",
+        "id": 6,
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "input": [
+            {
+              "type": "text",
+              "text": "hi",
+              "text_elements": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "error": {
+          "code": -32600,
+          "message": "thread not found: 00000000-0000-4000-8000-000000000002"
+        },
+        "id": 6
+      }
+    },
+    {
+      "dir": "out",
+      "msg": {
+        "method": "thread/resume",
+        "id": 7,
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002"
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "error": {
+          "code": -32600,
+          "message": "no rollout found for thread id 00000000-0000-4000-8000-000000000002"
+        },
+        "id": 7
+      }
+    }
+  ],
+  "notes": {
+    "codexVersion": "codex-cli 0.174.0",
+    "beforeInit": {
+      "ok": false,
+      "error": {
+        "name": "RpcError",
+        "message": "Not initialized",
+        "code": -32600
+      }
+    },
+    "secondInit": {
+      "ok": false,
+      "error": {
+        "name": "RpcError",
+        "message": "Already initialized",
+        "code": -32600
+      }
+    },
+    "malformedReplies": 0,
+    "unknown": {
+      "ok": false,
+      "error": {
+        "name": "RpcError",
+        "message": "Invalid request: unknown variant `founderos/doesNotExist`, expected one of `initialize`, `server/diagnostics`, `userVerification/status`, `userVerification/enroll`, `userVerification/delete`, `userVerification/verify`, `userVerification/cancel`, `thread/start`, `thread/resume`, `thread/fork`, `thread/sample`, `thread/sample/cancel`, `thread/archive`, `thread/delete`, `thread/unsubscribe`, `thread/increment_elicitation`, `thread/decrement_elicitation`, `thread/name/set`, `thread/prediction/request`, `thread/goal/set`, `thread/goal/get`, `thread/goal/clear`, `thread/queue/add`, `thread/queue/list`, `thread/queue/update`, `thread/queue/delete`, `thread/queue/reorder`, `thread/queue/start`, `thread/metadata/update`, `thread/attachment/add`, `thread/attachment/list`, `thread/attachmentOwner/list`, `thread/attachment/remove`, `thread/section/move`, `thread/settings/update`, `thread/memoryMode/set`, `thread/memory/read`, `memory/status`, `memory/reset`, `rollout/compress`, `thread/unarchive`, `thread/compact/start`, `thread/shellCommand`, `thread/approveGuardianDeniedAction`, `thread/backgroundTerminals/clean`, `thread/backgroundTerminals/list`, `thread/backgroundTerminals/terminate`, `thread/revert`, `thread/list`, `project/list`, `project/read`, `project/create`, `project/import`, `project/update`, `project/move`, `project/delete`, `threadSection/list`, `threadSection/create`, `threadSection/update`, `threadSection/delete`, `thread/search`, `thread/search/stream`, `thread/search/cancel`, `thread/search/stream/cancel`, `thread/searchOccurrences`, `thread/loaded/list`, `thread/read`, `thread/readState/update`, `thread/turns/list`, `thread/items/list`, `thread/items/read`, `thread/guardianReview`, `thread/inject_items`, `thread/prepareApprovedPlan`, `skills/list`, `skills/extraRoots/set`, `hooks/list`, `marketplace/add`, `marketplace/remove`, `marketplace/upgrade`, `plugin/list`, `plugin/search`, `plugin/installed`, `plugin/reconcile`, `plugin/read`, `plugin/skill/read`, `plugin/share/save`, `plugin/share/updateTargets`, `plugin/share/list`, `plugin/share/checkout`, `plugin/share/delete`, `app/read`, `app/list`, `app/installed`, `fs/readFile`, `fs/writeFile`, `fs/createDirectory`, `fs/getMetadata`, `fs/readDirectory`, `fs/remove`, `fs/copy`, `fs/watch`, `fs/unwatch`, `skills/config/write`, `plugin/install`, `plugin/uninstall`, `turn/start`, `turn/settings/update`, `turn/steer`, `turn/interrupt`, `thread/realtime/start`, `thread/realtime/appendAudio`, `thread/realtime/appendText`, `thread/realtime/appendSpeech`, `thread/realtime/stop`, `thread/timeline/list`, `thread/realtime/list`, `thread/realtime/listVoices`, `review/start`, `model/list`, `account/gatewayOAuth/read`, `account/gatewayOAuth/login`, `account/gatewayOAuth/cancel`, `modelProvider/list`, `modelProvider/config/write`, `modelProvider/default/set`, `modelProvider/capabilities/read`, `experimentalFeature/list`, `permissionProfile/list`, `experimentalFeature/enablement/set`, `remoteControl/enable`, `remoteControl/disable`, `remoteControl/status/read`, `remoteControl/pairing/start`, `remoteControl/pairing/status`, `remoteControl/client/list`, `remoteControl/client/revoke`, `collaborationMode/list`, `mock/experimentalMethod`, `environment/add`, `environment/info`, `environment/status`, `mcpServer/oauth/login`, `config/mcpServer/reload`, `mcpServerStatus/list`, `mcpServer/resource/read`, `mcpServer/event/stream/start`, `mcpServer/event/stream/stop`, `mcpServer/tool/call`, `windowsSandbox/setupStart`, `windowsSandbox/readiness`, `account/login/start`, `account/bedrock/discover`, `account/bedrock/setup`, `account/gcp/setup`, `account/bedrock/checkGovCloudRequirements`, `account/login/cancel`, `accountSession/list`, `accountSession/switch`, `account/logout`, `account/securitySetup/read`, `account/rateLimits/read`, `account/rateLimitResetCredit/consume`, `account/usage/read`, `account/voiceSettings/read`, `account/voiceSettings/write`, `account/workspaceMessages/read`, `account/sendAddCreditsNudgeEmail`, `feedback/upload`, `feedback/save`, `command/exec`, `command/exec/write`, `command/exec/terminate`, `command/exec/resize`, `process/spawn`, `process/writeStdin`, `process/kill`, `process/resizePty`, `config/read`, `externalAgentConfig/detect`, `externalAgentConfig/import`, `externalAgentConfig/import/recordHistory`, `externalAgentConfig/import/readHistories`, `config/value/write`, `config/batchWrite`, `configRequirements/read`, `account/read`, `getConversationSummary`, `gitDiffToRemote`, `getAuthStatus`, `fuzzyFileSearch`, `fuzzyFileSearch/sessionStart`, `fuzzyFileSearch/sessionUpdate`, `fuzzyFileSearch/sessionStop`",
+        "code": -32600
+      }
+    },
+    "invalid": {
+      "ok": false,
+      "error": {
+        "name": "RpcError",
+        "message": "Invalid request: missing field `threadId`",
+        "code": -32600
+      }
+    },
+    "missingThread": {
+      "ok": false,
+      "error": {
+        "name": "RpcError",
+        "message": "thread not found: 00000000-0000-4000-8000-000000000002",
+        "code": -32600
+      }
+    },
+    "resumeMissing": {
+      "ok": false,
+      "error": {
+        "name": "RpcError",
+        "message": "no rollout found for thread id 00000000-0000-4000-8000-000000000002",
+        "code": -32600
+      }
+    },
+    "exit": {
+      "code": 0,
+      "signal": null
+    },
+    "problems": []
+  },
+  "checks": [
+    {
+      "name": "request before initialize is rejected",
+      "pass": true,
+      "detail": {
+        "ok": false,
+        "error": {
+          "name": "RpcError",
+          "message": "Not initialized",
+          "code": -32600
+        }
+      }
+    },
+    {
+      "name": "unknown method is rejected",
+      "pass": true,
+      "detail": {
+        "ok": false,
+        "error": {
+          "name": "RpcError",
+          "message": "Invalid request: unknown variant `founderos/doesNotExist`, expected one of `initialize`, `server/diagnostics`, `userVerification/status`, `userVerification/enroll`, `userVerification/delete`, `userVerification/verify`, `userVerification/cancel`, `thread/start`, `thread/resume`, `thread/fork`, `thread/sample`, `thread/sample/cancel`, `thread/archive`, `thread/delete`, `thread/unsubscribe`, `thread/increment_elicitation`, `thread/decrement_elicitation`, `thread/name/set`, `thread/prediction/request`, `thread/goal/set`, `thread/goal/get`, `thread/goal/clear`, `thread/queue/add`, `thread/queue/list`, `thread/queue/update`, `thread/queue/delete`, `thread/queue/reorder`, `thread/queue/start`, `thread/metadata/update`, `thread/attachment/add`, `thread/attachment/list`, `thread/attachmentOwner/list`, `thread/attachment/remove`, `thread/section/move`, `thread/settings/update`, `thread/memoryMode/set`, `thread/memory/read`, `memory/status`, `memory/reset`, `rollout/compress`, `thread/unarchive`, `thread/compact/start`, `thread/shellCommand`, `thread/approveGuardianDeniedAction`, `thread/backgroundTerminals/clean`, `thread/backgroundTerminals/list`, `thread/backgroundTerminals/terminate`, `thread/revert`, `thread/list`, `project/list`, `project/read`, `project/create`, `project/import`, `project/update`, `project/move`, `project/delete`, `threadSection/list`, `threadSection/create`, `threadSection/update`, `threadSection/delete`, `thread/search`, `thread/search/stream`, `thread/search/cancel`, `thread/search/stream/cancel`, `thread/searchOccurrences`, `thread/loaded/list`, `thread/read`, `thread/readState/update`, `thread/turns/list`, `thread/items/list`, `thread/items/read`, `thread/guardianReview`, `thread/inject_items`, `thread/prepareApprovedPlan`, `skills/list`, `skills/extraRoots/set`, `hooks/list`, `marketplace/add`, `marketplace/remove`, `marketplace/upgrade`, `plugin/list`, `plugin/search`, `plugin/installed`, `plugin/reconcile`, `plugin/read`, `plugin/skill/read`, `plugin/share/save`, `plugin/share/updateTargets`, `plugin/share/list`, `plugin/share/checkout`, `plugin/share/delete`, `app/read`, `app/list`, `app/installed`, `fs/readFile`, `fs/writeFile`, `fs/createDirectory`, `fs/getMetadata`, `fs/readDirectory`, `fs/remove`, `fs/copy`, `fs/watch`, `fs/unwatch`, `skills/config/write`, `plugin/install`, `plugin/uninstall`, `turn/start`, `turn/settings/update`, `turn/steer`, `turn/interrupt`, `thread/realtime/start`, `thread/realtime/appendAudio`, `thread/realtime/appendText`, `thread/realtime/appendSpeech`, `thread/realtime/stop`, `thread/timeline/list`, `thread/realtime/list`, `thread/realtime/listVoices`, `review/start`, `model/list`, `account/gatewayOAuth/read`, `account/gatewayOAuth/login`, `account/gatewayOAuth/cancel`, `modelProvider/list`, `modelProvider/config/write`, `modelProvider/default/set`, `modelProvider/capabilities/read`, `experimentalFeature/list`, `permissionProfile/list`, `experimentalFeature/enablement/set`, `remoteControl/enable`, `remoteControl/disable`, `remoteControl/status/read`, `remoteControl/pairing/start`, `remoteControl/pairing/status`, `remoteControl/client/list`, `remoteControl/client/revoke`, `collaborationMode/list`, `mock/experimentalMethod`, `environment/add`, `environment/info`, `environment/status`, `mcpServer/oauth/login`, `config/mcpServer/reload`, `mcpServerStatus/list`, `mcpServer/resource/read`, `mcpServer/event/stream/start`, `mcpServer/event/stream/stop`, `mcpServer/tool/call`, `windowsSandbox/setupStart`, `windowsSandbox/readiness`, `account/login/start`, `account/bedrock/discover`, `account/bedrock/setup`, `account/gcp/setup`, `account/bedrock/checkGovCloudRequirements`, `account/login/cancel`, `accountSession/list`, `accountSession/switch`, `account/logout`, `account/securitySetup/read`, `account/rateLimits/read`, `account/rateLimitResetCredit/consume`, `account/usage/read`, `account/voiceSettings/read`, `account/voiceSettings/write`, `account/workspaceMessages/read`, `account/sendAddCreditsNudgeEmail`, `feedback/upload`, `feedback/save`, `command/exec`, `command/exec/write`, `command/exec/terminate`, `command/exec/resize`, `process/spawn`, `process/writeStdin`, `process/kill`, `process/resizePty`, `config/read`, `externalAgentConfig/detect`, `externalAgentConfig/import`, `externalAgentConfig/import/recordHistory`, `externalAgentConfig/import/readHistories`, `config/value/write`, `config/batchWrite`, `configRequirements/read`, `account/read`, `getConversationSummary`, `gitDiffToRemote`, `getAuthStatus`, `fuzzyFileSearch`, `fuzzyFileSearch/sessionStart`, `fuzzyFileSearch/sessionUpdate`, `fuzzyFileSearch/sessionStop`",
+          "code": -32600
+        }
+      }
+    },
+    {
+      "name": "invalid params are rejected",
+      "pass": true,
+      "detail": {
+        "ok": false,
+        "error": {
+          "name": "RpcError",
+          "message": "Invalid request: missing field `threadId`",
+          "code": -32600
+        }
+      }
+    },
+    {
+      "name": "turn on an unknown thread is rejected",
+      "pass": true,
+      "detail": {
+        "ok": false,
+        "error": {
+          "name": "RpcError",
+          "message": "thread not found: 00000000-0000-4000-8000-000000000002",
+          "code": -32600
+        }
+      }
+    },
+    {
+      "name": "resume of an unknown thread is rejected",
+      "pass": true,
+      "detail": {
+        "ok": false,
+        "error": {
+          "name": "RpcError",
+          "message": "no rollout found for thread id 00000000-0000-4000-8000-000000000002",
+          "code": -32600
+        }
+      }
+    },
+    {
+      "name": "server keeps serving after a malformed line",
+      "pass": true,
+      "detail": {
+        "malformedReplies": 0
+      }
+    },
+    {
+      "name": "clean exit after stdin closes",
+      "pass": true,
+      "detail": {
+        "code": 0,
+        "signal": null
+      }
+    }
+  ]
+}

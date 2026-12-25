@@ -1,0 +1,20 @@
+{
+  "name": "@founderos/ops",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --project tsconfig.build.json",
+    "typecheck": "tsc --project tsconfig.json"
+  },
+  "dependencies": {
+    "@founderos/agents": "workspace:*",
+    "@founderos/core": "workspace:*",
+    "@founderos/database": "workspace:*",
+    "@founderos/providers": "workspace:*",
+    "@founderos/security": "workspace:*",
+    "@founderos/worker": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "@founderos/knowledge": "workspace:*"
+  }
+}

@@ -1,0 +1,14 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# drizzle-kit bundles esbuild; its install script is not needed for migration generation.
+ignoredBuiltDependencies:
+  - esbuild
+
+# Refuse to install with another Node than the pinned one, instead of warning.
+engineStrict: true
+
+overrides:
+  # drizzle-kit declares this loader but never uses it; it brings an esbuild with a known advisory.
+  "drizzle-kit>@esbuild-kit/esm-loader": "-"

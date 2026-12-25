@@ -1,0 +1,50 @@
+import { schema, type Database } from "@founderos/database/connection";
+import { and, eq } from "drizzle-orm";
+import { isUuid } from "./project-scope.js";
+
+/* Helpers shared by the opportunity stores. */
+
+export type Source = Pick<Database, "select" | "selectDistinctOn">;
+export type Tx = Pick<Database, "select" | "insert" | "update">;
+
+export type OpportunityRejection =
+  | "invalid_input"
+  | "not_found"
+  | "conflict"
+  /** The experiment exists with other content; it may have been edited. */
+  | "already_added"
+  /** The state changed since it was read. */
+  | "stale"
+  /** The rules do not allow this change from the current state. */
+  | "not_allowed"
+  | "evidence_required"
+  | "confirmation_required"
+  | "measure_required"
+  | "measure_fixed"
+  | "hypothesis_fixed"
+  | "reason_required"
+  | "observation_required"
+  | "outcome_required";
+
+export const rejected = (reason: OpportunityRejection) => ({
+  status: "rejected" as const,
+  reason,
+});
+
+/** Locks the project's opportunity until the transaction ends. */
+export async function lockOpportunity(
+  tx: Source,
+  projectId: string,
+  id: string,
+) {
+  if (!isUuid(projectId) || !isUuid(id)) return null;
+  const { opportunities } = schema;
+  const [row] = await tx
+    .select()
+    .from(opportunities)
+    .where(
+      and(eq(opportunities.id, id), eq(opportunities.projectId, projectId)),
+    )
+    .for("no key update");
+  return row ?? null;
+}

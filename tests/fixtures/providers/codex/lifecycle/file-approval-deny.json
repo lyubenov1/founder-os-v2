@@ -1,0 +1,749 @@
+{
+  "scenario": "file-approval-deny",
+  "evidence": "live",
+  "transcript": [
+    {
+      "dir": "out",
+      "msg": {
+        "method": "turn/start",
+        "id": 5,
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "input": [
+            {
+              "type": "text",
+              "text": "Use your apply_patch file-editing tool, not a shell command, to create a file named declined-patch.txt in the current directory containing the single line: hello from founderos. The sandbox is read-only, so the edit needs approval. If the edit is declined, do not retry or work around it; reply DECLINED. Otherwise reply DONE.",
+              "text_elements": []
+            }
+          ],
+          "effort": "low"
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "id": 5,
+        "result": {
+          "turn": {
+            "id": "00000000-0000-4000-8000-000000000007",
+            "rootTurnId": "00000000-0000-4000-8000-000000000007",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "inProgress",
+            "error": null,
+            "startedAt": null,
+            "completedAt": null,
+            "durationMs": null
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "status": {
+            "type": "active",
+            "activeFlags": []
+          }
+        },
+        "emittedAtMs": 946688325473
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "turn/started",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turn": {
+            "id": "00000000-0000-4000-8000-000000000007",
+            "rootTurnId": "00000000-0000-4000-8000-000000000007",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "inProgress",
+            "error": null,
+            "startedAt": 946688325,
+            "completedAt": null,
+            "durationMs": null
+          }
+        },
+        "emittedAtMs": 946688325473
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "userMessage",
+            "id": "00000000-0000-4000-8000-000000000008",
+            "clientId": null,
+            "content": [
+              {
+                "type": "text",
+                "text": "Use your apply_patch file-editing tool, not a shell command, to create a file named declined-patch.txt in the current directory containing the single line: hello from founderos. The sandbox is read-only, so the edit needs approval. If the edit is declined, do not retry or work around it; reply DECLINED. Otherwise reply DONE.",
+                "text_elements": []
+              }
+            ],
+            "startedAtMs": 946688325495,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "startedAtMs": 946688325495
+        },
+        "emittedAtMs": 946688325495
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "userMessage",
+            "id": "00000000-0000-4000-8000-000000000008",
+            "clientId": null,
+            "content": [
+              {
+                "type": "text",
+                "text": "Use your apply_patch file-editing tool, not a shell command, to create a file named declined-patch.txt in the current directory containing the single line: hello from founderos. The sandbox is read-only, so the edit needs approval. If the edit is declined, do not retry or work around it; reply DECLINED. Otherwise reply DONE.",
+                "text_elements": []
+              }
+            ],
+            "startedAtMs": 946688325495,
+            "completedAtMs": 946688325495
+          },
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "contentTokenCount": null,
+          "completedAtMs": 946688325495
+        },
+        "emittedAtMs": 946688325506
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_09",
+            "text": "",
+            "phase": "commentary",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946688326626,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "startedAtMs": 946688326626
+        },
+        "emittedAtMs": 946688326626
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "itemId": "msg_redacted_09",
+          "delta": "I"
+        },
+        "emittedAtMs": 946688326626
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "itemId": "msg_redacted_09",
+          "delta": "\u2019ll"
+        },
+        "emittedAtMs": 946688326626
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "itemId": "msg_redacted_09",
+          "delta": " submit"
+        },
+        "emittedAtMs": 946688326626
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "itemId": "msg_redacted_09",
+          "delta": " the"
+        },
+        "emittedAtMs": 946688326628
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "itemId": "msg_redacted_09",
+          "delta": " edit"
+        },
+        "emittedAtMs": 946688326628
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "itemId": "msg_redacted_09",
+          "delta": " through"
+        },
+        "emittedAtMs": 946688327093
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "itemId": "msg_redacted_09",
+          "delta": " `"
+        },
+        "emittedAtMs": 946688327093
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "itemId": "msg_redacted_09",
+          "delta": "apply"
+        },
+        "emittedAtMs": 946688327093
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "itemId": "msg_redacted_09",
+          "delta": "_patch"
+        },
+        "emittedAtMs": 946688327093
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "itemId": "msg_redacted_09",
+          "delta": "`."
+        },
+        "emittedAtMs": 946688327093
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_09",
+            "text": "I\u2019ll submit the edit through `apply_patch`.",
+            "phase": "commentary",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946688326626,
+            "completedAtMs": 946688327139
+          },
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "contentTokenCount": 11,
+          "completedAtMs": 946688327139
+        },
+        "emittedAtMs": 946688327147
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "fileChange",
+            "id": "exec-00000000-0000-4000-8000-000000000009",
+            "changes": [
+              {
+                "path": "/SANDBOX/declined-patch.txt",
+                "kind": {
+                  "type": "add"
+                },
+                "diff": "hello from founderos.\n"
+              }
+            ],
+            "status": "inProgress",
+            "startedAtMs": 946688327678,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "startedAtMs": 946688327678
+        },
+        "emittedAtMs": 946688327678
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "status": {
+            "type": "active",
+            "activeFlags": ["waitingOnApproval"]
+          }
+        },
+        "emittedAtMs": 946688327680
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/fileChange/requestApproval",
+        "id": 1,
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "itemId": "exec-00000000-0000-4000-8000-000000000009",
+          "startedAtMs": 946688327680,
+          "reason": null,
+          "grantRoot": null
+        }
+      }
+    },
+    {
+      "dir": "out",
+      "msg": {
+        "id": 1,
+        "result": {
+          "decision": "decline"
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "serverRequest/resolved",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "requestId": 1
+        },
+        "emittedAtMs": 946688327681
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "status": {
+            "type": "active",
+            "activeFlags": []
+          }
+        },
+        "emittedAtMs": 946688327681
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "fileChange",
+            "id": "exec-00000000-0000-4000-8000-000000000009",
+            "changes": [
+              {
+                "path": "/SANDBOX/declined-patch.txt",
+                "kind": {
+                  "type": "add"
+                },
+                "diff": "hello from founderos.\n"
+              }
+            ],
+            "status": "declined",
+            "startedAtMs": 946688327678,
+            "completedAtMs": 946688327682
+          },
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "contentTokenCount": null,
+          "completedAtMs": 946688327682
+        },
+        "emittedAtMs": 946688327698
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/tokenUsage/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "tokenUsage": {
+            "total": {
+              "totalTokens": 61755,
+              "inputTokens": 61617,
+              "cachedInputTokens": 42240,
+              "cacheWriteInputTokens": 0,
+              "outputTokens": 138,
+              "reasoningOutputTokens": 0
+            },
+            "last": {
+              "totalTokens": 15584,
+              "inputTokens": 15528,
+              "cachedInputTokens": 15232,
+              "cacheWriteInputTokens": 0,
+              "outputTokens": 56,
+              "reasoningOutputTokens": 0
+            },
+            "modelContextWindow": 475000
+          }
+        },
+        "emittedAtMs": 946688327723
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "account/rateLimits/updated",
+        "params": {
+          "rateLimits": {
+            "limitId": "codex",
+            "limitName": null,
+            "normalModelSlug": null,
+            "primary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 300,
+              "resetsAt": "<REDACTED>"
+            },
+            "secondary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 10080,
+              "resetsAt": "<REDACTED>"
+            },
+            "credits": "<REDACTED>",
+            "individualLimit": null,
+            "spendControlReached": null,
+            "planType": "<REDACTED>",
+            "rateLimitReachedType": null
+          }
+        },
+        "emittedAtMs": 946688327723
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_10",
+            "text": "",
+            "phase": "final_answer",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946688328928,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "startedAtMs": 946688328928
+        },
+        "emittedAtMs": 946688328929
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "itemId": "msg_redacted_10",
+          "delta": "DECL"
+        },
+        "emittedAtMs": 946688328941
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "itemId": "msg_redacted_10",
+          "delta": "IN"
+        },
+        "emittedAtMs": 946688328941
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "itemId": "msg_redacted_10",
+          "delta": "ED"
+        },
+        "emittedAtMs": 946688328941
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_10",
+            "text": "DECLINED",
+            "phase": "final_answer",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946688328928,
+            "completedAtMs": 946688329001
+          },
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "contentTokenCount": 4,
+          "completedAtMs": 946688329001
+        },
+        "emittedAtMs": 946688329017
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/tokenUsage/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turnId": "00000000-0000-4000-8000-000000000007",
+          "tokenUsage": {
+            "total": {
+              "totalTokens": 77376,
+              "inputTokens": 77231,
+              "cachedInputTokens": 57728,
+              "cacheWriteInputTokens": 0,
+              "outputTokens": 145,
+              "reasoningOutputTokens": 0
+            },
+            "last": {
+              "totalTokens": 15621,
+              "inputTokens": 15614,
+              "cachedInputTokens": 15488,
+              "cacheWriteInputTokens": 0,
+              "outputTokens": 7,
+              "reasoningOutputTokens": 0
+            },
+            "modelContextWindow": 475000
+          }
+        },
+        "emittedAtMs": 946688329063
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "account/rateLimits/updated",
+        "params": {
+          "rateLimits": {
+            "limitId": "codex",
+            "limitName": null,
+            "normalModelSlug": null,
+            "primary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 300,
+              "resetsAt": "<REDACTED>"
+            },
+            "secondary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 10080,
+              "resetsAt": "<REDACTED>"
+            },
+            "credits": "<REDACTED>",
+            "individualLimit": null,
+            "spendControlReached": null,
+            "planType": "<REDACTED>",
+            "rateLimitReachedType": null
+          }
+        },
+        "emittedAtMs": 946688329063
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "status": {
+            "type": "idle"
+          }
+        },
+        "emittedAtMs": 946688329086
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "turn/completed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000002",
+          "turn": {
+            "id": "00000000-0000-4000-8000-000000000007",
+            "rootTurnId": "00000000-0000-4000-8000-000000000007",
+            "items": [
+              {
+                "type": "agentMessage",
+                "moderation": null,
+                "id": "msg_redacted_10",
+                "text": "DECLINED",
+                "phase": "final_answer",
+                "memoryCitation": null,
+                "delivery": null,
+                "questions": null,
+                "startedAtMs": 946688328928,
+                "completedAtMs": 946688329001
+              }
+            ],
+            "itemsView": "summary",
+            "status": "completed",
+            "error": null,
+            "startedAt": 946688325,
+            "completedAt": 946688329,
+            "durationMs": 3608
+          }
+        },
+        "emittedAtMs": 946688329086
+      }
+    }
+  ],
+  "notes": {
+    "codexVersion": "codex-cli 0.174.0",
+    "report": {
+      "turnId": "00000000-0000-4000-8000-000000000007",
+      "started": true,
+      "deltaCount": 13,
+      "status": "completed",
+      "errorInfo": null,
+      "itemTypes": [
+        "userMessage",
+        "agentMessage",
+        "fileChange",
+        "agentMessage"
+      ],
+      "commandStatuses": [],
+      "approvals": [
+        {
+          "requestId": 1,
+          "method": "item/fileChange/requestApproval",
+          "boundToTurn": true,
+          "decision": "decline",
+          "resolvedAfterResponse": true
+        }
+      ],
+      "problems": []
+    },
+    "fileChangeStatuses": ["declined"],
+    "otherRequests": [],
+    "requestKeys": [
+      ["grantRoot", "itemId", "reason", "startedAtMs", "threadId", "turnId"]
+    ],
+    "text": "I\u2019ll submit the edit through `apply_patch`.\nDECLINED"
+  },
+  "checks": [
+    {
+      "name": "a file-change approval was requested",
+      "pass": true,
+      "detail": ["item/fileChange/requestApproval"]
+    },
+    {
+      "name": "request bound to the active thread and turn",
+      "pass": true
+    },
+    {
+      "name": "decline sent; serverRequest/resolved followed",
+      "pass": true,
+      "detail": [
+        {
+          "requestId": 1,
+          "method": "item/fileChange/requestApproval",
+          "boundToTurn": true,
+          "decision": "decline",
+          "resolvedAfterResponse": true
+        }
+      ]
+    },
+    {
+      "name": "the declined file was not written",
+      "pass": true
+    },
+    {
+      "name": "turn reached a terminal outcome",
+      "pass": true,
+      "detail": "completed"
+    }
+  ]
+}

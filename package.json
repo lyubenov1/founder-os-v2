@@ -1,0 +1,49 @@
+{
+  "name": "founderos",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "packageManager": "pnpm@10.34.9+sha512.f49b5a8ea0fdedb44bb3c0c1d6575092a53c2950d95b7ad15df11f17974877a2de3a01c07e934e9b28ce716e51c09a94962c7306d09be2e1e4b18a8c8762fd32",
+  "engines": {
+    "node": "24.24.0"
+  },
+  "scripts": {
+    "format": "prettier --ignore-path .gitignore --ignore-path .prettierignore --write .",
+    "format:check": "prettier --ignore-path .gitignore --ignore-path .prettierignore --check .",
+    "lint": "eslint .",
+    "typecheck": "tsc --project tsconfig.json && pnpm --recursive run typecheck",
+    "test": "vitest run --project unit",
+    "test:integration": "node scripts/local-runtime.ts test:integration",
+    "test:e2e": "pnpm build && playwright test --config tests/e2e/playwright.config.ts",
+    "build": "pnpm --recursive run build",
+    "local:setup": "pnpm --filter @founderos/ops... run build && node apps/ops/dist/cli.js setup",
+    "local:dev": "pnpm --filter @founderos/ops... --filter @founderos/web^... run build && node apps/ops/dist/cli.js dev",
+    "local:doctor": "node apps/ops/doctor.mjs",
+    "db:up": "node scripts/local-runtime.ts db:up",
+    "db:down": "node scripts/local-runtime.ts db:down",
+    "db:test:up": "node scripts/local-runtime.ts db:test:up",
+    "db:test:down": "node scripts/local-runtime.ts db:test:down",
+    "db:generate": "pnpm --filter @founderos/database run generate",
+    "db:migrate": "pnpm --filter @founderos/database run build && node scripts/local-runtime.ts db:migrate",
+    "web:dev": "pnpm --filter @founderos/web^... run build && node scripts/local-runtime.ts web:dev",
+    "web:start": "node scripts/local-runtime.ts web:start",
+    "worker:start": "pnpm --filter @founderos/worker... run build && node scripts/local-runtime.ts worker:start",
+    "worker:health": "node scripts/local-runtime.ts worker:health",
+    "auth:code": "pnpm --filter @founderos/web^... run build && node scripts/local-runtime.ts auth:code",
+    "verify:codex-read-isolation": "node scripts/verify-codex-read-isolation.ts"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@eslint/js": "10.0.1",
+    "@founderos/database": "workspace:*",
+    "@founderos/security": "workspace:*",
+    "@playwright/test": "1.66.0",
+    "@types/node": "24.19.4",
+    "eslint": "10.16.0",
+    "fflate": "0.8.4",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2"
+  }
+}

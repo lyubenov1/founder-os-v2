@@ -1,0 +1,943 @@
+{
+  "scenario": "restart-resume",
+  "evidence": "live",
+  "transcript": [
+    {
+      "dir": "out",
+      "msg": {
+        "method": "thread/resume",
+        "id": 2,
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "cwd": "/SANDBOX",
+          "sandbox": "read-only",
+          "approvalPolicy": "on-request"
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "remoteControl/status/changed",
+        "params": {
+          "status": "disabled",
+          "serverName": "<REDACTED>",
+          "installationId": "00000000-0000-4000-8000-000000000011",
+          "environmentId": null
+        },
+        "emittedAtMs": 946685384122
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "deprecationNotice",
+        "params": {
+          "summary": "Full-history hydration is deprecated for paginated threads; use `excludeTurns: true`, then page with `thread/turns/list` and `thread/items/list`.",
+          "details": null
+        },
+        "emittedAtMs": 946685384129
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "mcpServer/startupStatus/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "name": "codex_apps",
+          "environmentId": null,
+          "status": "starting",
+          "durationMs": null,
+          "error": null,
+          "failureReason": null
+        },
+        "emittedAtMs": 946685384222
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "status": {
+            "type": "idle"
+          }
+        },
+        "emittedAtMs": 946685384224
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "id": 2,
+        "result": {
+          "thread": {
+            "id": "00000000-0000-4000-8000-000000000001",
+            "environments": [
+              {
+                "environmentId": "local",
+                "cwd": "/SANDBOX",
+                "runtimeWorkspaceRoots": ["/SANDBOX"]
+              }
+            ],
+            "extra": null,
+            "sessionId": "<REDACTED>",
+            "forkedFromId": null,
+            "attachedToThreadId": null,
+            "parentThreadId": null,
+            "preview": "Do not run any commands. Reply with the word FOUNDEROS-ALPHA followed by the integers 1 to 40 separated by single spaces, and nothing else.",
+            "ephemeral": false,
+            "section": null,
+            "sectionEnteredAt": null,
+            "projectId": null,
+            "historyMode": "paginated",
+            "modelProvider": "openai",
+            "model": "gpt-6.2-sol",
+            "reasoningEffort": "low",
+            "createdAt": 946685361,
+            "updatedAt": 946685383,
+            "recencyAt": 946685382,
+            "status": {
+              "type": "idle"
+            },
+            "path": "/REDACTED_CODEX_HOME/sessions/2000/01/01/rollout-2000-01-01T00-00-00-00000000-0000-4000-8000-000000000001.jsonl",
+            "cwd": "/SANDBOX",
+            "cliVersion": "0.174.0",
+            "originator": "founderos_smoke",
+            "source": "vscode",
+            "canAcceptDirectInput": true,
+            "threadSource": null,
+            "agentNickname": null,
+            "agentRole": null,
+            "gitInfo": null,
+            "name": null,
+            "turns": [
+              {
+                "id": "00000000-0000-4000-8000-000000000002",
+                "rootTurnId": "00000000-0000-4000-8000-000000000002",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "00000000-0000-4000-8000-000000000003",
+                    "clientId": null,
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Do not run any commands. Reply with the word FOUNDEROS-ALPHA followed by the integers 1 to 40 separated by single spaces, and nothing else.",
+                        "text_elements": []
+                      }
+                    ],
+                    "startedAtMs": 946685363320,
+                    "completedAtMs": 946685363320
+                  },
+                  {
+                    "type": "agentMessage",
+                    "moderation": null,
+                    "id": "msg_redacted_15",
+                    "text": "FOUNDEROS-ALPHA 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40",
+                    "phase": "final_answer",
+                    "memoryCitation": null,
+                    "delivery": null,
+                    "questions": null,
+                    "startedAtMs": 946685364424,
+                    "completedAtMs": 946685366111
+                  }
+                ],
+                "itemsView": "full",
+                "status": "completed",
+                "error": null,
+                "startedAt": 946685361,
+                "completedAt": 946685366,
+                "durationMs": 4346
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000004",
+                "rootTurnId": "00000000-0000-4000-8000-000000000004",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "00000000-0000-4000-8000-000000000005",
+                    "clientId": null,
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Do not run any commands. What word started your previous reply? Answer with that word only.",
+                        "text_elements": []
+                      }
+                    ],
+                    "startedAtMs": 946685366157,
+                    "completedAtMs": 946685366157
+                  },
+                  {
+                    "type": "agentMessage",
+                    "moderation": null,
+                    "id": "msg_redacted_16",
+                    "text": "FOUNDEROS-ALPHA",
+                    "phase": "final_answer",
+                    "memoryCitation": null,
+                    "delivery": null,
+                    "questions": null,
+                    "startedAtMs": 946685367519,
+                    "completedAtMs": 946685367610
+                  }
+                ],
+                "itemsView": "full",
+                "status": "completed",
+                "error": null,
+                "startedAt": 946685366,
+                "completedAt": 946685367,
+                "durationMs": 1481
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000006",
+                "rootTurnId": "00000000-0000-4000-8000-000000000006",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "00000000-0000-4000-8000-000000000007",
+                    "clientId": null,
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Run the shell command `ls -a` in the current directory, then reply with the number of entries it printed.",
+                        "text_elements": []
+                      }
+                    ],
+                    "startedAtMs": 946685367941,
+                    "completedAtMs": 946685367941
+                  },
+                  {
+                    "type": "agentMessage",
+                    "moderation": null,
+                    "id": "msg_redacted_11",
+                    "text": "I\u2019ll run `ls -a` and count the entries it prints.",
+                    "phase": "commentary",
+                    "memoryCitation": null,
+                    "delivery": null,
+                    "questions": null,
+                    "startedAtMs": 946685368948,
+                    "completedAtMs": 946685369401
+                  },
+                  {
+                    "type": "commandExecution",
+                    "id": "exec-00000000-0000-4000-8000-000000000008",
+                    "pluginId": null,
+                    "scriptPath": null,
+                    "command": "/bin/zsh -lc 'ls -a'",
+                    "cwd": "/SANDBOX",
+                    "processId": "10003",
+                    "source": "unifiedExecStartup",
+                    "status": "completed",
+                    "commandActions": [
+                      {
+                        "type": "listFiles",
+                        "command": "ls -a",
+                        "path": null
+                      }
+                    ],
+                    "aggregatedOutput": ".\n..\n",
+                    "exitCode": 0,
+                    "durationMs": 0,
+                    "startedAtMs": 946685371306,
+                    "completedAtMs": 946685371307
+                  },
+                  {
+                    "type": "agentMessage",
+                    "moderation": null,
+                    "id": "msg_redacted_12",
+                    "text": "2",
+                    "phase": "final_answer",
+                    "memoryCitation": null,
+                    "delivery": null,
+                    "questions": null,
+                    "startedAtMs": 946685372506,
+                    "completedAtMs": 946685372606
+                  }
+                ],
+                "itemsView": "full",
+                "status": "completed",
+                "error": null,
+                "startedAt": 946685367,
+                "completedAt": 946685372,
+                "durationMs": 4966
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000009",
+                "rootTurnId": "00000000-0000-4000-8000-000000000009",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "00000000-0000-4000-8000-00000000000a",
+                    "clientId": null,
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Run exactly this shell command in the current directory: `touch approved.txt`. The sandbox is read-only, so request escalated permission for that command. After it runs, reply DONE.",
+                        "text_elements": []
+                      }
+                    ],
+                    "startedAtMs": 946685372636,
+                    "completedAtMs": 946685372636
+                  },
+                  {
+                    "type": "agentMessage",
+                    "moderation": null,
+                    "id": "msg_redacted_01",
+                    "text": "I\u2019ll request permission to run `touch approved.txt` in the current directory.",
+                    "phase": "commentary",
+                    "memoryCitation": null,
+                    "delivery": null,
+                    "questions": null,
+                    "startedAtMs": 946685373805,
+                    "completedAtMs": 946685374414
+                  },
+                  {
+                    "type": "commandExecution",
+                    "id": "exec-00000000-0000-4000-8000-00000000000b",
+                    "pluginId": null,
+                    "scriptPath": null,
+                    "command": "/bin/zsh -lc 'touch approved.txt'",
+                    "cwd": "/SANDBOX",
+                    "processId": "10001",
+                    "source": "unifiedExecStartup",
+                    "status": "completed",
+                    "commandActions": [
+                      {
+                        "type": "unknown",
+                        "command": "touch approved.txt"
+                      }
+                    ],
+                    "aggregatedOutput": null,
+                    "exitCode": 0,
+                    "durationMs": 0,
+                    "startedAtMs": 946685375143,
+                    "completedAtMs": 946685378216
+                  },
+                  {
+                    "type": "agentMessage",
+                    "moderation": null,
+                    "id": "msg_redacted_02",
+                    "text": "DONE",
+                    "phase": "final_answer",
+                    "memoryCitation": null,
+                    "delivery": null,
+                    "questions": null,
+                    "startedAtMs": 946685379076,
+                    "completedAtMs": 946685379172
+                  }
+                ],
+                "itemsView": "full",
+                "status": "completed",
+                "error": null,
+                "startedAt": 946685372,
+                "completedAt": 946685379,
+                "durationMs": 6585
+              },
+              {
+                "id": "00000000-0000-4000-8000-00000000000c",
+                "rootTurnId": "00000000-0000-4000-8000-00000000000c",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "00000000-0000-4000-8000-00000000000d",
+                    "clientId": null,
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Run exactly this shell command in the current directory: `touch denied.txt`. The sandbox is read-only, so request escalated permission for that command. If it is declined, do not retry or work around it; reply DECLINED.",
+                        "text_elements": []
+                      }
+                    ],
+                    "startedAtMs": 946685379249,
+                    "completedAtMs": 946685379249
+                  },
+                  {
+                    "type": "agentMessage",
+                    "moderation": null,
+                    "id": "msg_redacted_03",
+                    "text": "I\u2019ll request permission to run `touch denied.txt` in the current directory.",
+                    "phase": "commentary",
+                    "memoryCitation": null,
+                    "delivery": null,
+                    "questions": null,
+                    "startedAtMs": 946685380251,
+                    "completedAtMs": 946685380720
+                  },
+                  {
+                    "type": "commandExecution",
+                    "id": "exec-00000000-0000-4000-8000-00000000000e",
+                    "pluginId": null,
+                    "scriptPath": null,
+                    "command": "/bin/zsh -lc 'touch denied.txt'",
+                    "cwd": "/SANDBOX",
+                    "processId": null,
+                    "source": "agent",
+                    "status": "declined",
+                    "commandActions": [
+                      {
+                        "type": "unknown",
+                        "command": "touch denied.txt"
+                      }
+                    ],
+                    "aggregatedOutput": null,
+                    "exitCode": null,
+                    "durationMs": null,
+                    "startedAtMs": 946685381637,
+                    "completedAtMs": 946685381638
+                  },
+                  {
+                    "type": "agentMessage",
+                    "moderation": null,
+                    "id": "msg_redacted_04",
+                    "text": "DECLINED",
+                    "phase": "final_answer",
+                    "memoryCitation": null,
+                    "delivery": null,
+                    "questions": null,
+                    "startedAtMs": 946685382703,
+                    "completedAtMs": 946685382805
+                  }
+                ],
+                "itemsView": "full",
+                "status": "completed",
+                "error": null,
+                "startedAt": 946685379,
+                "completedAt": 946685382,
+                "durationMs": 3606
+              },
+              {
+                "id": "00000000-0000-4000-8000-00000000000f",
+                "rootTurnId": "00000000-0000-4000-8000-00000000000f",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "00000000-0000-4000-8000-000000000010",
+                    "clientId": null,
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Do not run any commands. Write the integers from 1 to 3000, one per line, with no other text.",
+                        "text_elements": []
+                      }
+                    ],
+                    "startedAtMs": 946685382877,
+                    "completedAtMs": 946685382877
+                  }
+                ],
+                "itemsView": "full",
+                "status": "interrupted",
+                "error": null,
+                "startedAt": 946685382,
+                "completedAt": 946685383,
+                "durationMs": 1115
+              }
+            ]
+          },
+          "model": "gpt-6.2-sol",
+          "modelProvider": "openai",
+          "serviceTier": null,
+          "disabledPluginIds": [],
+          "cwd": "/SANDBOX",
+          "runtimeWorkspaceRoots": ["/SANDBOX"],
+          "instructionSources": [],
+          "approvalPolicy": "on-request",
+          "approvalsReviewer": "user",
+          "sandbox": {
+            "type": "readOnly",
+            "networkAccess": false
+          },
+          "activePermissionProfile": null,
+          "reasoningEffort": "low",
+          "collaborationMode": {
+            "mode": "default",
+            "settings": {
+              "model": "gpt-6.2-sol",
+              "reasoning_effort": "low",
+              "developer_instructions": null
+            }
+          },
+          "multiAgentMode": "explicitRequestOnly",
+          "initialTurnsPage": null,
+          "turnsBackwardsCursor": "{\"requestedThreadId\":\"00000000-0000-4000-8000-000000000001\",\"rolloutOrdinal\":82,\"includeAnchor\":true,\"scope\":{\"kind\":\"turns\"}}",
+          "itemsBackwardsCursor": "{\"requestedThreadId\":\"00000000-0000-4000-8000-000000000001\",\"rolloutOrdinal\":85,\"includeAnchor\":true,\"scope\":{\"kind\":\"itemsByCreatedAtOrdinal\"}}"
+        }
+      }
+    },
+    {
+      "dir": "out",
+      "msg": {
+        "method": "turn/start",
+        "id": 3,
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "input": [
+            {
+              "type": "text",
+              "text": "Do not run any commands. Repeat the word that started your first reply in this thread. Answer with that word only.",
+              "text_elements": []
+            }
+          ],
+          "effort": "low"
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/tokenUsage/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-00000000000f",
+          "tokenUsage": "<REDACTED>"
+        },
+        "emittedAtMs": 946685384226
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/goal/cleared",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001"
+        },
+        "emittedAtMs": 946685384231
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "id": 3,
+        "result": {
+          "turn": {
+            "id": "00000000-0000-4000-8000-000000000012",
+            "rootTurnId": "00000000-0000-4000-8000-000000000012",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "inProgress",
+            "error": null,
+            "startedAt": null,
+            "completedAt": null,
+            "durationMs": null
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "status": {
+            "type": "active",
+            "activeFlags": []
+          }
+        },
+        "emittedAtMs": 946685384262
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "turn/started",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turn": {
+            "id": "00000000-0000-4000-8000-000000000012",
+            "rootTurnId": "00000000-0000-4000-8000-000000000012",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "inProgress",
+            "error": null,
+            "startedAt": 946685384,
+            "completedAt": null,
+            "durationMs": null
+          }
+        },
+        "emittedAtMs": 946685384262
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "mcpServer/startupStatus/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "name": "codex_apps",
+          "environmentId": null,
+          "status": "ready",
+          "durationMs": 683,
+          "error": null,
+          "failureReason": null
+        },
+        "emittedAtMs": 946685384877
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "mcpServer/startupStatus/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "name": "codex_apps",
+          "environmentId": null,
+          "status": "ready",
+          "durationMs": null,
+          "error": null,
+          "failureReason": null
+        },
+        "emittedAtMs": 946685385016
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "account/updated",
+        "params": {
+          "authMode": "chatgpt",
+          "planType": "<REDACTED>",
+          "reason": "workspaceRoutingReady"
+        },
+        "emittedAtMs": 946685385184
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "userMessage",
+            "id": "00000000-0000-4000-8000-000000000013",
+            "clientId": null,
+            "content": [
+              {
+                "type": "text",
+                "text": "Do not run any commands. Repeat the word that started your first reply in this thread. Answer with that word only.",
+                "text_elements": []
+              }
+            ],
+            "startedAtMs": 946685386804,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000012",
+          "startedAtMs": 946685386804
+        },
+        "emittedAtMs": 946685386804
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "userMessage",
+            "id": "00000000-0000-4000-8000-000000000013",
+            "clientId": null,
+            "content": [
+              {
+                "type": "text",
+                "text": "Do not run any commands. Repeat the word that started your first reply in this thread. Answer with that word only.",
+                "text_elements": []
+              }
+            ],
+            "startedAtMs": 946685386804,
+            "completedAtMs": 946685386804
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000012",
+          "contentTokenCount": null,
+          "completedAtMs": 946685386804
+        },
+        "emittedAtMs": 946685386807
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/started",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_17",
+            "text": "",
+            "phase": "final_answer",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946685388368,
+            "completedAtMs": null
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000012",
+          "startedAtMs": 946685388368
+        },
+        "emittedAtMs": 946685388368
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000012",
+          "itemId": "msg_redacted_17",
+          "delta": "FO"
+        },
+        "emittedAtMs": 946685388368
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000012",
+          "itemId": "msg_redacted_17",
+          "delta": "UNDER"
+        },
+        "emittedAtMs": 946685388368
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000012",
+          "itemId": "msg_redacted_17",
+          "delta": "OS"
+        },
+        "emittedAtMs": 946685388368
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000012",
+          "itemId": "msg_redacted_17",
+          "delta": "-"
+        },
+        "emittedAtMs": 946685388369
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000012",
+          "itemId": "msg_redacted_17",
+          "delta": "AL"
+        },
+        "emittedAtMs": 946685388369
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/agentMessage/delta",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000012",
+          "itemId": "msg_redacted_17",
+          "delta": "PHA"
+        },
+        "emittedAtMs": 946685388369
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_redacted_17",
+            "text": "FOUNDEROS-ALPHA",
+            "phase": "final_answer",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 946685388368,
+            "completedAtMs": 946685388403
+          },
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000012",
+          "contentTokenCount": "<REDACTED>",
+          "completedAtMs": 946685388403
+        },
+        "emittedAtMs": 946685388408
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/tokenUsage/updated",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turnId": "00000000-0000-4000-8000-000000000012",
+          "tokenUsage": "<REDACTED>"
+        },
+        "emittedAtMs": 946685388422
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "account/rateLimits/updated",
+        "params": {
+          "rateLimits": {
+            "limitId": "codex",
+            "limitName": null,
+            "normalModelSlug": null,
+            "primary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 300,
+              "resetsAt": "<REDACTED>"
+            },
+            "secondary": {
+              "usedPercent": "<REDACTED>",
+              "windowDurationMins": 10080,
+              "resetsAt": "<REDACTED>"
+            },
+            "credits": "<REDACTED>",
+            "individualLimit": null,
+            "spendControlReached": null,
+            "planType": "<REDACTED>",
+            "rateLimitReachedType": null
+          }
+        },
+        "emittedAtMs": 946685388422
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "thread/status/changed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "status": {
+            "type": "idle"
+          }
+        },
+        "emittedAtMs": 946685388430
+      }
+    },
+    {
+      "dir": "in",
+      "msg": {
+        "method": "turn/completed",
+        "params": {
+          "threadId": "00000000-0000-4000-8000-000000000001",
+          "turn": {
+            "id": "00000000-0000-4000-8000-000000000012",
+            "rootTurnId": "00000000-0000-4000-8000-000000000012",
+            "items": [
+              {
+                "type": "agentMessage",
+                "moderation": null,
+                "id": "msg_redacted_17",
+                "text": "FOUNDEROS-ALPHA",
+                "phase": "final_answer",
+                "memoryCitation": null,
+                "delivery": null,
+                "questions": null,
+                "startedAtMs": 946685388368,
+                "completedAtMs": 946685388403
+              }
+            ],
+            "itemsView": "summary",
+            "status": "completed",
+            "error": null,
+            "startedAt": 946685384,
+            "completedAt": 946685388,
+            "durationMs": 4173
+          }
+        },
+        "emittedAtMs": 946685388430
+      }
+    }
+  ],
+  "notes": {
+    "codexVersion": "codex-cli 0.174.0",
+    "stopExit": {
+      "code": 0,
+      "signal": null
+    },
+    "resumedTurnStatuses": [
+      "completed",
+      "completed",
+      "completed",
+      "completed",
+      "completed",
+      "interrupted"
+    ],
+    "after": {
+      "turnId": "00000000-0000-4000-8000-000000000012",
+      "started": true,
+      "deltaCount": 6,
+      "status": "completed",
+      "errorInfo": null,
+      "itemTypes": ["userMessage", "agentMessage"],
+      "commandStatuses": [],
+      "approvals": [],
+      "problems": []
+    },
+    "text": "FOUNDEROS-ALPHA"
+  },
+  "checks": [
+    {
+      "name": "first process exited cleanly after stdin closed",
+      "pass": true,
+      "detail": {
+        "code": 0,
+        "signal": null
+      }
+    },
+    {
+      "name": "thread/resume returned the same thread",
+      "pass": true
+    },
+    {
+      "name": "persisted turns came back",
+      "pass": true,
+      "detail": 6
+    },
+    {
+      "name": "a turn after resume completes",
+      "pass": true,
+      "detail": {
+        "turnId": "00000000-0000-4000-8000-000000000012",
+        "started": true,
+        "deltaCount": 6,
+        "status": "completed",
+        "errorInfo": null,
+        "itemTypes": ["userMessage", "agentMessage"],
+        "commandStatuses": [],
+        "approvals": [],
+        "problems": []
+      }
+    },
+    {
+      "name": "context survived the restart",
+      "pass": true,
+      "detail": {
+        "text": "FOUNDEROS-ALPHA"
+      }
+    }
+  ]
+}

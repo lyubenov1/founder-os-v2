@@ -1,0 +1,177 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Named, bash also fails a step when a command before a pipe fails.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Enable the pinned pnpm
+        run: corepack enable
+      - name: Install dependencies
+        id: install
+        run: pnpm install --frozen-lockfile
+      - name: Check formatting
+        run: pnpm format:check
+
+      # Workspace packages expose compiled output, so build before type-aware checks.
+      - name: Build
+        run: pnpm build
+      - name: Lint
+        run: pnpm lint
+      - name: Type check
+        run: pnpm typecheck
+      - name: Test
+        run: pnpm test
+
+      # Last, and also after a failed check: a new advisory must not hide the other results.
+      - name: Audit dependencies
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm audit --audit-level high
+
+  database:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Enable the pinned pnpm
+        run: corepack enable
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Start the development and test databases (verifies loopback bindings)
+        run: |
+          pnpm db:up
+          pnpm db:test:up
+      # The generator exits 0 without writing when it rejects a snapshot, so its
+      # success message is required too.
+      - name: Check that migrations match the schema
+        run: |
+          output=$(pnpm db:generate 2>&1) || { echo "$output"; exit 1; }
+          echo "$output"
+          grep -qF "No schema changes" <<< "$output"
+          test -z "$(git status --porcelain -- packages/database/migrations)"
+      - name: Build what the integration tests use
+        run: pnpm --filter @founderos/web... --filter @founderos/worker... --filter @founderos/ops... --filter @founderos/agents... run build
+      - name: Integration tests leave the development database and Docker as found
+        run: |
+          dev=$(docker ps -q --no-trunc --filter 'name=^founderos-local-.*-dev-db-1$')
+          sql() { docker exec "$dev" psql -U founderos -d founderos -qAtc "$1"; }
+          # Simple queries log as "statement", parameterized ones as "execute".
+          statements() { docker logs "$dev" 2>&1 | grep -Ec ' LOG:  (statement|execute [^:]*): ' || true; }
+          resources() { docker ps -aq; docker network ls -q; docker volume ls -q; }
+          sql "ALTER SYSTEM SET log_statement = 'all'"
+          sql "SELECT pg_reload_conf()"
+          sql "SELECT 'logging on'"
+          logged=$(statements)
+          test "$logged" -gt 0
+          before=$(resources | sort)
+          pnpm test:integration
+          test "$(statements)" = "$logged" || { echo "The development database was used."; exit 1; }
+          diff <(echo "$before") <(resources | sort) || { echo "Docker resources were left behind."; exit 1; }
+          sql "ALTER SYSTEM RESET log_statement"
+          sql "SELECT pg_reload_conf()"
+      - name: Apply migrations, rerun, and restart
+        run: |
+          pnpm db:migrate
+          pnpm db:migrate | grep -F "is up to date"
+          pnpm db:down
+          pnpm db:up
+          pnpm db:migrate | grep -F "is up to date"
+      # Separate steps: a failure to stop one database must not skip the other.
+      - name: Stop the test database
+        if: always()
+        run: pnpm db:test:down
+      - name: Stop the development database
+        if: always()
+        run: pnpm db:down
+
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Enable the pinned pnpm
+        run: corepack enable
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Chromium and its system dependencies
+        run: pnpm exec playwright install --with-deps chromium
+      - name: End-to-end tests leave no Docker resources
+        run: |
+          resources() { docker ps -aq; docker network ls -q; docker volume ls -q; }
+          before=$(resources | sort)
+          pnpm test:e2e
+          diff <(echo "$before") <(resources | sort) || { echo "Docker resources were left behind."; exit 1; }
+      - name: Upload sanitized browser diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-failure-diagnostics
+          path: |
+            test-results/e2e/*/sanitized/page.png
+            test-results/e2e/*/sanitized/trace.zip
+            test-results/e2e/*/sanitized/runtime.txt
+          retention-days: 7
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - name: Check out full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install the pinned gitleaks
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archive"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+      - name: Scan history for secrets
+        run: $RUNNER_TEMP/gitleaks git --redact --no-banner --exit-code 1 .

@@ -70,6 +70,12 @@ export function buildAppServerCommand(config: CodexProcessConfig): {
   };
   if (config.planAccessToken) {
     args.push(
+      // OpenAI's plan service refuses requests with sub-agent messages, so
+      // the turn that starts one fails. Two switches, one per kind of model.
+      "--disable",
+      "multi_agent",
+      "-c",
+      "features.multi_agent_v2.disable_native_tools=true",
       "-c",
       'model_provider="openai_chatgpt_plan"',
       "-c",

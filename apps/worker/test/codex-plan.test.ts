@@ -162,6 +162,7 @@ it("spawns natively without a plan token and with the documented plan provider w
   expect(native.args.join(" ")).not.toContain("openai_chatgpt_plan");
   // Codex 0.179.0 otherwise contacts github.com and chatgpt.com for plugins.
   expect(native.args.join(" ")).toContain("--disable apps --disable plugins");
+  expect(native.args.join(" ")).not.toContain("multi_agent");
   // Skill files outside the run directory are not offered to the model.
   expect(native.args.join(" ")).toContain(
     "-c skills.include_instructions=false",
@@ -180,6 +181,9 @@ it("spawns natively without a plan token and with the documented plan provider w
   const plan = buildAppServerCommand({ ...base, planAccessToken: "token-1" });
   const joined = plan.args.join("\n");
   expect(joined).toContain('model_provider="openai_chatgpt_plan"');
+  // The plan service refuses the messages of sub-agents.
+  expect(joined).toContain("--disable\nmulti_agent");
+  expect(joined).toContain("features.multi_agent_v2.disable_native_tools=true");
   expect(joined).toContain(
     'model_providers.openai_chatgpt_plan.env_key="ACCESS_TOKEN"',
   );

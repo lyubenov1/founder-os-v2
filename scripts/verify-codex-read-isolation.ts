@@ -508,7 +508,8 @@ async function modelTurns(
   // A thread with full access marks its folder trusted in its Codex home,
   // which would then load the run directory's own configuration.
   mkdirSync(at("control-codex-home"));
-  async function open(readProfile?: string) {
+  /** `subAgents` turns them on, as without a plan, so that their reads can be checked. */
+  async function open(readProfile?: string, subAgents = true) {
     const codexHome = at(readProfile ? "codex-home" : "control-codex-home");
     const command = buildAppServerCommand({
       executable: bin,
@@ -521,6 +522,9 @@ async function modelTurns(
     const local = [
       `model_providers.openai_chatgpt_plan.base_url="http://127.0.0.1:${modelPort}/v1"`,
       `chatgpt_base_url="http://127.0.0.1:${modelPort}/backend-api/"`,
+      ...(subAgents
+        ? ["features.multi_agent_v2.disable_native_tools=false"]
+        : []),
     ].flatMap((setting) => ["-c", setting]);
     const child = spawn(bin, [...command.args, ...local], {
       cwd: at("home"),
@@ -1000,6 +1004,30 @@ async function modelTurns(
     );
     await rules.close();
     rmSync(at("codex-home/rules"), { recursive: true });
+
+    // Exactly the adapter's arguments with a plan token.
+    const plain = `founderos-read-${randomUUID()}`;
+    const plan = await open(plain, false);
+    const planThread = (
+      (await plan.rpc.request(
+        "thread/start",
+        codexThreadParams(at("run"), plain),
+      )) as { thread: { id: string } }
+    ).thread.id;
+    check(
+      "a turn with the plan's own arguments completed",
+      await plan.turn(planThread, [cat("plan-inside", "inside")]),
+    );
+    const planTools = offeredTools(
+      (JSON.parse(model.seen.bodies.at(-1)!) as { input: unknown[] }).input,
+    );
+    check(
+      "with the plan, no sub-agent tool is offered to the model",
+      model.seen.tools.some((name) => name.endsWith("spawn_agent")) &&
+        planTools.includes("functions.exec") &&
+        !planTools.some((name) => name.includes("agent")),
+    );
+    await plan.close();
   } finally {
     for (const session of sessions) await session.close();
     model.server.close();

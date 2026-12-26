@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   assertRecordable,
   listHistory,
+  readRecord,
   readRevision,
   recordRevision,
 } from "./history.js";
@@ -193,6 +194,48 @@ describe("history", () => {
     const root = await workspace();
     await expect(record(root, "x", "knowledge/a.md")).rejects.toMatchObject({
       code: "invalid_path",
+    });
+  });
+});
+
+describe("reading one record", () => {
+  const objectFile = (root: string, id: string) =>
+    join(root, ".founderos/history.git/objects", id.slice(0, 2), id.slice(2));
+
+  it("gives nothing for a missing or damaged revision", async () => {
+    const root = await workspace();
+    await record(root, "one");
+    await record(root, "two");
+    const [two, one] = await recorded(root);
+    await rm(objectFile(root, one!.blob));
+    expect(await readRecord(root, one!)).toBeUndefined();
+    await rm(objectFile(root, two!.blob));
+    await writeFile(objectFile(root, two!.blob), "not an object");
+    expect(await readRecord(root, two!)).toBeUndefined();
+  });
+
+  it("gives nothing for a record whose bytes differ from it", async () => {
+    const root = await workspace();
+    await record(root, "one");
+    const [one] = await recorded(root);
+    const other = { ...one!, revision: "0".repeat(64) };
+    expect(await readRecord(root, other)).toBeUndefined();
+    expect(await readRecord(root, one!)).toEqual(Buffer.from("one"));
+  });
+
+  it("still fails when the history cannot be read at all", async () => {
+    const root = await workspace();
+    await record(root, "one");
+    const [one] = await recorded(root);
+    vi.stubEnv("PATH", "");
+    await expect(readRecord(root, one!)).rejects.toMatchObject({
+      code: "history",
+    });
+    vi.unstubAllEnvs();
+    await rm(objectFile(root, one!.commit));
+    await rm(objectFile(root, one!.blob));
+    await expect(readRecord(root, one!)).rejects.toMatchObject({
+      code: "history",
     });
   });
 });

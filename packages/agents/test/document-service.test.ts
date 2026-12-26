@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
 import {
   link,
   mkdir,
@@ -18,6 +19,7 @@ import { recordRevision } from "@founderos/knowledge";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createDocumentService,
+  MAX_RESTORED_REVISIONS,
   type ReconcileStep,
 } from "../src/document-service.js";
 import { memoryStore } from "./memory-store.js";
@@ -76,6 +78,43 @@ async function setup(store = memoryStore()) {
   };
 }
 
+/** Adds records to the history in one Git run; returns their blob IDs. */
+function plant(
+  dir: string,
+  path: string,
+  documentKey: string,
+  contents: Buffer[],
+  revisionOf = (bytes: Buffer) =>
+    createHash("sha256").update(bytes).digest("hex"),
+) {
+  const gitDir = join(dir, ".founderos/history.git");
+  const git = (args: string[], input?: string | Buffer) =>
+    execFileSync("git", ["--git-dir", gitDir, ...args], { input });
+  const parent = git(["rev-parse", "refs/heads/history"]).toString().trim();
+  const blobs: string[] = [];
+  const parts: Buffer[] = [];
+  contents.forEach((bytes, index) => {
+    const blob = createHash("sha1")
+      .update(`blob ${bytes.length}\0`)
+      .update(bytes)
+      .digest("hex");
+    blobs.push(blob);
+    const message = `external\n\n${JSON.stringify({ path, revision: revisionOf(bytes), blob, documentKey, message: "external" })}\n`;
+    parts.push(
+      Buffer.from(
+        `commit refs/heads/history\ncommitter A <a@localhost> ${1_700_000_000 + index} +0000\ndata ${Buffer.byteLength(message)}\n${message}${index === 0 ? `from ${parent}\n` : ""}M 100644 inline ${path}\ndata ${bytes.length}\n`,
+      ),
+      bytes,
+      Buffer.from("\n"),
+    );
+  });
+  git(["fast-import", "--quiet"], Buffer.concat(parts));
+  return blobs;
+}
+
+const objectFile = (dir: string, id: string) =>
+  join(dir, ".founderos/history.git/objects", id.slice(0, 2), id.slice(2));
+
 describe("reconcile", () => {
   it("keeps identity through edits, renames and repeats", async () => {
     const { dir, store, service, at, put, only } = await setup();
@@ -131,6 +170,116 @@ describe("reconcile", () => {
     await over(records).reconcile();
     expect((await records.list(workspaceId))[0]!.id).toBe(id);
     expect(await records.revisions(id)).toHaveLength(2);
+  });
+
+  it("leaves out revisions that cannot be read and keeps the rest", async () => {
+    const { dir, service, at, put, only, over } = await setup();
+    await put(at("brain/a.md"), "one");
+    await service.reconcile();
+    const { id } = await only();
+    const old = at("brain/old.md");
+    const [missing, damaged, kept, large, later] = plant(dir, old, id, [
+      Buffer.from("missing"),
+      Buffer.from("damaged"),
+      Buffer.from("kept"),
+      Buffer.alloc(1024 * 1024 + 1, "a"),
+      Buffer.from("later"),
+    ]);
+    // A record that names other bytes than its blob holds.
+    const [wrong] = plant(dir, old, id, [Buffer.from("x")], () =>
+      "0".repeat(64),
+    );
+    await put(at("brain/a.md"), "current");
+    await service.reconcile();
+    await rm(objectFile(dir, missing!));
+    await rm(objectFile(dir, damaged!));
+    await writeFile(objectFile(dir, damaged!), "not an object");
+    await put(at("brain/b.md"), "other");
+
+    const records = memoryStore();
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    await over(records).reconcile();
+    const logged = errors.mock.calls.flat().join(" ");
+    errors.mockRestore();
+    for (const blob of [missing, damaged, large, wrong]) {
+      expect(logged).toContain(blob);
+    }
+    for (const text of ["damaged", "kept", "current", "other"]) {
+      expect(logged).not.toContain(text);
+    }
+    const listed = await records.list(workspaceId);
+    expect(listed.map((d) => d.status)).toEqual(["active", "active"]);
+    const document = listed.find((d) => d.id === id)!;
+    expect(document.path).toBe(at("brain/a.md"));
+    const revisions = await records.revisions(id);
+    // The numbers stay consecutive; the content of each is its own.
+    expect(revisions.map((r) => [r.seq, r.gitObjectId])).toEqual([
+      [4, revisions[0]!.gitObjectId],
+      [3, later],
+      [2, kept],
+      [1, revisions[3]!.gitObjectId],
+    ]);
+    const rebuilt = over(records);
+    const contents = [];
+    for (const seq of [1, 2, 3, 4]) {
+      contents.push(await rebuilt.revisionContent(id, first, seq));
+    }
+    expect(contents).toEqual(["one", "kept", "later", "current"]);
+    expect(await readFile(join(dir, at("brain/a.md")), "utf8")).toBe("current");
+
+    await over(records).reconcile();
+    expect(await records.revisions(id)).toEqual(revisions);
+  });
+
+  it("restores only the newest revisions of a long history", async () => {
+    const { dir, service, at, put, only, over } = await setup();
+    await put(at("brain/a.md"), "start");
+    await service.reconcile();
+    const { id } = await only();
+    const count = MAX_RESTORED_REVISIONS + 5;
+    plant(
+      dir,
+      at("brain/a.md"),
+      id,
+      Array.from({ length: count }, (_, index) => Buffer.from(`v${index}`)),
+    );
+    await put(at("brain/a.md"), `v${count - 1}`);
+
+    const records = memoryStore();
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    await over(records).reconcile();
+    expect(errors.mock.calls.flat().join(" ")).toContain(
+      "6 older revisions of a document are left out",
+    );
+    errors.mockRestore();
+    const revisions = await records.revisions(id);
+    expect(revisions).toHaveLength(MAX_RESTORED_REVISIONS);
+    expect(revisions[0]!.seq).toBe(MAX_RESTORED_REVISIONS);
+    expect(await over(records).revisionContent(id, first, 1)).toBe(
+      `v${count - MAX_RESTORED_REVISIONS}`,
+    );
+    await over(records).reconcile();
+    expect(await records.revisions(id)).toEqual(revisions);
+  });
+
+  it("still fails when the history cannot be read at all", async () => {
+    const { dir, service, at, put, only, over } = await setup();
+    await put(at("brain/a.md"), "one");
+    await service.reconcile();
+    await only();
+    const head = execFileSync("git", [
+      "--git-dir",
+      join(dir, ".founderos/history.git"),
+      "rev-parse",
+      "refs/heads/history",
+    ])
+      .toString()
+      .trim();
+    await rm(objectFile(dir, head));
+    await expect(over(memoryStore()).reconcile()).rejects.toMatchObject({
+      code: "history",
+    });
+    expect(await readFile(join(dir, at("brain/a.md")), "utf8")).toBe("one");
   });
 
   it("gives a new identity where the history holds none of its own", async () => {

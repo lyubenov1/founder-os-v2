@@ -59,6 +59,12 @@ import type {
  * there. `guard` enforces this for every write of records.
  */
 
+/**
+ * Each restored revision takes about one Git read; this many keep the rebuild
+ * of one document well within the write lock's 10 second wait.
+ */
+export const MAX_RESTORED_REVISIONS = 100;
+
 export type ReconcileStep = "history" | "apply" | "problems";
 
 export interface DocumentServiceOptions {
@@ -257,11 +263,27 @@ export function createDocumentService(options: DocumentServiceOptions) {
     };
   }
 
-  /** Revisions kept in history for a document whose record was lost. */
-  async function earlier(scope: DocumentScope, records: HistoryRecord[]) {
+  /**
+   * Revisions kept in history for a document whose record was lost, oldest
+   * first. A revision that cannot be read is left out, and so are the oldest
+   * beyond `MAX_RESTORED_REVISIONS`.
+   */
+  async function earlier(records: HistoryRecord[]) {
+    if (records.length > MAX_RESTORED_REVISIONS) {
+      console.error(
+        `History: ${records.length - MAX_RESTORED_REVISIONS} older revisions of a document are left out.`,
+      );
+    }
     const revisions: NewRevision[] = [];
-    for (const record of [...records].reverse()) {
+    for (const record of records.slice(0, MAX_RESTORED_REVISIONS).reverse()) {
       const bytes = await readRecord(root, record);
+      if (!bytes) {
+        console.error(
+          "History: a stored revision cannot be read and is left out.",
+          record.blob,
+        );
+        continue;
+      }
       revisions.push({
         sha256: record.revision,
         gitObjectId: record.blob,
@@ -508,10 +530,7 @@ export function createDocumentService(options: DocumentServiceOptions) {
         const id = reused ?? randomUUID();
         taken.add(id);
         const before = reused
-          ? await earlier(
-              scope,
-              history.filter((r) => r.documentKey === reused),
-            )
+          ? await earlier(history.filter((r) => r.documentKey === reused))
           : [];
         const next = await followUnlessRefused(
           scope,

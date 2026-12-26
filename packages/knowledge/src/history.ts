@@ -453,18 +453,34 @@ export async function readRevision(root: string, scope: Scope, blob: string) {
   if (!record) {
     throw new KnowledgeError("not_found", "No such revision in this scope.");
   }
-  return readRecord(root, record);
+  const bytes = await readRecord(root, record);
+  if (!bytes) {
+    throw new KnowledgeError("history", "A stored revision is damaged.");
+  }
+  return bytes;
 }
 
-/** The exact bytes of a record that `listHistory` returned for its scope. */
-export async function readRecord(root: string, { blob }: HistoryRecord) {
-  const bytes = await git(root, ["cat-file", "blob", blob]);
+/**
+ * The exact bytes of a record that `listHistory` returned for its scope, or
+ * nothing if this one revision is missing, damaged or larger than a document
+ * may be. A history that cannot be read at all still throws.
+ */
+export async function readRecord(
+  root: string,
+  { blob, revision }: HistoryRecord,
+) {
+  const bytes = await git(root, ["cat-file", "blob", blob]).catch(
+    async (error: unknown) => {
+      // Throws unless Git and the history work: then only this one is lost.
+      await git(root, ["cat-file", "-t", REF]);
+      if (error instanceof KnowledgeError) return undefined;
+      throw error;
+    },
+  );
+  if (!bytes || bytes.length > MAX_FILE_BYTES) return undefined;
   const actual = createHash("sha1")
     .update(`blob ${bytes.length}\0`)
     .update(bytes)
     .digest("hex");
-  if (actual !== blob) {
-    throw new KnowledgeError("history", "A stored revision is damaged.");
-  }
-  return bytes;
+  return actual === blob && revisionOf(bytes) === revision ? bytes : undefined;
 }

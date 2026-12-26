@@ -54,6 +54,7 @@ Limits:
 - A file without an ID that is both renamed and edited outside the app becomes a new document, and an exclusion of the old one does not follow it.
 - A copy in another project is noticed only while the content or ID can still be matched to a record or to another file in the scan. A move after the document was already marked missing can go unnoticed.
 - Open conflicts are not restored when records are rebuilt from the files. Exclusions are kept only in the database.
+- A rebuilt record gets back at most the 100 newest revisions of its document. A revision that is missing, damaged or over 1 MiB is left out and named in the log by its ID; the document keeps the rest, numbered without gaps.
 - Each reconcile reads every document. A file may have 1 MiB, a path 12 levels, and one scan or folder 10,000 entries.
 
 ## Search

@@ -23,6 +23,8 @@ import {
   durationText,
   elapsed,
   emptyTimeline,
+  failureText,
+  versionText,
 } from "../../../src/history/view";
 import { ContextUsed } from "../../chat/context-used";
 import { ApprovalPrompt, ToolList, useRunStream } from "../../chat/run-block";
@@ -195,9 +197,9 @@ function RunView({
     ["Provider", providers[run.providerId] ?? run.providerId],
     ["Model", activity.modelId ?? run.modelId ?? "Provider default"],
     ["Billing mode", run.billingMode],
-    ["Agent version", run.agentVersionId],
+    ["Agent version", versionText(run.agentVersionId)],
     ["Skill versions", run.skillVersionIds.join(", ") || "None"],
-    ["Policy version", run.policyVersionId],
+    ["Policy version", versionText(run.policyVersionId)],
     ["Queued", time(run.createdAt, "")],
     ["Started", time(run.startedAt, "Not started")],
     ["Ended", time(run.endedAt, "Not ended")],
@@ -267,7 +269,7 @@ function RunView({
                 <p>
                   Error category: <code>{failure.code}</code>
                 </p>
-                <p>{failure.message}</p>
+                <p>{failureText(failure)}</p>
               </>
             ) : (
               <p>{interruptCauseText(cause, current, activity.approvals)}</p>

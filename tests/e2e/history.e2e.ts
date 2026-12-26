@@ -104,6 +104,42 @@ test("Approvals offers only Deny for a file change it cannot show completely", a
   ).toBeVisible({ timeout: 30_000 });
 });
 
+test("a failed run shows its stored message in chat and on its page", async ({
+  page,
+  slot,
+}) => {
+  // The fixture cannot report a native provider failure; it refuses a name
+  // it has no script for with its own stored message.
+  const message = "No fixture script has this name.";
+  await slot.startWorker();
+  await signIn(page, slot.origin, await slot.issueOwnerCode());
+
+  await page.goto(`${slot.origin}/chat`);
+  await page
+    .getByRole("textbox", { name: "Message" })
+    .fill("fixture:no-such-script");
+  await page.getByRole("button", { name: "Send" }).click();
+  const notice = page.locator(".run-notice", { hasText: "The run failed" });
+  await expect(notice).toBeVisible({ timeout: 30_000 });
+  await expect(notice).toContainText(message);
+
+  await page.getByRole("link", { name: "Runs", exact: true }).click();
+  const row = page.getByRole("list", { name: "Runs" }).getByRole("listitem");
+  await expect(async () => {
+    await page.getByRole("button", { name: "Refresh" }).click();
+    await expect(row).toContainText("Failed", { timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  await row.getByRole("link", { name: /^Run of/ }).click();
+  await expect(page.getByRole("region", { name: "Outcome" })).toContainText(
+    message,
+  );
+  for (const label of ["Agent version", "Policy version"])
+    await expect(
+      page.getByRole("term").filter({ hasText: label }).locator("+ dd"),
+    ).toHaveText("Built-in chat");
+  await scan(page);
+});
+
 test("all projects lead to an approval waiting in a second project", async ({
   page,
   slot,

@@ -139,6 +139,7 @@ describe("applyEvent", () => {
             code: "policy_blocked",
             message: "Denied",
             retryable: false,
+            retryAfter: null,
           },
         }),
       ],

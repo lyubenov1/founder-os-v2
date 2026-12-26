@@ -11,14 +11,19 @@ import { fixtureProviderDeclaration } from "@founderos/providers/fixture";
 
 /*
  * The server builds every run's configuration. The browser chooses
- * only the provider and, optionally, the model. Agent, skill and policy
- * versions and the context manifest are fixed placeholders. A run never
- * defaults to paid API billing.
+ * only the provider, optionally the model, and the context. Agent and policy versions
+ * are fixed placeholders without a stored definition, and a chat run uses no
+ * skills. Pages and exports show the placeholders as "Built-in chat"; the
+ * stored values decide whether a session continues. A run never defaults to
+ * paid API billing.
  */
 
 export const CHAT_AGENT_VERSION = "founderos-chat-default.v0";
 const CHAT_POLICY_VERSION = "founderos-chat-policy.v0";
-/** No context is compiled yet: the run's prompt is the owner's message. */
+/**
+ * Recorded only for a turn without context. When the server compiles
+ * context for a turn, the run records that manifest instead.
+ */
 const CHAT_CONTEXT_MANIFEST = "context-none.v0";
 
 const CHAT_LIMITS = {

@@ -5,6 +5,7 @@ import {
   type browserRunContext,
   type Redact,
 } from "../chat/projection";
+import { versionText } from "./view";
 
 /*
  * One run as a JSON file. Every field is named here; events are the same
@@ -106,9 +107,9 @@ export function runExport(input: {
         providerId: seen.providerId,
         modelId: seen.modelId,
         billingMode: run.billingMode,
-        agentVersionId: run.agentVersionId,
+        agentVersionId: versionText(run.agentVersionId),
         skillVersionIds: run.skillVersionIds,
-        policyVersionId: run.policyVersionId,
+        policyVersionId: versionText(run.policyVersionId),
         queuedAt: seen.createdAt,
         startedAt: seen.startedAt,
         endedAt: seen.endedAt,

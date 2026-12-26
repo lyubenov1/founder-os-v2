@@ -1,4 +1,4 @@
-import type { BrowserEvent } from "../chat/projection";
+import type { BrowserError, BrowserEvent } from "../chat/projection";
 import { approvalOutcomeText, type RunState } from "../chat/view";
 
 /*
@@ -198,4 +198,40 @@ export function addToTimeline(
         ]
       : timeline.entries,
   };
+}
+
+/**
+ * Agent and policy versions every chat run records. No definition is stored
+ * for them; the stored value still decides whether a session continues.
+ */
+const builtInVersions: ReadonlySet<string> = new Set([
+  "founderos-chat-default.v0",
+  "founderos-chat-policy.v0",
+]);
+
+/** "Built-in chat" for the chat's own versions, any other value as it is. */
+export function versionText(id: string) {
+  return builtInVersions.has(id) ? "Built-in chat" : id;
+}
+
+const retryFormat = new Intl.DateTimeFormat(undefined, {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZoneName: "short",
+});
+
+/**
+ * What a failed run says, in the chat and on its page: the stored message,
+ * and the waiting time in the owner's time zone if the provider reported one.
+ */
+export function failureText(
+  error: Pick<BrowserError, "message" | "retryAfter">,
+) {
+  const at = error.retryAfter ? new Date(error.retryAfter) : null;
+  return at && !Number.isNaN(at.getTime())
+    ? `${error.message} The provider said retrying may work after ${retryFormat.format(at)}.`
+    : error.message;
 }

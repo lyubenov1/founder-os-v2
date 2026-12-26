@@ -1,6 +1,4 @@
-import type { ProviderError, ProviderErrorCode } from "./errors.js";
-
-type Classification = { code: ProviderErrorCode; retryable: boolean };
+import type { ProviderError } from "./errors.js";
 
 /**
  * Native Codex error codes mapped to normalized codes. Sources: the
@@ -8,6 +6,11 @@ type Classification = { code: ProviderErrorCode; retryable: boolean };
  * route error codes in the recovery table. Whether App Server forwards
  * each plan route code unchanged is unverified.
  */
+type Classification = {
+  code: CodexFailureCode | "unknown";
+  retryable: boolean;
+};
+
 const codexErrorCodes: Record<string, Classification> = {
   // App Server CodexErrorInfo
   unauthorized: { code: "auth_required", retryable: false },
@@ -61,6 +64,47 @@ const codexErrorCodes: Record<string, Classification> = {
     code: "temporarily_unavailable",
     retryable: true,
   },
+};
+
+/** The normalized codes `classifyCodexError` can return for a known native code. */
+export type CodexFailureCode =
+  | "auth_required"
+  | "not_eligible"
+  | "usage_limit"
+  | "rate_limited"
+  | "temporarily_unavailable"
+  | "context_window_exceeded"
+  | "model_not_found"
+  | "invalid_request"
+  | "policy_blocked"
+  | "internal";
+
+/**
+ * The owner's text for a failure Codex reported, one sentence per code. Each
+ * holds for every native code mapped to it, retryable or not, and names a
+ * step the owner can take. Never Codex's own text.
+ */
+export const codexFailureSentences: Record<CodexFailureCode, string> = {
+  auth_required:
+    "Codex reported that its sign-in is missing, expired or rejected. Sign in again before you send the message again.",
+  not_eligible:
+    "Codex reported that this account or workspace cannot use this billing route. Use another account or billing route.",
+  usage_limit:
+    "Codex reported that a usage or spend limit of this account is reached. Check the account's limits with the provider.",
+  rate_limited:
+    "Codex reported too many requests in a short time. Wait before you send the message again.",
+  temporarily_unavailable:
+    "Codex reported that the model service could not serve the request. If this repeats, check the provider's status.",
+  context_window_exceeded:
+    "Codex reported that the conversation and its context are too long for the model. Start a new conversation or choose fewer documents.",
+  model_not_found:
+    "Codex reported that the model is not available. Choose another model.",
+  invalid_request:
+    "Codex refused the request as malformed. Change the message or the model before you send it again.",
+  policy_blocked:
+    "Codex reported that a policy blocked this request. Change the message before you send it again.",
+  internal:
+    "Codex reported an error of its own or of its sandbox. If this repeats, run pnpm local:doctor and check the provider's status.",
 };
 
 /**
@@ -119,7 +163,7 @@ export function classifyCodexError(input: {
   httpStatusCode?: number | null;
   message: string;
   retryAfter?: string | null;
-}): ProviderError {
+}): ProviderError & { code: Classification["code"] } {
   const nativeCode = input.nativeCode?.slice(0, 100) || null;
   const known =
     nativeCode !== null && Object.hasOwn(codexErrorCodes, nativeCode)

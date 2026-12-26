@@ -19,6 +19,7 @@ import {
   checkApprovalBinding,
   checkCodexRequest,
   classifyCodexError,
+  codexFailureSentences,
   codexAppServerDeclaration,
   codexChatRefusal,
   codexReadIsolation,
@@ -111,12 +112,15 @@ function error(code: ProviderError["code"], message: string): ProviderError {
   };
 }
 
+/** A failure Codex reported: the sentence of its code, never native text. */
 function nativeError(info: unknown) {
   const result = classifyCodexError({
     ...readCodexErrorInfo(info),
     message: "Codex turn failed.",
   });
-  return result.code === "unknown" ? { ...result, providerCode: null } : result;
+  return result.code === "unknown"
+    ? { ...result, providerCode: null }
+    : { ...result, message: codexFailureSentences[result.code] };
 }
 
 function requestError(cause: unknown) {

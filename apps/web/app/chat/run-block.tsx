@@ -23,6 +23,7 @@ import {
 } from "../../src/chat/client";
 import type { BrowserEvent } from "../../src/chat/projection";
 import { createThrottle } from "../../src/chat/throttle";
+import { failureText } from "../../src/history/view";
 import {
   activityText,
   applyEvent,
@@ -594,7 +595,7 @@ export function RunBlock({
           <div>
             <strong>The run failed</strong>
             <p>
-              {failure.message}
+              {failureText(failure)}
               {failure.retryable ? " You can send the message again." : ""}
             </p>
             {sideEffects && <p>{sideEffects}</p>}

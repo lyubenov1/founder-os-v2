@@ -98,6 +98,8 @@ export type BrowserError = {
   code: string;
   message: string;
   retryable: boolean;
+  /** When retrying may succeed, if the provider reported it. */
+  retryAfter: string | null;
 };
 
 function error(value: ProviderError, redact: Redact): BrowserError {
@@ -105,6 +107,7 @@ function error(value: ProviderError, redact: Redact): BrowserError {
     code: value.code,
     message: redact(value.message),
     retryable: value.retryable,
+    retryAfter: value.retryAfter,
   };
 }
 

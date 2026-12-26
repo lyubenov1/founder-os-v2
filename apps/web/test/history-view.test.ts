@@ -11,11 +11,14 @@ import {
   addToTimeline,
   carriedOutText,
   emptyTimeline,
+  failureText,
   parseRunFilters,
   runDuration,
   runsApiPath,
   runsPageUrl,
+  versionText,
 } from "../src/history/view";
+import { chatRunSpec } from "../src/chat/run-spec";
 
 describe("run filters", () => {
   it("keeps valid values and drops the rest", () => {
@@ -164,6 +167,29 @@ describe("run export", () => {
       exportedAt: "2026-03-02T00:00:00.000Z",
     });
 
+  it("names the chat's own versions and keeps any other as it is", () => {
+    expect(build([]).run).toMatchObject({
+      agentVersionId: "agent",
+      policyVersionId: "policy",
+    });
+    const file = runExport({
+      run: {
+        ...run,
+        agentVersionId: "founderos-chat-default.v0",
+        policyVersionId: "founderos-chat-policy.v0",
+      },
+      context: null,
+      approvals: [],
+      events: [],
+      redact,
+      exportedAt: "2026-03-02T00:00:00.000Z",
+    });
+    expect(file.run).toMatchObject({
+      agentVersionId: "Built-in chat",
+      policyVersionId: "Built-in chat",
+    });
+  });
+
   it("holds only named fields, without native IDs or private folders", () => {
     const file = build([event]);
     expect(Object.keys(file.run)).toEqual([
@@ -230,5 +256,40 @@ describe("run export", () => {
     expect(build(budget.events).truncated).toMatchObject({
       omittedEvents: 2,
     });
+  });
+});
+
+describe("built-in versions", () => {
+  const spec = chatRunSpec({
+    providerId: "fixture",
+    billingMode: "local",
+    workspace: { id: "workspace", dir: "/tmp/workspace" },
+    branchId: "branch",
+  });
+
+  it("names the chat's own agent and policy versions", () => {
+    expect(versionText(spec.agentVersionId)).toBe("Built-in chat");
+    expect(versionText(spec.policyVersionId)).toBe("Built-in chat");
+    expect(versionText("agent.v2")).toBe("agent.v2");
+  });
+});
+
+describe("failure text", () => {
+  it("shows a worker's own refusal as it was stored", () => {
+    for (const message of [
+      "A document this session was given has been withdrawn; send again. Nothing was sent to a provider.",
+      "The run's project could not be verified. Nothing was sent to a provider.",
+    ])
+      expect(failureText({ message, retryAfter: null })).toBe(message);
+  });
+
+  it("adds a reported waiting time", () => {
+    const message =
+      "Codex reported too many requests in a short time. Wait before you send the message again.";
+    expect(
+      failureText({ message, retryAfter: "2026-01-02T03:04:05.000Z" }),
+    ).toMatch(
+      /^Codex reported too many requests in a short time\. Wait before you send the message again\. The provider said retrying may work after .*2026.*\.$/,
+    );
   });
 });

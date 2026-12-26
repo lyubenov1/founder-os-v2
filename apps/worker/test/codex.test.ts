@@ -23,6 +23,7 @@ import {
   UNKNOWN_USAGE,
   billingStatusAfterError,
   checkRunEventStream,
+  codexFailureSentences,
   type AgentEvent,
   type AgentRequest,
   type ApprovalDecision,
@@ -1029,6 +1030,89 @@ it("replaces native tool IDs and retry codes with its own", async () => {
     seen.push(ids[0]);
   }
   expect(seen[0]).not.toBe(seen[1]);
+});
+
+// One native code per normalized code, the 401 case included.
+const nativeFailures = [
+  ["unauthorized", "auth_required"],
+  [{ httpConnectionFailed: { httpStatusCode: 401 } }, "auth_required"],
+  ["subscription_sharing_user_not_eligible", "not_eligible"],
+  ["subscription_sharing_usage_limit_exceeded", "usage_limit"],
+  ["rateLimitExceeded", "rate_limited"],
+  ["responseTooManyFailedAttempts", "temporarily_unavailable"],
+  ["contextWindowExceeded", "context_window_exceeded"],
+  ["modelNotFound", "model_not_found"],
+  ["badRequest", "invalid_request"],
+  ["cyberPolicy", "policy_blocked"],
+  ["sandboxError", "internal"],
+] as const;
+
+it("covers every code a native failure can be classified as", () => {
+  expect(new Set(nativeFailures.map(([, code]) => code))).toEqual(
+    new Set(Object.keys(codexFailureSentences)),
+  );
+});
+
+it.each(nativeFailures)(
+  "fails a turn Codex reported as %j with the sentence of %s",
+  async (codexErrorInfo, code) => {
+    const { events } = await run([
+      {
+        method: "turn/completed",
+        params: {
+          ...thread,
+          turn: {
+            id: "turn",
+            status: "failed",
+            error: { message: "native detail", codexErrorInfo },
+          },
+        },
+      },
+    ]);
+    const last = (await collect(events)).at(-1);
+    expect(last).toMatchObject({
+      type: "run.failed",
+      payload: { error: { code, message: codexFailureSentences[code] } },
+    });
+    expect(JSON.stringify(last)).not.toContain("native detail");
+  },
+);
+
+it("keeps the generic text for a native code it does not know", async () => {
+  const { events } = await run([
+    {
+      method: "turn/completed",
+      params: {
+        ...thread,
+        turn: {
+          id: "turn",
+          status: "failed",
+          error: { codexErrorInfo: "brandNewCode" },
+        },
+      },
+    },
+  ]);
+  expect((await collect(events)).at(-1)).toMatchObject({
+    type: "run.failed",
+    payload: {
+      error: {
+        code: "unknown",
+        message: "Codex turn failed.",
+        providerCode: null,
+      },
+    },
+  });
+});
+
+it("keeps its own text for a request Codex refused without a native code", async () => {
+  const { provider, request } = await setup({
+    threadId: "thread",
+    turnError: { code: -32600, message: "private runtime details" },
+  });
+  expect(await provider.execute(request, controller.signal)).toMatchObject({
+    status: "rejected",
+    error: { code: "invalid_request", message: "Codex refused the request." },
+  });
 });
 
 const commandRequest = (command: string) => ({

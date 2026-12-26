@@ -192,6 +192,7 @@ beforeAll(async () => {
   documents = createDocumentApi({
     ...base,
     store: () => store,
+    context: () => contexts,
     documents: () => ({
       service,
       semantic: createSemanticSearch({

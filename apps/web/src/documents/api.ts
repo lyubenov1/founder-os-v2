@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { heldDocument } from "@founderos/agents";
 import type {
+  ContextStore,
+  CreatedPreference,
   DocumentRecord,
   DocumentService,
   DocumentStore,
@@ -32,6 +34,8 @@ export type DocumentApiOptions = {
     "getProject" | "getInitialProject" | "listProjects"
   >;
   readonly store: () => DocumentStore;
+  /** Marks the starter files a request created. */
+  readonly context: () => Pick<ContextStore, "setRole">;
   readonly workspace: () => Promise<{ id: string; dir: string } | null>;
   /** The service, search and watcher of the workspace, started on first use. */
   readonly documents: (workspace: { id: string; dir: string }) => {
@@ -80,6 +84,26 @@ const preferencesBody = z.strictObject({
   "brain/strategy.md": content.optional(),
   "brain/configuration.md": content.optional(),
 });
+
+/**
+ * Marks each new starter file as a preference. A path that held a document
+ * before keeps its mark or lack of one.
+ */
+async function marked(
+  context: Pick<ContextStore, "setRole">,
+  workspaceId: string,
+  created: CreatedPreference[],
+) {
+  const unmarked = [];
+  for (const { file, projectId, documentId, fresh } of created) {
+    if (!fresh) continue;
+    const outcome = await context
+      .setRole(workspaceId, projectId, documentId, "preference")
+      .catch(() => null);
+    if (outcome?.status !== "saved") unmarked.push(file);
+  }
+  return json(200, { created: created.map(({ file }) => file), unmarked });
+}
 
 function browserDocument(document: DocumentRecord, partial = false) {
   return {
@@ -447,14 +471,22 @@ export function createDocumentApi(options: DocumentApiOptions) {
       json(200, { preferences: await service.preferences() }),
     ),
 
-    applyPreferences: scoped(true, async ({ service }, request) => {
-      const input = await body(request, preferencesBody);
-      if (!input) return failure(400, "invalid_input");
-      return json(200, { created: await service.applyPreferences(input) });
-    }),
+    applyPreferences: scoped(
+      true,
+      async ({ service, workspaceId }, request) => {
+        const input = await body(request, preferencesBody);
+        if (!input) return failure(400, "invalid_input");
+        const created = await service.applyPreferences(input);
+        return marked(options.context(), workspaceId, created);
+      },
+    ),
 
-    copyPreferences: scoped(true, async ({ service, projectId }) =>
-      json(200, { created: await service.copyPreferences(projectId) }),
+    copyPreferences: scoped(true, async ({ service, workspaceId, projectId }) =>
+      marked(
+        options.context(),
+        workspaceId,
+        await service.copyPreferences(projectId),
+      ),
     ),
   };
 }

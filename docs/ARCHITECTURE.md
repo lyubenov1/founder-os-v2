@@ -73,6 +73,7 @@ Limits: text search has no stemming, so inflected forms and languages written wi
 
 On the Documents page the owner marks documents as constraints or preferences and can turn the owner profile on for a project. In chat, preferences and the profile can be left out of a turn and other documents added. Constraints are always sent.
 
+- Adding starter preferences during setup, or copying them to another project, marks each file it creates as a preference; both pages say so before the click. A path that held a document before keeps its mark or lack of one, and a file whose marking failed is reported as not marked.
 - Each turn stores a manifest that never changes: the pinned revisions, the earlier messages selected, and what was added, left out or did not fit. A run without one shows "not recorded".
 - A turn carries at most 20 documents and 64 KiB of document text. A constraint that is unavailable or does not fit refuses the turn; other documents that do not fit are left out.
 - The worker checks every item again just before the provider starts, and records once what it sent and withheld. If it must withhold a constraint, the run ends before the provider is called.

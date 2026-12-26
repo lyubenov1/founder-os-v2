@@ -449,7 +449,11 @@ describe("starter preferences", () => {
       readFile(join(dir, at("brain/strategy.md"))),
     ).rejects.toMatchObject({ code: "ENOENT" });
     expect(await service.applyPreferences(texts)).toEqual([
-      "brain/strategy.md",
+      expect.objectContaining({
+        file: "brain/strategy.md",
+        projectId: first,
+        fresh: true,
+      }),
     ]);
     expect(await service.applyPreferences(texts)).toEqual([]);
     await unlink(join(dir, at("brain/strategy.md")));
@@ -465,11 +469,21 @@ describe("starter preferences", () => {
     const target = join(dir, at("brain/strategy.md", second));
     await expect(readFile(target)).rejects.toMatchObject({ code: "ENOENT" });
     expect(await service.copyPreferences(second)).toEqual([
-      "brain/strategy.md",
+      expect.objectContaining({
+        file: "brain/strategy.md",
+        projectId: second,
+        fresh: true,
+      }),
     ]);
     await put(at("brain/strategy.md", second), "changed");
     expect(await service.copyPreferences(second)).toEqual([]);
     expect(await readFile(target, "utf8")).toBe("changed");
+    // A path that held a document is filled again, but not as new.
+    await unlink(target);
+    await service.reconcile();
+    expect(await service.copyPreferences(second)).toEqual([
+      expect.objectContaining({ file: "brain/strategy.md", fresh: false }),
+    ]);
   });
 });
 

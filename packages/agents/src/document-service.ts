@@ -97,6 +97,14 @@ export const STARTER_PREFERENCES = {
 
 export type PreferenceFile = keyof typeof STARTER_PREFERENCES;
 
+/** A starter file a request created. `fresh`: its path never held a document. */
+export type CreatedPreference = {
+  file: PreferenceFile;
+  projectId: string;
+  documentId: string;
+  fresh: boolean;
+};
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function scopedPath(projectId: string, relative: string) {
@@ -1034,13 +1042,20 @@ export function createDocumentService(options: DocumentServiceOptions) {
       if (!project) return [];
       const scope: DocumentScope = { kind: "project", projectId: project.id };
       return write(async () => {
-        const created: PreferenceFile[] = [];
+        const created: CreatedPreference[] = [];
         for (const file of PROJECT_KNOWN_FILES) {
           const text = texts[file];
           const path = scopedPath(project.id, file);
           if (!text || (await used(scope, path))) continue;
           const outcome = await createLocked(scope, path, text);
-          if (outcome.status === "saved") created.push(file);
+          if (outcome.status === "saved") {
+            created.push({
+              file,
+              projectId: project.id,
+              documentId: outcome.document.id,
+              fresh: true,
+            });
+          }
         }
         return created;
       });
@@ -1051,7 +1066,8 @@ export function createDocumentService(options: DocumentServiceOptions) {
       const project = await initialProject();
       if (!project || project.id === projectId) return [];
       return write(async () => {
-        const created: PreferenceFile[] = [];
+        const created: CreatedPreference[] = [];
+        const scope: DocumentScope = { kind: "project", projectId };
         for (const file of PROJECT_KNOWN_FILES) {
           const key = foldName(scopedPath(project.id, file));
           const record = (await store.list(workspaceId)).find(
@@ -1059,12 +1075,21 @@ export function createDocumentService(options: DocumentServiceOptions) {
           );
           const source = record && (await open(record.id, project.id));
           if (!source) continue;
+          const path = scopedPath(projectId, file);
+          const fresh = !(await used(scope, path));
           const outcome = await createLocked(
-            { kind: "project", projectId },
-            scopedPath(projectId, file),
+            scope,
+            path,
             withoutId(source.content),
           );
-          if (outcome.status === "saved") created.push(file);
+          if (outcome.status === "saved") {
+            created.push({
+              file,
+              projectId,
+              documentId: outcome.document.id,
+              fresh,
+            });
+          }
         }
         return created;
       });

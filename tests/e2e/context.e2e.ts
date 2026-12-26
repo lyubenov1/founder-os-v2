@@ -693,3 +693,80 @@ test("a choice changed while a first send fails stays with the message", async (
   await expect(message).toHaveValue("fixture:stream one");
   expect((await send(page)).leaveOut).toEqual([prefs.id]);
 });
+
+test("added and copied starter files go with the next turn as preferences", async ({
+  page,
+  slot,
+}) => {
+  await slot.startWorker();
+  await page.goto(`${slot.origin}/onboarding`);
+  const input = page.getByLabel("One-time code");
+  const { tracing } = page.context();
+  // Keep the one-time code out of the trace.
+  await tracing.stopChunk();
+  try {
+    await input.fill(await slot.issueOwnerCode());
+  } finally {
+    await tracing.startChunk();
+  }
+  await input.press("Enter");
+  const starter = page.getByRole("region", { name: "Starter preferences" });
+  await expect(starter).toContainText("go with each chat turn");
+  await starter
+    .getByRole("textbox", { name: "brain/strategy.md", exact: true })
+    .fill("# Plan\n\nStay small.\n");
+  await starter
+    .getByRole("textbox", { name: "brain/configuration.md", exact: true })
+    .fill("# Manner\n\nBe brief.\n");
+  await starter.getByRole("button", { name: "Add preferences" }).click();
+  await expect(starter.getByText("Saved your preferences.")).toBeVisible();
+  await page.getByRole("button", { name: "Skip for now" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Founder dashboard" }),
+  ).toBeVisible();
+
+  const panel = page.getByRole("region", { name: "Chat context" });
+  await page.goto(`${slot.origin}/documents`);
+  await expect(panel.getByRole("combobox", { name: /^strategy/ })).toHaveValue(
+    "preference",
+  );
+  await page.goto(`${slot.origin}/chat`);
+  await page.getByRole("textbox", { name: "Message" }).fill("fixture:stream");
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByText("Context used").click();
+  const used = page.getByText(/^strategy · preference · revision 1/);
+  await expect(used).toBeVisible();
+
+  const second = crypto.randomUUID();
+  await api(page, "POST", "/api/projects", { id: second, name: "Second" });
+  await page.goto(`${slot.origin}/documents?project=${second}`);
+  await expect(page.getByRole("main")).toContainText(
+    "go with each chat turn of this project",
+  );
+  await page
+    .getByRole("button", { name: "Copy preferences from the initial project" })
+    .click();
+  await expect(
+    page.getByText("Copied preferences where this project had none."),
+  ).toBeVisible();
+  // A repeated copy creates nothing and does not claim to have copied.
+  await page
+    .getByRole("button", { name: "Copy preferences from the initial project" })
+    .click();
+  await expect(
+    page.getByText(
+      "Nothing new was created. The list shows which files exist and whether they go with chat turns.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Copied preferences where this project had none."),
+  ).toBeHidden();
+  await expect(panel.getByRole("combobox", { name: /^strategy/ })).toHaveValue(
+    "preference",
+  );
+  await page.goto(`${slot.origin}/chat?project=${second}`);
+  await page.getByRole("textbox", { name: "Message" }).fill("fixture:stream");
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByText("Context used").click();
+  await expect(used).toBeVisible();
+});

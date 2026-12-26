@@ -21,6 +21,22 @@ test("owner adds preferences, edits the profile and resolves a conflict", async 
   }
   await input.press("Enter");
   const strategy = page.getByRole("textbox", { name: "brain/strategy.md" });
+  const configuration = page.getByRole("textbox", {
+    name: "brain/configuration.md",
+  });
+  // Cleared texts create nothing, and the texts stay offered.
+  await strategy.fill("");
+  await configuration.fill("");
+  await page.getByRole("button", { name: "Add preferences" }).click();
+  await expect(
+    page.getByText(
+      "Nothing new was created. Documents shows which files exist and whether they go with chat turns.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByText("Saved your preferences.")).toBeHidden();
+  await expect(configuration).toBeVisible();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.reload();
   await strategy.fill("# Strategy\n\nStay small.\n");
   await page.getByRole("button", { name: "Add preferences" }).click();
   await expect(page.getByText("Saved your preferences.")).toBeVisible();
@@ -31,7 +47,19 @@ test("owner adds preferences, edits the profile and resolves a conflict", async 
     page.getByRole("heading", { name: "Founder dashboard" }),
   ).toBeVisible();
 
+  // Nothing can be started before the page knows its project.
+  let answer!: () => void;
+  const asked = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/projects", async (route) => {
+    await asked;
+    await route.continue();
+  });
   await page.goto(`${slot.origin}/documents`);
+  const start = page.getByRole("button", { name: "Start", exact: true });
+  await expect(start).toBeDisabled();
+  answer();
+  await expect(start).toBeEnabled();
+  await page.unroute("**/api/projects");
   const editor = page.getByRole("textbox", { name: "Markdown text" });
   const status = page.getByRole("main").getByRole("status").first();
   await page.getByRole("button", { name: "Owner profile" }).click();
@@ -139,6 +167,28 @@ test("owner adds preferences, edits the profile and resolves a conflict", async 
   await expect(status).toHaveText("Excluded. The file is kept.");
   await expect(editor).toBeHidden();
   await expect(included).toBeVisible();
+
+  // While a save runs no other file opens, so "Saved." is the saved file's.
+  await page.getByRole("button", { name: "Owner profile" }).click();
+  await expect(editor).toHaveValue("My version");
+  await editor.fill("Saved while held");
+  let releaseSave = () => {};
+  const saveHeld = new Promise<void>((resolve) => (releaseSave = resolve));
+  const saving = "**/api/documents/*?project=*";
+  await page.route(saving, async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    await saveHeld;
+    await route.fallback();
+  });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Strategy" })).toBeDisabled();
+  releaseSave();
+  await expect(status).toHaveText("Saved.");
+  await expect(
+    page.getByRole("heading", { name: "Owner profile", level: 2 }),
+  ).toBeVisible();
+  await expect(editor).toHaveValue("Saved while held");
+  await page.unroute(saving);
 
   // A list that cannot be loaded is not shown as files to create.
   const strategyFile = page.getByRole("button", { name: "Strategy" });

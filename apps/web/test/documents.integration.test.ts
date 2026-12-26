@@ -10,11 +10,13 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  createContextStore,
   createDocumentService,
   createDocumentStore,
   createEmbeddingStore,
   createSemanticSearch,
   createProjectStore,
+  type ContextStore,
 } from "@founderos/agents";
 import { createDatabase, createPool, runMigrations } from "@founderos/database";
 import { createTestDatabase } from "@founderos/database/testing";
@@ -25,6 +27,8 @@ import { createDocumentApi, type DocumentApi } from "../src/documents/api";
 
 const config = localWebConfig({ FOUNDEROS_WEB_PORT: "3021" });
 let api: DocumentApi;
+let contexts: ContextStore;
+let workspaceId: string;
 let cookie: string;
 let dir: string;
 let first: string;
@@ -61,6 +65,8 @@ beforeAll(async () => {
     name: "Second",
   });
   const store = createDocumentStore(db);
+  contexts = createContextStore(db);
+  workspaceId = workspace.id;
   const service = createDocumentService({
     workspace,
     store,
@@ -71,6 +77,7 @@ beforeAll(async () => {
     owners: () => owners,
     projects: () => projects,
     store: () => store,
+    context: () => contexts,
     workspace: () => Promise.resolve(workspace),
     documents: () => ({
       service,
@@ -206,12 +213,55 @@ describe("documents API", () => {
 
     await made("# Strategy", "brain/strategy.md");
     const copied = await api.copyPreferences(request("POST", second));
-    expect(await copied.json()).toEqual({ created: ["brain/strategy.md"] });
+    expect(await copied.json()).toEqual({
+      created: ["brain/strategy.md"],
+      unmarked: [],
+    });
     const theirs = await (await api.list(request("GET", second))).text();
     expect(theirs).toContain(`projects/${second}/brain/strategy.md`);
     expect(theirs).not.toContain(`projects/${first}/`);
     const offered = await api.preferences(request("GET", second));
     expect(await offered.text()).not.toContain(second);
+
+    // The copy is marked as a preference in its own project only.
+    const marks = async (project: string) =>
+      (await contexts.view(workspaceId, project)).marks.map((m) => m.role);
+    expect(await marks(second)).toEqual(["preference"]);
+    expect(await marks(first)).toEqual([]);
+    // A repeated request creates and marks nothing.
+    const again = await api.copyPreferences(request("POST", second));
+    expect(await again.json()).toEqual({ created: [], unmarked: [] });
+
+    // Unmarked and removed, a copy at the same path is not marked again.
+    const [mark] = (await contexts.view(workspaceId, second)).marks;
+    await contexts.setRole(workspaceId, second, mark!.documentId, null);
+    await rm(join(dir, `projects/${second}/brain/strategy.md`));
+    await api.reindex(request("POST", second));
+    const restored = await api.copyPreferences(request("POST", second));
+    expect(await restored.json()).toEqual({
+      created: ["brain/strategy.md"],
+      unmarked: [],
+    });
+    expect(await marks(second)).toEqual([]);
+  });
+
+  it("marks the starter files it adds, and only those", async () => {
+    const added = await api.applyPreferences(
+      request("POST", first, { "brain/configuration.md": "# Mine" }),
+    );
+    expect(await added.json()).toEqual({
+      created: ["brain/configuration.md"],
+      unmarked: [],
+    });
+    const { marks, documents } = await contexts.view(workspaceId, first);
+    const configuration = documents.find((d) => d.title === "configuration");
+    expect(configuration).toBeDefined();
+    expect(marks).toContainEqual(
+      expect.objectContaining({
+        documentId: configuration!.documentId,
+        role: "preference",
+      }),
+    );
   });
 
   it("names a conflict to its own project only, until resolved there", async () => {

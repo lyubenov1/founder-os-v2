@@ -70,16 +70,29 @@ export function StarterPreferences() {
 
   async function apply() {
     setBusy(true);
-    const result = await documentRequest<{ created: string[] }>(
+    const result = await documentRequest<{
+      created: string[];
+      unmarked: string[];
+    }>(
       "POST",
       "/api/documents/preferences",
       Object.fromEntries(offered.map(({ file, text }) => [file, text])),
     );
     if (result.ok) {
-      setPreferences(
-        preferences.map((preference) => ({ ...preference, used: true })),
+      const { created, unmarked } = result.data;
+      // With nothing created the texts stay offered.
+      if (created.length > 0) {
+        setPreferences(
+          preferences.map((preference) => ({ ...preference, used: true })),
+        );
+      }
+      setMessage(
+        created.length === 0
+          ? "Nothing new was created. Documents shows which files exist and whether they go with chat turns."
+          : unmarked.length > 0
+            ? `Created without the preference mark, so chat turns leave out: ${unmarked.join(", ")}. Mark under Documents.`
+            : "Saved your preferences. Edit them under Documents.",
       );
-      setMessage("Saved your preferences. Edit them under Documents.");
     } else setMessage(documentErrorText(result.error.code));
     setBusy(false);
   }
@@ -109,7 +122,10 @@ export function StarterPreferences() {
       ) : (
         <p>
           Optional files for your initial project. Edit them before adding, or
-          skip this.
+          skip this. Added files are marked as preferences: they go with each
+          chat turn of the project to the provider then chosen, unless you leave
+          them out or they are over the size limit. Editing one starts a new
+          provider session.
         </p>
       )}
       {preferences

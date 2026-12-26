@@ -1,4 +1,5 @@
 import {
+  createContextStore,
   createDocumentService,
   createDocumentStore,
   createDocumentWatcher,
@@ -69,6 +70,7 @@ export const documentApi = createDocumentApi({
   owners: webOwnerStore,
   projects: () => createProjectStore(webDatabase()),
   store: () => createDocumentStore(webDatabase()),
+  context: () => createContextStore(webDatabase()),
   workspace: webWorkspace,
   documents: documentsFor,
 });

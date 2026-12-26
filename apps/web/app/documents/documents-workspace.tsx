@@ -88,6 +88,8 @@ export function DocumentsWorkspace({
   }, [openings]);
 
   const query = `?project=${projectId}`;
+  /** Until the project is known, nothing can be opened or saved in it. */
+  const waiting = busy || !projectId;
 
   const load = useCallback(async () => {
     if (!projectId) return null;
@@ -321,6 +323,25 @@ export function DocumentsWorkspace({
     return result.ok;
   }
 
+  async function copyPreferences() {
+    const result = await documentRequest<{
+      created: string[];
+      unmarked: string[];
+    }>("POST", `/api/documents/preferences/copy${query}`);
+    await load();
+    if (!here()) return;
+    if (!result.ok) setMessage(documentErrorText(result.error.code));
+    else if (result.data.created.length === 0) {
+      setMessage(
+        "Nothing new was created. The list shows which files exist and whether they go with chat turns.",
+      );
+    } else if (result.data.unmarked.length > 0) {
+      setMessage(
+        `Copied without the preference mark, so chat turns leave out: ${result.data.unmarked.join(", ")}. Mark below.`,
+      );
+    } else setMessage("Copied preferences where this project had none.");
+  }
+
   const project = projects.find((entry) => entry.id === list?.projectId);
   const indexNote = (id: string | null) => {
     const found = list?.documents.find((d) => d.id === id);
@@ -446,7 +467,9 @@ export function DocumentsWorkspace({
                 <button
                   type="button"
                   className="link-button"
-                  disabled={target.state === "in conflict"}
+                  // A save or other action ends first, so its message belongs
+                  // to the file shown.
+                  disabled={waiting || target.state === "in conflict"}
                   onClick={() => {
                     if (mayLeave()) void show(target);
                   }}
@@ -486,7 +509,7 @@ export function DocumentsWorkspace({
               required
             />
           </label>{" "}
-          <button type="submit" className="secondary-button">
+          <button type="submit" className="secondary-button" disabled={waiting}>
             Start
           </button>
         </form>
@@ -494,7 +517,7 @@ export function DocumentsWorkspace({
           <button
             type="button"
             className="secondary-button"
-            disabled={busy}
+            disabled={waiting}
             onClick={() =>
               void act(() =>
                 command("/api/documents/reindex", undefined, "Reindexed."),
@@ -508,20 +531,20 @@ export function DocumentsWorkspace({
               type="button"
               className="secondary-button"
               disabled={busy}
-              onClick={() =>
-                void act(() =>
-                  command(
-                    "/api/documents/preferences/copy",
-                    undefined,
-                    "Copied preferences where this project had none.",
-                  ),
-                )
-              }
+              onClick={() => void act(copyPreferences)}
             >
               Copy preferences from the initial project
             </button>
           )}
         </div>
+        {project && !project.isInitial && (
+          <p>
+            Copied files that are new here are marked as preferences: they go
+            with each chat turn of this project to the provider then chosen,
+            unless you leave them out or they are over the size limit. Editing
+            one starts a new provider session.
+          </p>
+        )}
       </section>
 
       {list && (

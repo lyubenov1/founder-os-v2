@@ -82,3 +82,58 @@ it.each(errors)(
     );
   },
 );
+
+it("marks new starter files and reports one it could not mark", async () => {
+  const created = [
+    { file: "brain/strategy.md", projectId, documentId: "a", fresh: true },
+    { file: "brain/configuration.md", projectId, documentId: "b", fresh: true },
+  ];
+  const calls: unknown[][] = [];
+  const api = createDocumentApi({
+    ...options,
+    documents: () => ({
+      service: {
+        applyPreferences: () => Promise.resolve(created),
+        copyPreferences: () =>
+          Promise.resolve([{ ...created[0], fresh: false }]),
+      },
+    }),
+    context: () => ({
+      setRole: (...args: unknown[]) => {
+        calls.push(args);
+        return args[2] === "a"
+          ? Promise.resolve({ status: "saved" })
+          : Promise.reject(new Error("synthetic"));
+      },
+    }),
+  } as unknown as Parameters<typeof createDocumentApi>[0]);
+  const post = (path: string, body?: unknown) =>
+    new Request(`${config.origin}${path}?project=${projectId}`, {
+      method: "POST",
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+  const added = await api.applyPreferences(
+    post("/api/documents/preferences", { "brain/strategy.md": "x" }),
+  );
+  expect(await added.json()).toEqual({
+    created: ["brain/strategy.md", "brain/configuration.md"],
+    unmarked: ["brain/configuration.md"],
+  });
+  expect(calls).toEqual([
+    ["w", projectId, "a", "preference"],
+    ["w", projectId, "b", "preference"],
+  ]);
+
+  // A path that held a document keeps its mark or lack of one.
+  calls.length = 0;
+  const copied = await api.copyPreferences(
+    post("/api/documents/preferences/copy"),
+  );
+  expect(await copied.json()).toEqual({
+    created: ["brain/strategy.md"],
+    unmarked: [],
+  });
+  expect(calls).toEqual([]);
+});

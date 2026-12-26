@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  createContextStore,
   createDocumentService,
   createDocumentStore,
   createEmbeddingStore,
@@ -86,6 +87,7 @@ beforeAll(async () => {
     owners: () => owners,
     projects: () => projects,
     store: () => store,
+    context: () => createContextStore(db),
     workspace: () => Promise.resolve(workspace),
     documents: () => ({
       service,

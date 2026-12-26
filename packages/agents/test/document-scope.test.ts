@@ -214,7 +214,9 @@ describe("copying preferences", () => {
   it("copies without the source ID", async () => {
     const { dir, service, at, make, activeIn } = await setup();
     await make(strategy, "---\nid: s1\ntitle: Mine\n---\nbody\n");
-    expect(await service.copyPreferences(second)).toEqual([strategy]);
+    expect(
+      (await service.copyPreferences(second)).map(({ file }) => file),
+    ).toEqual([strategy]);
     await service.reconcile();
     expect(await readFile(join(dir, at(strategy, second)), "utf8")).toBe(
       "---\ntitle: Mine\n---\nbody\n",

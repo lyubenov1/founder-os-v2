@@ -529,7 +529,9 @@ describe("reviewed knowledge changes", () => {
     const file = join(workspace.dir, made.document.path);
     await writeFile(file, "Owner line.\nThey prefer CSV, reworded.\n");
     await service.reconcile();
-    expect(await service.copyPreferences(third)).toContain(path);
+    expect(
+      (await service.copyPreferences(third)).map(({ file }) => file),
+    ).toContain(path);
     const copy = (await createDocumentStore(db).list(workspace.id)).find(
       (item) => item.path === `projects/${third}/${path}`,
     )!;

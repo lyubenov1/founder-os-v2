@@ -6,12 +6,13 @@ import {
   lstat,
   mkdir,
   open,
+  readdir,
   realpath,
   rename,
   rm,
   stat,
 } from "node:fs/promises";
-import { createServer, type Server } from "node:net";
+import { connect, createServer, type Server } from "node:net";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -221,6 +222,23 @@ export function spawnLocked(
   return spawn(command, args, { ...options, stdio });
 }
 
+const unreachable =
+  "Docker is not reachable. Start Docker, then run the command again.";
+
+/** Whether nothing listens on the socket, as when the daemon has stopped. */
+function refuses(path: string) {
+  return new Promise<boolean>((resolve) => {
+    const probe = connect(path);
+    probe.once("connect", () => {
+      probe.destroy();
+      resolve(false);
+    });
+    probe.once("error", (error: NodeJS.ErrnoException) =>
+      resolve(error.code === "ECONNREFUSED" || error.code === "ENOENT"),
+    );
+  });
+}
+
 async function dockerClient(root: string, held: () => Server | undefined) {
   // Use the locally configured Docker context, never a context or host inherited
   // from the caller. Pin Compose and subsequent inspection to its Unix socket.
@@ -257,16 +275,31 @@ async function dockerClient(root: string, held: () => Server | undefined) {
     "--format",
     "{{.Endpoints.docker.Host}}",
   ]);
-  if (
-    !endpoint.startsWith("unix:///") ||
-    !(await stat(endpoint.slice(7))).isSocket()
-  ) {
+  if (!endpoint.startsWith("unix:///"))
     throw new RuntimeError("FounderOS requires a local Docker Unix socket.");
-  }
+  // A stopped Docker Desktop leaves its context but removes the socket.
+  const info = await stat(endpoint.slice(7)).catch((error: unknown) => {
+    if (!missing(error)) throw error;
+    return undefined;
+  });
+  if (!info) throw new RuntimeError(unreachable);
+  if (!info.isSocket())
+    throw new RuntimeError("FounderOS requires a local Docker Unix socket.");
   const socket = `unix://${await realpath(endpoint.slice(7))}`;
   const run = (args: string[], extra?: NodeJS.ProcessEnv, timeout?: number) =>
     docker(["--host", socket, ...args], extra, timeout);
-  const daemon = await run(["info", "--format", "{{.ID}}"]);
+  // The first request to the daemon. Its client output is not shown, so only a
+  // socket that refuses connections is reported as Docker not running.
+  const daemon = await run(["info", "--format", "{{.ID}}"]).catch(
+    async (error: unknown) => {
+      if (!(error instanceof RuntimeError)) throw error;
+      throw new RuntimeError(
+        (await refuses(socket.slice(7)))
+          ? unreachable
+          : "Docker did not answer as expected. Check that Docker is running and that this account may use it.",
+      );
+    },
+  );
   if (!/^[A-Za-z0-9:-]{12,100}$/.test(daemon))
     throw new RuntimeError("Could not identify the local Docker daemon.");
   return { run, daemon, socket };
@@ -414,7 +447,17 @@ export async function openRuntime({
       port: { dev: await allocate(), test: fixture ? 0 : await allocate() },
       web: await allocate(),
     };
+    // Records are kept per daemon, so another daemon's record means its data stays there.
+    const others = fixture
+      ? []
+      : (await readdir(directory)).filter(
+          (name) => name.endsWith(".json") && join(directory, name) !== path,
+        );
     saved = await record(path, JSON.stringify(proposed));
+    if (others.length > 0)
+      console.warn(
+        "Warning: this checkout already has a database on another Docker daemon. A new, empty one is being set up on the current daemon; the old data stays where it was. To use it, switch the Docker context back.",
+      );
   }
   if (saved === undefined) return undefined;
   const receipt = parseReceipt(saved, scope, daemon, fixture !== undefined);

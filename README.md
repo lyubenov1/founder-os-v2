@@ -35,6 +35,14 @@ In a second terminal, `pnpm auth:code` prints the sign-in code. `pnpm local:doct
 
 To try chat, start with `FOUNDEROS_FIXTURE_PROVIDER=1 pnpm local:dev` and send `fixture:stream`.
 
+## Daily use
+
+- **Start:** `pnpm local:dev`. After a restart of the computer, start Docker first.
+- **Stop:** Ctrl-C stops the web app and worker; the database keeps running until `pnpm db:down`, which keeps its data.
+- **Sign in:** `pnpm auth:code` in a second terminal ([sign-in](docs/LOCAL_DEVELOPMENT.md#sign-in)).
+- **Back up:** follow [backup and restore](docs/LOCAL_DEVELOPMENT.md#backup-and-restore).
+- **Update:** make a backup first, then run `pnpm local:setup` as described under Update there. `pnpm local:dev` does not apply new migrations to an existing database.
+
 ## First change
 
 Start with the [module table](docs/ARCHITECTURE.md#modules) and the [safety rules](docs/ARCHITECTURE.md#safety-rules); [AGENTS.md](AGENTS.md) has the working rules. Tests are in `test/` or beside the source in each package, and in `tests/` for the whole repository. Before you commit:

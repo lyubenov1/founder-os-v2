@@ -6,11 +6,11 @@ Setup, the local database, tests and migrations. Run every command from the repo
 
 After `pnpm install --frozen-lockfile`, three commands cover the platform. None needs a provider or a paid credential.
 
-| Command             | Effect                                                                                                                                                                                                                                               |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm local:setup`  | Checks the tools, creates `.env` if needed, starts and migrates the database, creates and registers the workspace, and runs the doctor. Safe to rerun: it never overwrites `.env`, data or files.                                                    |
-| `pnpm local:dev`    | Starts and migrates the database, then runs the web app and the worker together. Ctrl-C stops both; a second Ctrl-C stops them at once. If one exits, the other is stopped.                                                                          |
-| `pnpm local:doctor` | Read-only health report from the last build. Exits nonzero on a failure; with `--expect-running`, also when the web app or worker is not running. For JSON, use `pnpm --silent local:doctor --json`. It never prints passwords or raw driver errors. |
+| Command             | Effect                                                                                                                                                                                                                                                                                                                            |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm local:setup`  | Checks the tools, creates `.env` if needed, starts and migrates the database, creates and registers the workspace, and runs the doctor. Safe to rerun: it never overwrites `.env`, data or files.                                                                                                                                 |
+| `pnpm local:dev`    | Starts the database and migrates it only if it is empty, then runs the web app and the worker together. If an earlier database has pending migrations, it stops before changing anything and asks for a backup and `pnpm local:setup`. Ctrl-C stops both; a second Ctrl-C stops them at once. If one exits, the other is stopped. |
+| `pnpm local:doctor` | Read-only health report from the last build. Exits nonzero on a failure; with `--expect-running`, also when the web app or worker is not running. For JSON, use `pnpm --silent local:doctor --json`. It never prints passwords or raw driver errors.                                                                              |
 
 To run one process on its own, use `pnpm web:dev` and `pnpm worker:start` in separate terminals. They do not start or migrate the database: run `pnpm db:up` and `pnpm db:migrate` first. For a production build, run `pnpm build` and then `pnpm web:start`. Stopping one leaves the other running and keeps the database, sessions and queued jobs.
 
@@ -86,7 +86,7 @@ Restore into a **new** checkout, never over the old one:
 3. Run `pnpm db:up`, find the new container as above, and load the dump before anything else uses the database: `docker exec -i <container ID> pg_restore --exit-on-error -U founderos -d founderos < <backup folder>/db.dump`.
 4. Run `pnpm local:setup`. It runs the doctor at the end. Check your documents and chats before you rely on the copy, and sign in to providers again.
 
-**Update:** make a backup, stop both processes, get the new commit, then run `pnpm install --frozen-lockfile` and `pnpm local:setup`; if you use `pnpm web:start`, run `pnpm build` too. Migrations only go forward: older code refuses the updated database, so going back means restoring.
+**Update:** make a backup, stop both processes, get the new commit, then run `pnpm install --frozen-lockfile` and `pnpm local:setup`, which applies the new migrations (`pnpm local:dev` refuses to start until then); if you use `pnpm web:start`, run `pnpm build` too. Migrations only go forward: older code refuses the updated database, so going back means restoring.
 
 **Remove an installation.** This cannot be undone. Everything stays until you delete it yourself:
 

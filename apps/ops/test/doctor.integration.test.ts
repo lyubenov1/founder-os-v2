@@ -1,13 +1,22 @@
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createProjectStore } from "@founderos/agents";
 import { readWorkspaceManifest } from "@founderos/core/workspace-location";
 import {
   createDatabase,
   createPool,
+  MIGRATIONS_FOLDER,
   readMigrationStatus,
   readMigrations,
   runMigrations,
@@ -20,7 +29,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runDoctor } from "../src/doctor.js";
 import type { Check } from "../src/report.js";
-import { registerWorkspace } from "../src/commands.js";
+import { CommandError, migrate, registerWorkspace } from "../src/commands.js";
 import { initializeWorkspace } from "../src/workspace.js";
 
 const notRunning = (() =>
@@ -277,6 +286,75 @@ describe("readMigrationStatus", () => {
       });
     } finally {
       await pool.end();
+    }
+  });
+});
+
+describe("migrate without upgrade", () => {
+  let database: TestDatabase;
+  beforeEach(async () => {
+    database = await createTestDatabase();
+  });
+  afterEach(() => database.drop());
+
+  it("refuses one pending migration and leaves the schema and history alone", async () => {
+    const all = await readMigrations();
+    // An older checkout: every migration except the last one.
+    const older = await mkdtemp(join(tmpdir(), "founderos-migrations-"));
+    const pool = createPool(database.config, { applicationName: "test" });
+    try {
+      await cp(MIGRATIONS_FOLDER, older, { recursive: true });
+      const journalPath = join(older, "meta/_journal.json");
+      const journal = JSON.parse(await readFile(journalPath, "utf8")) as {
+        entries: { tag: string }[];
+      };
+      journal.entries = journal.entries.filter(
+        (entry) => entry.tag !== all.at(-1)!.tag,
+      );
+      await writeFile(journalPath, JSON.stringify(journal));
+      await runMigrations(pool, pathToFileURL(`${older}/`));
+
+      const snapshot = async () => ({
+        columns: (
+          await pool.query(
+            `SELECT table_schema, table_name, column_name, data_type
+               FROM information_schema.columns
+              WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
+              ORDER BY 1, 2, 3`,
+          )
+        ).rows,
+        objects: (
+          await pool.query(
+            `SELECT n.nspname, c.relname, c.relkind FROM pg_class c
+               JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+              ORDER BY 1, 2`,
+          )
+        ).rows,
+        types: (
+          await pool.query(
+            `SELECT t.typname, e.enumlabel FROM pg_enum e
+               JOIN pg_type t ON t.oid = e.enumtypid ORDER BY 1, e.enumsortorder`,
+          )
+        ).rows,
+        history: (
+          await pool.query(
+            `SELECT id, hash, created_at FROM "drizzle"."__drizzle_migrations" ORDER BY id`,
+          )
+        ).rows,
+      });
+      const before = await snapshot();
+      expect(before.history).toHaveLength(all.length - 1);
+
+      const error = await migrate(database.config, { upgrade: false }).catch(
+        (caught: unknown) => caught,
+      );
+      expect(error).toBeInstanceOf(CommandError);
+      expect((error as Error).message).toMatch(/1 pending migration\./);
+      expect(await snapshot()).toEqual(before);
+    } finally {
+      await pool.end();
+      await rm(older, { recursive: true, force: true });
     }
   });
 });

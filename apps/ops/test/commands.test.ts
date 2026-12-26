@@ -3,8 +3,96 @@ import { once } from "node:events";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { readMigrations } from "@founderos/database";
+import { describe, expect, it, vi } from "vitest";
+import { CommandError, migrate } from "../src/commands.js";
 import { runServices, type Service } from "../src/dev-services.js";
+
+// A stand-in pool: answers the history reads and records every other statement.
+const database = vi.hoisted(() => ({
+  history: [] as { hash: string; created_at: string }[],
+  changes: [] as string[],
+}));
+vi.mock("@founderos/database", async (actual) => {
+  const query = (sql: string) => {
+    if (sql.includes("to_regclass"))
+      return Promise.resolve({
+        rows: [{ exists: database.history.length > 0 }],
+      });
+    if (sql.startsWith("SELECT hash"))
+      return Promise.resolve({ rows: database.history });
+    if (!/^SELECT pg_advisory_(un)?lock|^(BEGIN|COMMIT)$/.test(sql))
+      database.changes.push(sql);
+    return Promise.resolve({ rows: [] });
+  };
+  return {
+    ...(await actual<typeof import("@founderos/database")>()),
+    createPool: () => ({
+      query,
+      connect: () => Promise.resolve({ query, release: () => undefined }),
+      end: () => Promise.resolve(),
+    }),
+  };
+});
+
+describe("migrate without upgrade", () => {
+  const config = {} as Parameters<typeof migrate>[0];
+  const record = (count: number) =>
+    readMigrations().then((all) =>
+      all.slice(0, count).map((migration) => ({
+        hash: migration.hash,
+        created_at: String(migration.when),
+      })),
+    );
+
+  it("refuses an upgrade before changing anything", async () => {
+    const all = await readMigrations();
+    database.history = await record(all.length - 1);
+    database.changes = [];
+    const error = await migrate(config, { upgrade: false }).catch(
+      (caught: unknown) => caught,
+    );
+    expect(error).toBeInstanceOf(CommandError);
+    expect((error as Error).message).toMatch(
+      /1 pending migration\. Nothing was changed[\s\S]*cannot be undone[\s\S]*Backup and restore[\s\S]*pnpm local:setup/,
+    );
+    expect(database.changes).toEqual([]);
+  });
+
+  it("migrates an empty database", async () => {
+    database.history = [];
+    database.changes = [];
+    const all = await readMigrations();
+    expect((await migrate(config, { upgrade: false })).applied).toEqual(
+      all.map((migration) => migration.tag),
+    );
+  });
+
+  it("changes nothing when nothing is pending", async () => {
+    database.history = await record(Infinity);
+    database.changes = [];
+    expect(await migrate(config, { upgrade: false })).toEqual({
+      applied: [],
+      previouslyApplied: database.history.length,
+    });
+    expect(
+      database.changes.filter((sql) => !/IF NOT EXISTS/.test(sql)),
+    ).toEqual([]);
+  });
+
+  it("keeps the refusal for a database newer than the code", async () => {
+    database.history = [{ hash: "0".repeat(64), created_at: "1" }];
+    await expect(migrate(config, { upgrade: false })).rejects.toThrow(
+      /does not contain/,
+    );
+  });
+
+  it("upgrades when asked", async () => {
+    const all = await readMigrations();
+    database.history = await record(all.length - 1);
+    expect((await migrate(config)).applied).toEqual([all.at(-1)!.tag]);
+  });
+});
 
 async function checkSibling(makeFailure: (cwd: string) => Service) {
   const cwd = await mkdtemp(join(tmpdir(), "founderos-dev-"));

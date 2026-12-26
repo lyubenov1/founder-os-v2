@@ -23,7 +23,8 @@ const services: Service[] = [
 ];
 
 /**
- * Starts the checkout's database, applies pending migrations, then runs the web app
+ * Starts the checkout's database, migrates it only if it is empty (an upgrade
+ * is left to `pnpm local:setup`), then runs the web app
  * and worker together with prefixed output. Ctrl-C stops both gracefully; a
  * second Ctrl-C stops them at once. Run `pnpm web:dev` and `pnpm worker:start`
  * in separate terminals to restart either one on its own.
@@ -41,7 +42,9 @@ export async function dev() {
   console.log("[dev] Starting the database");
   const migrations = await runtime.exclusive("dev", async () => {
     reportAbandoned(await runtime.start("dev"));
-    const applied = await migrate(await runtime.connection("dev"));
+    const applied = await migrate(await runtime.connection("dev"), {
+      upgrade: false,
+    });
     await registerWorkspace(await runtime.connection("dev"), workspaceDir);
     return applied;
   });

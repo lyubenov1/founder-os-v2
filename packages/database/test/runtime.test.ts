@@ -1,4 +1,7 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import {
+  chmod,
   mkdir,
   mkdtemp,
   readdir,
@@ -7,15 +10,17 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
   assertLocalWorkspace,
   cleanLocalEnv,
   localProcessEnv,
   openRuntime,
   readLocalSettings,
+  RuntimeError,
 } from "../src/runtime.js";
 
 it("scrubs all inherited resource selectors while retaining product settings", () => {
@@ -105,3 +110,117 @@ it("refuses a workspace reached through a symlink, including a missing leaf", as
     await rm(root, { recursive: true, force: true });
   }
 });
+
+/** Puts a stand-in Docker client first on PATH; info answers only when `answers`. */
+async function fakeDocker(root: string, answers: boolean) {
+  const bin = join(root, "bin");
+  const socketPath = join(root, "docker.sock");
+  await mkdir(join(root, ".founderos", "runtime"), {
+    recursive: true,
+    mode: 0o700,
+  });
+  await mkdir(bin);
+  await writeFile(
+    join(bin, "docker"),
+    `#!/bin/sh
+case "$*" in
+  context*) echo "unix://${socketPath}" ;;
+  *info*) [ "${answers}" = true ] || { echo "Cannot connect: secret-detail" >&2; exit 1; }; echo daemon-0123456789 ;;
+  *) exit 1 ;;
+esac
+`,
+    { mode: 0o700 },
+  );
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:${path}`;
+  return { socketPath, restore: () => (process.env.PATH = path) };
+}
+
+const notRunning = /^Docker is not reachable\. Start Docker/;
+const unexpected =
+  /^Docker did not answer as expected\. Check that Docker is running and that this account may use it\.$/;
+
+it.each([
+  ["a missing socket", "missing", notRunning],
+  ["a refused connection", "refused", notRunning],
+  ["permission denied on the socket", "denied", unexpected],
+  ["an error answered by the daemon", "error", unexpected],
+  [
+    "an ownership mismatch",
+    "foreign",
+    /^Runtime receipt is invalid or belongs to a different checkout or daemon\.$/,
+  ],
+])("reports %s without driver details", async (_, mode, message) => {
+  const root = await realpath(
+    await mkdtemp(join(tmpdir(), "founderos-runtime-")),
+  );
+  const server = createServer();
+  const docker = await fakeDocker(root, mode === "foreign");
+  try {
+    if (mode === "refused") {
+      // A listener killed without cleanup leaves a socket that refuses connections.
+      const child = spawn(process.execPath, [
+        "-e",
+        `require("node:net").createServer().listen(${JSON.stringify(docker.socketPath)}, () => console.log("ready"))`,
+      ]);
+      await once(child.stdout, "data");
+      const exited = once(child, "exit");
+      child.kill("SIGKILL");
+      await exited;
+    } else if (mode !== "missing") {
+      await new Promise<void>((done) => server.listen(docker.socketPath, done));
+    }
+    if (mode === "denied") await chmod(docker.socketPath, 0);
+    if (mode === "foreign")
+      await writeFile(
+        join(root, ".founderos", "runtime", "daemon-0123456789.json"),
+        JSON.stringify({ version: 1, scope: "other" }),
+      );
+    const error = await openRuntime({ root }).catch(
+      (caught: unknown) => caught,
+    );
+    expect(error).toBeInstanceOf(RuntimeError);
+    expect((error as Error).message).toMatch(message);
+    expect((error as Error).message).not.toMatch(/secret|\/|ENOENT|EACCES/);
+  } finally {
+    docker.restore();
+    server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it.each([true, false])(
+  "warns about another daemon's record only when one exists (%s)",
+  async (other) => {
+    const root = await realpath(
+      await mkdtemp(join(tmpdir(), "founderos-runtime-")),
+    );
+    const server = createServer();
+    const docker = await fakeDocker(root, true);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      await new Promise<void>((done) => server.listen(docker.socketPath, done));
+      if (other)
+        await writeFile(
+          join(root, ".founderos", "runtime", "daemon-other.json"),
+          "{}",
+          { mode: 0o600 },
+        );
+      // The stand-in refuses every later Docker call, so only the record is made.
+      await openRuntime({ root, create: true }).catch(() => undefined);
+      expect(await readdir(join(root, ".founderos", "runtime"))).toContain(
+        "daemon-0123456789.json",
+      );
+      const warnings = warn.mock.calls.map(([text]) => String(text));
+      expect(warnings.some((text) => /another Docker daemon/.test(text))).toBe(
+        other,
+      );
+      expect(warnings.join("")).not.toMatch(/daemon-|\//);
+    } finally {
+      warn.mockRestore();
+      docker.restore();
+      server.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);

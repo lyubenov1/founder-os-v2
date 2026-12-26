@@ -140,6 +140,32 @@ function serve() {
       send({ id: msg.id, error: { code: -32600, message: "Not initialized" } });
       return;
     }
+    // The effective configuration, empty unless the mode sets one.
+    if (msg.method === "config/read" || msg.method === "hooks/list") {
+      if (config.configError) send({ id: msg.id, error: config.configError });
+      else
+        send({
+          id: msg.id,
+          result:
+            msg.method === "config/read"
+              ? (config.effectiveConfig ?? {
+                  config: {},
+                  origins: {},
+                  layers: [
+                    {
+                      name: { type: "sessionFlags" },
+                      config: { web_search: "disabled" },
+                    },
+                    {
+                      name: { type: "user", file: join(home, "config.toml") },
+                      config: {},
+                    },
+                  ],
+                })
+              : (config.hookList ?? { data: [] }),
+        });
+      return;
+    }
     if (mode === "replay") {
       const result = (value) => send({ id: msg.id, result: value });
       switch (msg.method) {

@@ -41,10 +41,26 @@ export function buildAppServerCommand(config: CodexProcessConfig): {
     "stdio://",
     "--disable",
     "apps",
+    // Otherwise Codex contacts github.com and chatgpt.com at start for plugins.
+    "--disable",
+    "plugins",
     "-c",
     'cli_auth_credentials_store="file"',
     "-c",
     'web_search="disabled"',
+    // Skill files are instructions from outside the run directory.
+    "-c",
+    "skills.include_instructions=false",
+    // Nothing of Codex's own may leave the machine: analytics, feedback,
+    // OpenTelemetry export and update checks are off.
+    ...[
+      "analytics.enabled=false",
+      "feedback.enabled=false",
+      'otel.exporter="none"',
+      'otel.metrics_exporter="none"',
+      'otel.trace_exporter="none"',
+      "check_for_update_on_startup=false",
+    ].flatMap((setting) => ["-c", setting]),
   ];
   const env: Record<string, string> = {
     PATH: process.env.PATH ?? "/usr/bin:/bin",
@@ -77,6 +93,17 @@ export function buildAppServerCommand(config: CodexProcessConfig): {
   if (config.readProfile)
     args.push(...codexReadProfileArgs(config.readProfile));
   return { args, env };
+}
+
+/** What `thread/start` and `thread/resume` set so the thread runs under the read profile. */
+export function codexThreadParams(sandboxDir: string, readProfile: string) {
+  return {
+    cwd: sandboxDir,
+    permissions: readProfile,
+    runtimeWorkspaceRoots: [sandboxDir],
+    approvalPolicy: "on-request",
+    approvalsReviewer: "user",
+  };
 }
 
 export function openAppServer(
@@ -167,6 +194,69 @@ export async function initializeAppServer(
   }
   rpc.notify("initialized", {});
   return { userAgent: hello.userAgent };
+}
+
+export const UNREADABLE_CODEX_CONFIGURATION =
+  "Codex did not report its configuration, so no run starts. Check the Codex installation and its configuration files, then try again.";
+export const CODEX_HOOK_FILE =
+  "Codex has a hook file, which would run a program outside the read rules, so no run starts. Remove hooks.json from the dedicated Codex home, then try again.";
+
+/** Where a configuration layer comes from, for the owner. */
+function layerName(source: Record<string, unknown>) {
+  const place = source.file ?? source.dotCodexFolder ?? source.domain;
+  return typeof place === "string"
+    ? place
+    : `the ${String(source.type)} configuration`;
+}
+
+/**
+ * Why Codex's configuration, as seen from `cwd`, must not run, or null. Every
+ * setting must come from the adapter's own arguments: any other layer that
+ * sets anything (the dedicated Codex home, a system, managed or project file,
+ * even one Codex has disabled) is refused, so no setting can start a program
+ * outside the read rules or send a file to the model. Hook files are not
+ * layers, so `hooks/list` is asked too. Codex starts MCP servers with a
+ * thread, not before, so this must run before any thread starts or resumes.
+ */
+export async function codexConfigurationRefusal(
+  rpc: RpcClient,
+  cwd: string,
+): Promise<string | null> {
+  let read: Record<string, unknown>;
+  let listed: Record<string, unknown>;
+  try {
+    read = object(
+      await rpc.request("config/read", { cwd, includeLayers: true }),
+    );
+    listed = object(await rpc.request("hooks/list", { cwds: [cwd] }));
+  } catch {
+    return UNREADABLE_CODEX_CONFIGURATION;
+  }
+  const { layers } = read;
+  const entries = listed.data;
+  if (!Array.isArray(layers) || !Array.isArray(entries))
+    return UNREADABLE_CODEX_CONFIGURATION;
+  let own = 0;
+  for (const layer of layers) {
+    const source = object(object(layer).name);
+    const config = object(layer).config;
+    const empty =
+      config == null ||
+      (typeof config === "object" &&
+        !Array.isArray(config) &&
+        Object.keys(config).length === 0);
+    if (source.type === "sessionFlags") own++;
+    else if (typeof source.type !== "string")
+      return UNREADABLE_CODEX_CONFIGURATION;
+    else if (!empty)
+      return `Codex reads settings from ${layerName(source)}, which FounderOS does not control, so no run starts. Empty or remove it (a system or managed file may need an administrator), then try again.`;
+  }
+  if (own !== 1) return UNREADABLE_CODEX_CONFIGURATION;
+  const hooks = entries.some((entry) => {
+    const found = object(entry).hooks;
+    return !Array.isArray(found) || found.length > 0;
+  });
+  return hooks ? CODEX_HOOK_FILE : null;
 }
 
 export function object(value: unknown): Record<string, unknown> {

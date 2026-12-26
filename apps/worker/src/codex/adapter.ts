@@ -50,6 +50,8 @@ import {
   type Usage,
 } from "@founderos/providers";
 import {
+  codexConfigurationRefusal,
+  codexThreadParams,
   dedicatedCredentialKey,
   hasDedicatedCredentials,
   initializeAppServer,
@@ -389,6 +391,7 @@ export function createCodexAdapter(config: Config): AgentProvider {
   async function probeHealth(): Promise<ProviderHealth> {
     let status: "healthy" | "unavailable" | "degraded" = "unavailable";
     let auth: "signed_in" | "signed_out" | "unknown" = "unknown";
+    let message: string | null = null;
     const controller = new AbortController();
     try {
       const spawn = await spawnPlan();
@@ -404,7 +407,9 @@ export function createCodexAdapter(config: Config): AgentProvider {
             : (await signedIn(rpc))
               ? "signed_in"
               : "signed_out";
-        status = auth === "signed_in" ? "healthy" : "degraded";
+        if (auth === "signed_in")
+          message = await codexConfigurationRefusal(rpc, config.home);
+        status = auth === "signed_in" && !message ? "healthy" : "degraded";
       }
     } catch {
       // A failed probe says nothing about billing, so it never overwrites a
@@ -425,7 +430,7 @@ export function createCodexAdapter(config: Config): AgentProvider {
         resetsAt: null,
         usageSettingsUrl: null,
       },
-      message: null,
+      message,
     };
   }
 
@@ -1215,6 +1220,11 @@ export function createCodexAdapter(config: Config): AgentProvider {
         cleanup();
         return reject(error("policy_blocked", otherRuntime));
       }
+      const unsafe = await codexConfigurationRefusal(rpc, request.sandboxDir);
+      if (unsafe) {
+        cleanup();
+        return reject(error("policy_blocked", unsafe));
+      }
       if (!planMode && !(await signedIn(rpc))) {
         cleanup();
         return reject(
@@ -1230,11 +1240,7 @@ export function createCodexAdapter(config: Config): AgentProvider {
             ? { threadId: request.providerSessionId, excludeTurns: true }
             : {}),
           ...(request.modelId ? { model: request.modelId } : {}),
-          cwd: request.sandboxDir,
-          permissions: readProfile,
-          runtimeWorkspaceRoots: [request.sandboxDir],
-          approvalPolicy: "on-request",
-          approvalsReviewer: "user",
+          ...codexThreadParams(request.sandboxDir, readProfile),
         }),
       );
       const threadId = identifier(object(thread.thread).id);

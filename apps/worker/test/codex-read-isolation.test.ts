@@ -244,6 +244,129 @@ it("starts no thread when the running server is another version", async () => {
   expect(await log()).not.toContain("thread/start");
 });
 
+/** A `config/read` reply with the adapter's own layer and these others. */
+const layers = (...others: object[]) => ({
+  effectiveConfig: {
+    config: {},
+    origins: {},
+    layers: [
+      { name: { type: "sessionFlags" }, config: { web_search: "disabled" } },
+      ...others,
+    ],
+  },
+});
+const user = (config: unknown) => ({
+  name: { type: "user", file: "/srv/codex/config.toml" },
+  config,
+});
+for (const [name, mode, says] of [
+  ["a notify program", layers(user({ notify: ["/bin/sh"] })), "config.toml"],
+  [
+    "an instructions file",
+    layers(user({ model_instructions_file: "/etc/hosts" })),
+    "config.toml",
+  ],
+  ["an unknown key", layers(user({ unknown_key: 1 })), "config.toml"],
+  [
+    "an MCP server",
+    layers(user({ mcp_servers: { s: { command: "/bin/sh" } } })),
+    "config.toml",
+  ],
+  [
+    "a configured hook",
+    layers(user({ hooks: { SessionStart: [{}] } })),
+    "config.toml",
+  ],
+  [
+    "a trusted project",
+    layers(user({ projects: { "/": { trust_level: "trusted" } } })),
+    "config.toml",
+  ],
+  [
+    "a system file",
+    layers({
+      name: { type: "system", file: "/etc/codex/config.toml" },
+      config: { model: "x" },
+    }),
+    "/etc/codex/config.toml",
+  ],
+  [
+    "a managed layer",
+    layers({
+      name: { type: "mdm", domain: "com.example", key: "k" },
+      config: { model: "x" },
+    }),
+    "com.example",
+  ],
+  [
+    "a disabled project layer",
+    layers({
+      name: { type: "project", dotCodexFolder: "/run/.codex" },
+      config: { notify: ["/bin/sh"] },
+      disabledReason: "untrusted",
+    }),
+    "/run/.codex",
+  ],
+  [
+    "a hook file",
+    { hookList: { data: [{ cwd: "/", hooks: [{}] }] } },
+    "hooks.json",
+  ],
+  [
+    "an unreadable configuration",
+    { configError: { code: -32600, message: "no" } },
+    "did not report",
+  ],
+  [
+    "a configuration without layers",
+    { effectiveConfig: { config: {}, origins: {} } },
+    "did not report",
+  ],
+  [
+    "a layer of unknown origin",
+    layers({ name: {}, config: {} }),
+    "did not report",
+  ],
+] as const)
+  it(`starts or resumes no thread with ${name}, and health says why`, async () => {
+    const { config, request, log } = await setup(mode);
+    const adapter = adapterFor(config);
+    for (const outcome of [
+      await adapter.execute(request, signal),
+      await adapter.resume({ ...request, providerSessionId: "thread" }, signal),
+    ])
+      expect(outcome).toMatchObject({
+        status: "rejected",
+        error: {
+          code: "policy_blocked",
+          message: expect.stringContaining(says) as string,
+        },
+      });
+    expect(await log()).toContain("config/read");
+    expect(await log()).not.toMatch(/thread\/(start|resume)/);
+    expect(await adapter.health()).toMatchObject({
+      status: "degraded",
+      message: expect.stringContaining("no run starts") as string,
+    });
+  });
+
+it("runs when every other layer is empty", async () => {
+  const { config, request, log } = await setup(
+    layers(user({}), {
+      name: { type: "system", file: "/etc/codex/config.toml" },
+      config: {},
+    }),
+  );
+  const adapter = adapterFor(config);
+  expect((await adapter.execute(request, signal)).status).toBe("started");
+  expect(await log()).toContain("thread/start");
+  await adapter.cancel({ runId: "run" });
+  expect(await adapter.health()).toMatchObject({
+    status: "healthy",
+    message: null,
+  });
+});
+
 it("starts no turn when cancelled during the start", async () => {
   const { config, request, log } = await setup();
   const adapter = adapterFor(config);

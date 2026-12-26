@@ -160,6 +160,21 @@ it("spawns natively without a plan token and with the documented plan provider w
   };
   const native = buildAppServerCommand(base);
   expect(native.args.join(" ")).not.toContain("openai_chatgpt_plan");
+  // Codex 0.179.0 otherwise contacts github.com and chatgpt.com for plugins.
+  expect(native.args.join(" ")).toContain("--disable apps --disable plugins");
+  // Skill files outside the run directory are not offered to the model.
+  expect(native.args.join(" ")).toContain(
+    "-c skills.include_instructions=false",
+  );
+  for (const setting of [
+    "analytics.enabled=false",
+    "feedback.enabled=false",
+    'otel.exporter="none"',
+    'otel.metrics_exporter="none"',
+    'otel.trace_exporter="none"',
+    "check_for_update_on_startup=false",
+  ])
+    expect(native.args.join(" ")).toContain(`-c ${setting}`);
   expect(native.env.ACCESS_TOKEN).toBeUndefined();
 
   const plan = buildAppServerCommand({ ...base, planAccessToken: "token-1" });

@@ -40,16 +40,19 @@ export type CodexReadIsolation = {
 
 export const codexReadIsolation: CodexReadIsolation = {
   status: "unverified",
-  runtimeVersion: "codex-cli 0.176.0",
+  runtimeVersion: "codex-cli 0.179.0",
   platform: "darwin-arm64",
   configuration: CODEX_READ_RULES,
+  /** Tool calls came from a fake model on 127.0.0.1, which is no live evidence. */
   shown: [
     "Sandboxed commands cannot read outside the run directory and the platform paths",
     "A new thread reports the requested profile and workspace root",
+    "Scripted tool calls of a new and of a resumed thread obey the profile: shell, JavaScript tool, image viewer, patch reading and sub-agents",
   ],
   notShown: [
-    "Tool calls of a thread obey the profile",
-    "A resumed thread keeps the profile",
+    "Tool calls that a real model makes obey the profile",
+    "A thread resumed in a live run keeps the profile",
+    "Whether --disable apps stops the apps server under a native ChatGPT sign-in",
   ],
 };
 

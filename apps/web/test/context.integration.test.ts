@@ -14,6 +14,7 @@ import {
   createApprovalStore,
   settleContext,
   storedManifest,
+  supervisorEvent,
 } from "@founderos/agents";
 import {
   createDatabase,
@@ -50,6 +51,8 @@ let service: ReturnType<typeof createDocumentService>;
 let teardown: (() => Promise<void>) | undefined;
 /** Every request a provider received. */
 const sent: AgentRequest[] = [];
+/** The session each claimed run was given, as the worker logs it. */
+const claimedSession = new Map<string, string>();
 
 beforeAll(async () => {
   const fixture = await createTestDatabase();
@@ -146,11 +149,13 @@ async function conversation() {
 async function turn(
   branchId: string,
   choice: { add?: string[]; leaveOut?: string[] } = {},
+  modelId?: string,
 ) {
   const response = await api.startTurn(
     request(`/api/branches/${branchId}/turns`, {
       content: "fixture:stream",
       providerId: "fixture",
+      ...(modelId === undefined ? {} : { modelId }),
       context: { add: [], leaveOut: [], ...choice },
     }),
     { params: Promise.resolve({ branchId }) },
@@ -210,7 +215,10 @@ async function work(
     prepareSandbox: async () => {
       await afterClaim(() => supervisor.stop());
     },
-    log: () => {},
+    log: (entry) => {
+      if (entry.event === "founderos_run_started" && entry.runId)
+        claimedSession.set(entry.runId, entry.detail ?? "");
+    },
   });
   try {
     const until = Date.now() + 25_000;
@@ -416,6 +424,153 @@ describe("recorded run context", () => {
     const three = await ran(other);
     expect(requestOf(three)?.providerSessionId).toBeUndefined();
   });
+
+  /** The server's forecast of the next turn's session. */
+  async function forecast(
+    branchId: string,
+    choice: { add?: string[]; leaveOut?: string[] } = {},
+    modelId?: string,
+  ) {
+    const query = new URLSearchParams({
+      providerId: "fixture",
+      project: first,
+    });
+    if (modelId) query.set("modelId", modelId);
+    for (const id of choice.add ?? []) query.append("add", id);
+    for (const id of choice.leaveOut ?? []) query.append("leaveOut", id);
+    const response = await api.forecastTurn(
+      new Request(
+        `${config.origin}/api/branches/${branchId}/turns?${query.toString()}`,
+        { headers: { host: config.host, cookie } },
+      ),
+      { params: Promise.resolve({ branchId }) },
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      session: { status: string; changed?: string[] } | null;
+    };
+    return body.session;
+  }
+
+  /** Forecasts the next turn, runs it, and expects the run to agree. */
+  async function agrees(
+    branchId: string,
+    expected: string,
+    choice: { add?: string[]; leaveOut?: string[] } = {},
+    modelId?: string,
+  ) {
+    const said = await forecast(branchId, choice, modelId);
+    expect(said?.status).toBe(expected);
+    const { runId } = await turn(branchId, choice, modelId);
+    await work(runId);
+    expect(claimedSession.get(runId)).toBe(`native_session:${expected}`);
+    return said;
+  }
+
+  // Each turn starts and stops a worker, about 3 seconds, so these take longer.
+  it("forecasts the session the run then gets after a change", async () => {
+    const liked = await document(first, "liked-forecast", "Brief answers.");
+    await context().setRole(workspace.id, first, liked.id, "preference");
+    const reference = await document(first, "ref-forecast", "Reference.");
+
+    // A new chat, then a turn that continues.
+    const branch = await conversation();
+    await agrees(branch, "new");
+    await agrees(branch, "resumed");
+    // Asking again changes nothing.
+    expect(await forecast(branch)).toEqual({ status: "resumed" });
+
+    // A marked document is left out, then edited, then unmarked.
+    expect(
+      await agrees(branch, "new_after_change", { leaveOut: [liked.id] }),
+    ).toMatchObject({ changed: ["context"] });
+    await agrees(branch, "new_after_change");
+    await agrees(branch, "resumed");
+    await service.save({
+      id: liked.id,
+      projectId: first,
+      content: "Very brief answers.",
+      expectedRevision: liked.currentRevision,
+    });
+    await agrees(branch, "new_after_change");
+    await context().setRole(workspace.id, first, liked.id, null);
+    await agrees(branch, "new_after_change");
+
+    // A document the session was given is withdrawn.
+    await agrees(branch, "resumed", { add: [reference.id] });
+    await agrees(branch, "resumed");
+    await service.exclude(reference.id, first);
+    await agrees(branch, "new_after_change");
+
+    // A change of model.
+    expect(
+      await agrees(branch, "new_after_change", {}, "fixture-other"),
+    ).toMatchObject({ changed: ["modelId"] });
+    await agrees(branch, "new_after_change");
+  }, 90_000);
+
+  it("forecasts the session the run then gets after a turn that failed", async () => {
+    // A refused turn.
+    const branch = await conversation();
+    const refusedRef = await document(first, "refused-forecast", "Refused.");
+    await agrees(branch, "new", { add: [refusedRef.id] });
+    const { runId } = await turn(branch);
+    expect(
+      (await work(runId, () => service.exclude(refusedRef.id, first))).state,
+    ).toBe("failed");
+    await agrees(branch, "new_after_unconfirmed_stop");
+
+    // Failed before the provider, after a resumed turn: the session was
+    // claimed, but the provider never ended that turn.
+    await agrees(branch, "resumed");
+    const unprepared = await turn(branch);
+    expect(
+      (await work(unprepared.runId, () => Promise.reject(new Error("no"))))
+        .state,
+    ).toBe("failed");
+    await agrees(branch, "new_after_unconfirmed_stop");
+
+    // Failed before a session existed: nothing to continue.
+    const sessionless = await turn(branch, {}, "fixture-other");
+    expect(
+      (await work(sessionless.runId, () => Promise.reject(new Error("no"))))
+        .state,
+    ).toBe("failed");
+    await agrees(branch, "new", {}, "fixture-other");
+
+    // A stop the provider never confirmed, in a turn that had a session.
+    const stopped = await turn(branch, {}, "fixture-other");
+    const store = createRunStore(db);
+    const claim = await store.claim(
+      stopped.runId,
+      "test",
+      60_000,
+      workspace.id,
+    );
+    if (claim.status !== "claimed") throw new Error(claim.status);
+    await store.append(
+      stopped.runId,
+      "test",
+      supervisorEvent(
+        {
+          runId: stopped.runId,
+          providerSessionId: claim.request.providerSessionId!,
+        },
+        {
+          type: "run.interrupted",
+          cause: "provider_disconnected",
+          sideEffects: "unknown",
+        },
+      ),
+      "supervisor",
+    );
+    await agrees(branch, "new_after_unconfirmed_stop");
+
+    // Nothing is forecast while a turn waits.
+    const waiting = await turn(branch);
+    expect(await forecast(branch)).toBeNull();
+    await work(waiting.runId);
+  }, 90_000);
 
   it("refuses a resumed session when a document goes while reading", async () => {
     const note = await document(first, "during", "Read, then excluded.");

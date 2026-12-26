@@ -161,6 +161,12 @@ const startTurnBody = z.strictObject({
     })
     .optional(),
 });
+const forecastQuery = z.strictObject({
+  providerId: providerIdSchema,
+  modelId: startTurnBody.shape.modelId,
+  add: z.array(uuid).max(100),
+  leaveOut: z.array(uuid).max(100),
+});
 const rerunBody = z.strictObject({
   /** The problems the owner saw and accepts. */
   confirmed: z.array(z.string().max(64)).max(200),
@@ -511,6 +517,61 @@ export function createChatApi(options: ChatApiOptions) {
           pendingApprovals: approvals.map((approval) =>
             browserApproval(approval, redact),
           ),
+        });
+      },
+    ),
+
+    /**
+     * Whether the next turn on the branch would continue its provider session,
+     * by the rule the run applies when it starts. A forecast: the run decides.
+     */
+    forecastTurn: route<{ branchId: string }>(
+      false,
+      async (request, _owner, { branchId }) => {
+        const query = new URL(request.url).searchParams;
+        const input = forecastQuery.safeParse({
+          providerId: query.get("providerId"),
+          modelId: query.get("modelId") ?? undefined,
+          add: query.getAll("add"),
+          leaveOut: query.getAll("leaveOut"),
+        });
+        if (!input.success || !uuid.safeParse(branchId).success)
+          return failure(400, "invalid_input");
+        const choice = chooseProvider(input.data.providerId, {
+          fixtureEnabled: options.fixtureEnabled,
+          liveProvidersEnabled: options.liveProvidersEnabled ?? false,
+        });
+        if (choice.status !== "usable")
+          return failure(409, "provider_unavailable", {
+            message: choice.reason,
+          });
+        const current = await requestScope(request);
+        if (current instanceof Response) return current;
+        const branch = await options
+          .conversations()
+          .getBranch(branchId, current.scope);
+        if (!branch) return failure(404, "not_found");
+        const { providerId, modelId, add, leaveOut } = input.data;
+        const forecast = await options.runs().forecastSession(
+          branch.id,
+          current.scope,
+          chatRunSpec({
+            providerId,
+            billingMode: choice.billingMode,
+            ...(modelId === undefined ? {} : { modelId }),
+            workspace: current.workspace,
+            branchId: branch.id,
+          }),
+          options.context().selection({ add, leaveOut }),
+        );
+        // The session's ID stays on the server.
+        return json(200, {
+          session:
+            forecast === null
+              ? null
+              : forecast.status === "new_after_change"
+                ? { status: forecast.status, changed: forecast.changed }
+                : { status: forecast.status },
         });
       },
     ),

@@ -338,16 +338,8 @@ for (const succeeds of [true, false]) {
         ).toBeVisible();
       } else
         await page.getByRole("button", { name: "New conversation" }).click();
-      let release = () => {};
-      const held = new Promise<void>((resolve) => (release = resolve));
-      await page.route(
-        "**/turns*",
-        async (route) => {
-          await held;
-          await (succeeds ? route.continue() : route.abort());
-        },
-        { times: 1 },
-      );
+      const end = succeeds ? "continue" : "abort";
+      const release = await hold(page, "**/turns*", "POST", end);
       await message.fill(`fixture:stream from ${from}`);
       await send(page);
       await conversation(page, /other/).click();
@@ -395,7 +387,7 @@ test("Send checks a choice against the settings of now", async ({
   await page.goto(project.url);
   const turns: unknown[] = [];
   page.on("request", (request) => {
-    if (request.url().includes("/turns"))
+    if (request.url().includes("/turns") && request.method() === "POST")
       turns.push((request.postDataJSON() as { context: unknown }).context);
   });
   const row = page.getByRole("checkbox", { name: /prefs/ });
@@ -456,16 +448,8 @@ for (const succeeds of [true, false]) {
     await page.getByText(/^Context: 1 document,/).click();
     // The two messages have opposite choices.
     await row.setChecked(succeeds);
-    let release = () => {};
-    const held = new Promise<void>((resolve) => (release = resolve));
-    await page.route(
-      "**/turns*",
-      async (route) => {
-        await held;
-        await (succeeds ? route.continue() : route.abort());
-      },
-      { times: 1 },
-    );
+    const end = succeeds ? "continue" : "abort";
+    const release = await hold(page, "**/turns*", "POST", end);
     await send(page);
     await conversation(page, /first/).click();
     await expect(title).toHaveText(/first/);
@@ -562,7 +546,9 @@ test("the choice cannot change while Send reads the settings", async ({
   await page.getByText(/^Context: 1 document,/).click();
   await page.getByRole("checkbox", { name: /extra/ }).check();
   const release = await hold(page, "**/api/context*", "GET", "continue");
-  const sent = page.waitForRequest((r) => r.url().includes("/turns"));
+  const sent = page.waitForRequest(
+    (r) => r.url().includes("/turns") && r.method() === "POST",
+  );
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByRole("checkbox", { name: /prefs/ })).toBeDisabled();
   release();
@@ -599,7 +585,9 @@ test("the choice cannot change while the first message creates its conversation"
     (r) => r.method() === "POST" && r.url().includes("/api/conversations"),
   );
   const release = await hold(page, "**/api/conversations*", "POST", "continue");
-  const sent = page.waitForRequest((r) => r.url().includes("/turns"));
+  const sent = page.waitForRequest(
+    (r) => r.url().includes("/turns") && r.method() === "POST",
+  );
   await button.click();
   await creating;
   await expect(row).toBeDisabled();
@@ -769,4 +757,75 @@ test("added and copied starter files go with the next turn as preferences", asyn
   await page.getByRole("button", { name: "Send" }).click();
   await page.getByText("Context used").click();
   await expect(used).toBeVisible();
+});
+
+test("the composer forecasts a new session, and the document list filters", async ({
+  page,
+  slot,
+}) => {
+  await slot.startWorker();
+  const project = await chatProject(page, slot);
+  const prefs = await project.add("prefs");
+  await project.add("alpha-notes");
+  const beta = await project.add("beta-notes");
+  await project.add("gamma-notes");
+  await project.mark(prefs, "preference");
+  const notice = page.getByText(/will likely start a new .+ session, because/);
+  // No notice in a new chat.
+  await page.goto(project.url);
+  await page.getByRole("textbox", { name: "Message" }).fill("fixture:stream");
+  await expect(page.getByText(/^Context: 1 document,/)).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await send(page);
+  await expect(page.getByRole("button", { name: "Run again" })).toBeVisible();
+
+  // The session continues: no notice. Leaving out a marked document ends it.
+  await page.getByRole("textbox", { name: "Message" }).fill("fixture:stream");
+  await page.getByText(/^Context: 1 document,/).click();
+  await expect(notice).toHaveCount(0);
+  await page.getByRole("checkbox", { name: /prefs/ }).uncheck();
+  await expect(notice).toContainText("the marked documents changed");
+  await expect(notice).toContainText(
+    "It will not include the earlier messages unless you select them.",
+  );
+  await page.getByRole("checkbox", { name: /prefs/ }).check();
+  await expect(notice).toHaveCount(0);
+
+  // A late or failed forecast never holds up sending.
+  await page.route("**/turns*", (route) =>
+    route.request().method() === "GET" ? route.abort() : route.fallback(),
+  );
+  await page.getByRole("checkbox", { name: /prefs/ }).uncheck();
+  await expect(notice).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
+  await page.unroute("**/turns*");
+  await page.getByRole("checkbox", { name: /prefs/ }).check();
+
+  // The filter hides only documents that are not ticked.
+  await page.getByRole("checkbox", { name: /beta-notes/ }).check();
+  const filter = page.getByRole("searchbox", {
+    name: "Filter documents by title",
+  });
+  await filter.focus();
+  await page.keyboard.type("alpha");
+  await expect(
+    page.getByRole("checkbox", { name: /alpha-notes/ }),
+  ).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /gamma-notes/ })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole("checkbox", { name: /beta-notes/ }),
+  ).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /prefs/ })).toBeChecked();
+  await expect(
+    page.getByRole("status").filter({ hasText: "2 of 3" }),
+  ).toHaveText("2 of 3 other documents shown; ticked ones stay shown.");
+  await expect(page.getByText(/^Context: 2 documents,/)).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await filter.fill("");
+  await expect(
+    page.getByRole("checkbox", { name: /gamma-notes/ }),
+  ).toBeVisible();
+  expect(await send(page)).toEqual({ add: [beta.id], leaveOut: [] });
 });

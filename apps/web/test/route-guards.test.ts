@@ -175,6 +175,7 @@ const cases: Case[] = [
   ["runs/id/cancel", "POST", chat.cancelRun],
   ["approvals/id/decision", "POST", chat.decideApproval, true],
   ["branches/id", "GET", chat.getBranch],
+  ["branches/id/turns", "GET", chat.forecastTurn],
   ["branches/id/turns", "POST", chat.startTurn, true],
   ["documents", "GET", d.list],
   ["documents", "POST", d.create, true],

@@ -444,3 +444,40 @@ export function titleFromMessage(content: string) {
   const line = content.trim().split("\n")[0]!.trim();
   return line.length > 60 ? `${line.slice(0, 59).trimEnd()}…` : line;
 }
+
+/** The server's forecast of the next turn's provider session. */
+export type SessionForecast = {
+  status: "new" | "resumed" | "new_after_change" | "new_after_unconfirmed_stop";
+  changed?: string[];
+} | null;
+
+/**
+ * What the composer says before sending when the next turn will likely start
+ * a new provider session. Nothing when it continues. The composer asks only
+ * in a chat with an earlier turn and no change of provider, which has its own
+ * notice.
+ */
+export function sessionForecastText(
+  forecast: SessionForecast,
+  providerName: string,
+) {
+  if (!forecast) return null;
+  const reasons: string[] = [];
+  // Asked only after an earlier turn with the same provider, so a plain new
+  // session means that turn left no session to continue.
+  if (forecast.status === "new")
+    reasons.push("the last turn has no session to continue");
+  else if (forecast.status === "new_after_unconfirmed_stop")
+    reasons.push("the provider did not confirm that the last turn ended");
+  else if (forecast.status === "new_after_change") {
+    const changed = forecast.changed ?? [];
+    if (changed.includes("context"))
+      reasons.push(
+        "the marked documents changed or one the session was given is no longer available",
+      );
+    if (changed.includes("modelId")) reasons.push("the model changed");
+    if (changed.some((key) => key !== "context" && key !== "modelId"))
+      reasons.push("the run settings changed");
+  } else return null;
+  return `Your next message will likely start a new ${providerName} session, because ${reasons.join(" and ")}. It will not include the earlier messages unless you select them.`;
+}

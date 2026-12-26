@@ -16,12 +16,14 @@ import type { ChatProviderOption } from "../../src/chat/provider-options";
 import {
   groupConversations,
   isTerminal,
+  sessionForecastText,
   titleFromMessage,
   type ChatApproval,
   type ChatBranch,
   type ChatConversation,
   type ChatMessage,
   type ChatRun,
+  type SessionForecast,
 } from "../../src/chat/view";
 import { Markdown } from "../markdown";
 import {
@@ -640,6 +642,61 @@ export function ChatWorkspace({
       ? `Switching from ${nameOf(lastRun.providerId)} to ${provider.displayName} starts a new ${provider.displayName} session. Native sessions are not shared between providers, and earlier messages are sent only if you select them.`
       : null;
 
+  // The server forecasts whether the next turn keeps the provider session.
+  // The answer is shown only for the selection it was asked for.
+  const forecastProvider = provider?.selectable ? provider.providerId : null;
+  const addedIds = context.choice.add.join(",");
+  const leftOutIds = context.choice.leaveOut.join(",");
+  const forecastKey =
+    branchId && lastRun && !activeRun && forecastProvider && !transition
+      ? [
+          branchId,
+          forecastProvider,
+          lastRun.id,
+          lastRun.state,
+          addedIds,
+          leftOutIds,
+        ].join("|")
+      : null;
+  const [forecast, setForecast] = useState<{
+    key: string;
+    session: SessionForecast;
+  } | null>(null);
+  const contextSettings = context.settings;
+  useEffect(() => {
+    if (!forecastKey || !branchId || !forecastProvider) return;
+    const controller = new AbortController();
+    const query = new URLSearchParams({ providerId: forecastProvider });
+    for (const id of addedIds.split(",").filter(Boolean))
+      query.append("add", id);
+    for (const id of leftOutIds.split(",").filter(Boolean))
+      query.append("leaveOut", id);
+    chatRequest<{ session: SessionForecast }>(
+      "GET",
+      `/api/branches/${branchId}/turns?${query.toString()}`,
+      undefined,
+      controller.signal,
+    )
+      .then((result) => {
+        // A failed forecast shows nothing and never holds up sending.
+        if (result.ok)
+          setForecast({ key: forecastKey, session: result.data.session });
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [
+    forecastKey,
+    branchId,
+    forecastProvider,
+    addedIds,
+    leftOutIds,
+    contextSettings,
+  ]);
+  const sessionNotice =
+    provider && forecastKey && forecast?.key === forecastKey
+      ? sessionForecastText(forecast.session, provider.displayName)
+      : null;
+
   const groups =
     conversations.status === "ready"
       ? groupConversations(conversations.data, new Date())
@@ -1134,6 +1191,9 @@ export function ChatWorkspace({
               <p>Enter sends. Shift+Enter adds a new line.</p>
             )}
             {transition && <p className="composer-transition">{transition}</p>}
+            {sessionNotice && (
+              <p className="composer-transition">{sessionNotice}</p>
+            )}
           </div>
           <details className="provider-detail" id="provider-detail">
             <summary>Provider status</summary>

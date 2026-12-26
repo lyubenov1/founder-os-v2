@@ -143,6 +143,7 @@ export function ContextPicker({
   /** The list was opened or closed. */
   onToggle: () => void;
 }) {
+  const [filter, setFilter] = useState("");
   if (error) return <p className="sent-history">Context: {error}</p>;
   if (!settings) return <p className="sent-history">Loading context…</p>;
 
@@ -176,6 +177,14 @@ export function ContextPicker({
   const over =
     included.length > settings.limits.documents ||
     bytes > settings.limits.bytes;
+  // The filter hides only documents that are not ticked.
+  const wanted = filter.trim().toLowerCase();
+  const listed = others.filter(
+    (d) =>
+      !wanted ||
+      choice.add.includes(d.documentId) ||
+      d.title.toLowerCase().includes(wanted),
+  );
   const toggle = (ids: string[], id: string, on: boolean) =>
     on ? [...ids, id] : ids.filter((entry) => entry !== id);
   const row = (
@@ -221,6 +230,25 @@ export function ContextPicker({
           constraints that do not fit stop the turn.
         </p>
       )}
+      {others.length > 0 && (
+        <>
+          <label>
+            Filter documents by title
+            <input
+              type="search"
+              maxLength={200}
+              value={filter}
+              aria-describedby="context-filter-count"
+              onChange={(event) => setFilter(event.target.value)}
+            />
+          </label>
+          <p id="context-filter-count" role="status">
+            {wanted
+              ? `${listed.length} of ${others.length} other documents shown; ticked ones stay shown.`
+              : ""}
+          </p>
+        </>
+      )}
       <ul role="list">
         {standing.map((item) =>
           row(
@@ -237,7 +265,7 @@ export function ContextPicker({
               })),
           ),
         )}
-        {others.map((d) =>
+        {listed.map((d) =>
           row(
             d.documentId,
             d.title,

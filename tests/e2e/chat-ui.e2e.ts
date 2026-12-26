@@ -600,8 +600,10 @@ test("switching projects keeps conversations and streams apart", async ({
   await page.goto(`${slot.origin}/chat`);
   await expect(page.getByText("No conversations yet.")).toBeVisible();
   const first = page.url();
-  const turn = page.waitForResponse((response) =>
-    response.url().includes("/turns"),
+  const turn = page.waitForResponse(
+    (response) =>
+      response.url().includes("/turns") &&
+      response.request().method() === "POST",
   );
   await send(page, "fixture:long");
   const { runId } = (await (await turn).json()) as { runId: string };

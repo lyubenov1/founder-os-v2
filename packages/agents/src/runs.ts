@@ -19,12 +19,18 @@ import {
 import { and, asc, desc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { createApprovalStore } from "./approvals.js";
-import { contextCompatible } from "./context.js";
+import {
+  contextCompatible,
+  storedManifest,
+  type BuildManifest,
+} from "./context.js";
+import type { ContextManifest } from "./context-plan.js";
 import {
   historyEntry,
   promptWithHistory,
   storedExecutionSchema,
   type MessageStatus,
+  type RunSpec,
   type Tx,
 } from "./conversations.js";
 import { inProject } from "./project-scope.js";
@@ -361,8 +367,8 @@ export type NativeSessionChoice =
   | { status: "new_after_change"; changed: SessionBoundary[] }
   /**
    * The previous turn ended without the provider confirming it: FounderOS
-   * settled it after a stop deadline or a lost worker. It may still be running
-   * in that native session, so the run starts a new one.
+   * settled it after a stop deadline or a lost worker, or ended it before or
+   * instead of calling the provider. The run starts a new session.
    */
   | { status: "new_after_unconfirmed_stop" };
 
@@ -489,18 +495,106 @@ function canonicalJson(value: unknown): string {
 /** The context is compared separately, from the runs' manifests. */
 export type SessionScope = Record<Exclude<SessionBoundary, "context">, unknown>;
 
-function sessionScope(row: RunRow): SessionScope {
-  const execution = storedExecutionSchema.parse(row.execution);
+function sessionScope(run: {
+  billingMode: string;
+  modelId?: string | null;
+  agentVersionId: string;
+  policyVersionId: string;
+  projectId: string | null;
+  execution: unknown;
+}): SessionScope {
+  const execution = storedExecutionSchema.parse(run.execution);
   return {
-    billingMode: row.billingMode,
-    modelId: row.modelId,
-    agentVersionId: row.agentVersionId,
-    policyVersionId: row.policyVersionId,
+    billingMode: run.billingMode,
+    modelId: run.modelId ?? null,
+    agentVersionId: run.agentVersionId,
+    policyVersionId: run.policyVersionId,
     workspaceId: execution.workspaceId,
-    projectId: row.projectId,
+    projectId: run.projectId,
     sandboxDir: execution.sandboxDir,
     tools: execution.tools,
   };
+}
+
+/** What the session rule reads of the turn right before the next one. */
+export type PreviousTurn = {
+  providerId: string;
+  providerSessionId: string | null;
+  nativeTurnEnded: boolean;
+  scope: SessionScope;
+};
+
+/**
+ * Whether the next turn continues the native thread of the turn right before
+ * it on the branch. The claim and the composer's forecast both decide here.
+ * `contextChanged` is asked only when the rest allows the thread.
+ */
+export async function nativeSessionRule(
+  previous: PreviousTurn | undefined,
+  next: { providerId: string; scope: SessionScope },
+  contextChanged: () => Promise<boolean>,
+): Promise<NativeSessionChoice> {
+  if (!previous || previous.providerId !== next.providerId)
+    return { status: "new" };
+  // Refused or failed before a session existed: there is nothing to continue.
+  if (!previous.providerSessionId) return { status: "new" };
+  // The provider did not end the turn itself: a stop, a lost worker, or a
+  // failure or refusal by FounderOS before or instead of the provider call.
+  if (!previous.nativeTurnEnded)
+    return { status: "new_after_unconfirmed_stop" };
+  const changed: SessionBoundary[] = changedBoundaries(
+    previous.scope,
+    next.scope,
+  );
+  if (await contextChanged()) changed.push("context");
+  return changed.length === 0
+    ? { status: "resumed", providerSessionId: previous.providerSessionId }
+    : { status: "new_after_change", changed };
+}
+
+/** The run before `position` on the branch, or the last one without it. */
+async function previousTurn(tx: Tx, branchId: string, position?: number) {
+  const [previous] = await tx
+    .select({ run: runs })
+    .from(runs)
+    .innerJoin(messages, eq(messages.id, runs.userMessageId))
+    .where(
+      and(
+        eq(runs.branchId, branchId),
+        position === undefined ? undefined : lt(messages.position, position),
+      ),
+    )
+    .orderBy(desc(messages.position))
+    .limit(1);
+  return previous?.run;
+}
+
+/** Decides the next turn's session, from the runs and the next manifest. */
+async function chooseNativeSession(
+  tx: Tx,
+  previous: RunRow | undefined,
+  next: { providerId: string; scope: SessionScope },
+  manifest: ContextManifest | null,
+) {
+  return nativeSessionRule(
+    previous && {
+      providerId: previous.providerId,
+      providerSessionId: previous.providerSessionId,
+      nativeTurnEnded: previous.nativeTurnEnded,
+      scope: sessionScope(previous),
+    },
+    next,
+    async () =>
+      !(await contextCompatible(
+        tx,
+        {
+          id: previous!.id,
+          branchId: previous!.branchId!,
+          providerSessionId: previous!.providerSessionId!,
+        },
+        manifest,
+      )),
+  );
 }
 
 /** The boundaries that differ, so a native thread cannot be reused. */
@@ -905,45 +999,12 @@ export function createRunStore(db: Database) {
           // A follow-up turn continues the native thread only of the turn right
           // before it on the branch, and only when nothing that scopes the
           // thread changed. After any other turn the thread is out of date.
-          let nativeSession: NativeSessionChoice = { status: "new" };
-          const [previous] = await tx
-            .select({ run: runs })
-            .from(runs)
-            .innerJoin(messages, eq(messages.id, runs.userMessageId))
-            .where(
-              and(eq(runs.branchId, branchId), lt(messages.position, position)),
-            )
-            .orderBy(desc(messages.position))
-            .limit(1);
-          if (
-            previous?.run.providerSessionId &&
-            previous.run.providerId === claimed.providerId
-          ) {
-            const changed: SessionBoundary[] = changedBoundaries(
-              sessionScope(previous.run),
-              sessionScope(claimed),
-            );
-            if (
-              !(await contextCompatible(
-                tx,
-                {
-                  id: previous.run.id,
-                  branchId,
-                  providerSessionId: previous.run.providerSessionId,
-                },
-                claimed,
-              ))
-            )
-              changed.push("context");
-            nativeSession = !previous.run.nativeTurnEnded
-              ? { status: "new_after_unconfirmed_stop" }
-              : changed.length === 0
-                ? {
-                    status: "resumed",
-                    providerSessionId: previous.run.providerSessionId,
-                  }
-                : { status: "new_after_change", changed };
-          }
+          const nativeSession = await chooseNativeSession(
+            tx,
+            await previousTurn(tx, branchId, position),
+            { providerId: claimed.providerId, scope: sessionScope(claimed) },
+            await storedManifest(tx, claimed.id),
+          );
           const providerSessionId =
             nativeSession.status === "resumed"
               ? nativeSession.providerSessionId
@@ -1011,6 +1072,48 @@ export function createRunStore(db: Database) {
         }
         throw error;
       }
+    },
+
+    /**
+     * A forecast of whether the next turn on the branch would continue its
+     * native session, by the rule the claim applies. It writes nothing. Null
+     * while a turn is in progress or when the context would be refused.
+     */
+    async forecastSession(
+      branchId: string,
+      projectId: string,
+      spec: RunSpec,
+      buildManifest: BuildManifest,
+    ): Promise<NativeSessionChoice | null> {
+      if (!uuidSchema.safeParse(branchId).success) return null;
+      let forecast: NativeSessionChoice | null = null;
+      const discard = new Error("forecast only");
+      try {
+        await db.transaction(async (tx) => {
+          const previous = await previousTurn(tx, branchId);
+          if (previous && !isTerminalRunState(previous.state)) throw discard;
+          const built = await buildManifest(tx, {
+            workspaceId: spec.execution.workspaceId.toLowerCase(),
+            projectId,
+            historyMessageIds: [],
+          });
+          if (built.status !== "built") throw discard;
+          forecast = await chooseNativeSession(
+            tx,
+            previous,
+            {
+              providerId: spec.providerId,
+              scope: sessionScope({ ...spec, projectId }),
+            },
+            built.manifest,
+          );
+          // Rolled back, so building the manifest leaves no trace.
+          throw discard;
+        });
+      } catch (error) {
+        if (error !== discard) throw error;
+      }
+      return forecast;
     },
 
     /**

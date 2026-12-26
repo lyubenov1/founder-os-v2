@@ -17,6 +17,7 @@ import {
   type ChatConversation,
   type RunActivity,
   blockedRunText,
+  sessionForecastText,
 } from "../src/chat/view";
 
 const runId = "00000000-0000-4000-8000-000000000001";
@@ -307,5 +308,28 @@ describe("a refused live run and a refused project", () => {
     expect(
       requestErrorText({ status: 400, code: "history_too_large" }),
     ).toContain("too large");
+  });
+});
+
+describe("session forecast", () => {
+  it("says why a new session will likely start, and nothing otherwise", () => {
+    expect(sessionForecastText(null, "Codex")).toBeNull();
+    expect(sessionForecastText({ status: "resumed" }, "Codex")).toBeNull();
+    expect(sessionForecastText({ status: "new" }, "Codex")).toBe(
+      "Your next message will likely start a new Codex session, because the last turn has no session to continue. It will not include the earlier messages unless you select them.",
+    );
+    expect(
+      sessionForecastText({ status: "new_after_unconfirmed_stop" }, "Codex"),
+    ).toContain(
+      "because the provider did not confirm that the last turn ended.",
+    );
+    expect(
+      sessionForecastText(
+        { status: "new_after_change", changed: ["modelId", "context"] },
+        "Codex",
+      ),
+    ).toContain(
+      "because the marked documents changed or one the session was given is no longer available and the model changed.",
+    );
   });
 });

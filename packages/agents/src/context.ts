@@ -274,10 +274,10 @@ async function holdSettings(tx: Tx, projectId: string) {
 export async function contextCompatible(
   tx: Tx,
   previous: { id: string; branchId: string; providerSessionId: string },
-  next: { id: string },
+  /** The next turn's manifest. */
+  after: ContextManifest | null,
 ) {
   const before = await storedManifest(tx, previous.id);
-  const after = await storedManifest(tx, next.id);
   if (standing(before) !== standing(after)) return false;
   const session = await sessionManifests(
     tx,

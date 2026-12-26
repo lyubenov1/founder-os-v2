@@ -79,6 +79,8 @@ On the Documents page the owner marks documents as constraints or preferences an
 - The worker checks every item again just before the provider starts, and records once what it sent and withheld. If it must withhold a constraint, the run ends before the provider is called.
 - A provider session cannot forget. It continues only while constraints and preferences are the same and nothing it was given has been withdrawn; otherwise the run is refused or a new session starts.
 - A new session gets earlier messages only if the owner selects them: at most 50, and 64 KiB.
+- Before sending, the composer says when the next turn will likely start a new session, and why, by the rule the run applies: a marked document changed, was left out or unmarked, a document given to the session was withdrawn, the model changed, the provider did not confirm that the last turn ended, or the last turn has no session to continue. Nothing is shown in a chat without an earlier turn. It is a forecast; the run decides, and sending never waits for it. A change of provider has its own notice.
+- The chat document list filters by title; ticked documents stay shown.
 - Running a turn again uses the same revisions. Changed or unavailable documents and constraints set since are reported and need confirmation; an unavailable constraint refuses it.
 
 Limits: a document withdrawn after the final check is still sent in that turn. Earlier replies selected as history are not checked, so they may quote a withdrawn document. Quoting documents as data does not stop a model from following text it reads.

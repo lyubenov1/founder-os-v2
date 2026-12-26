@@ -519,6 +519,9 @@ export function createCodexAdapter(config: Config): AgentProvider {
         : {}),
     };
     let runCredentialKey: string | null = null;
+    // The plan token is in the Codex process, and an approved command runs
+    // outside the sandbox, where it can read the token.
+    let denyCommands = false;
     const reject = (failure: ProviderError): RunStartOutcome => ({
       status: "rejected",
       identity,
@@ -905,6 +908,25 @@ export function createCodexAdapter(config: Config): AgentProvider {
             cwd: params.cwd,
           };
         }
+        const denial = codexApprovalResponse(kind, "deny");
+        if (
+          denyCommands &&
+          kind === "command" &&
+          bindable &&
+          denial.status === "ok" &&
+          // At the cap, the request takes the path below, which stops the run.
+          seenRequests.size < 4096 &&
+          connection
+        ) {
+          seenRequests.add(id);
+          await connection.rpc.respond(frame.id, denial.result);
+          yield event("warning", {
+            code: "plan_command_denied",
+            message:
+              "Codex asked to run a command with more access. FounderOS denied it, because with the ChatGPT plan such a command could read the plan's access token.",
+          });
+          return;
+        }
         const supported =
           codexApprovalResponse(kind, "deny").status === "ok" &&
           params.grantRoot == null &&
@@ -1169,6 +1191,7 @@ export function createCodexAdapter(config: Config): AgentProvider {
       }
       const planMode = spawn.mode === "plan";
       runCredentialKey = planMode ? spawn.credentialKey : null;
+      denyCommands = planMode;
       // No run may rely on an earlier run's processes having ended until
       // they are proven gone.
       try {

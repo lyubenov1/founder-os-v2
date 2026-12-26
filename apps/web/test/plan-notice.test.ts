@@ -15,7 +15,8 @@ describe("the plan privacy notice", () => {
     expect(notice(true)).not.toContain("Live chat is off");
     for (const text of [notice(false), notice(true)]) {
       expect(text).toContain("earlier messages of the conversation");
-      expect(text).toContain("can itself use the network");
+      expect(text).toContain("FounderOS denies");
+      expect(text).not.toContain("can itself use the network");
       expect(text).toContain("stays valid until you sign out");
     }
   });

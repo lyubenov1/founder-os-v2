@@ -561,10 +561,11 @@ async function modelTurns(
       onRequest(requestId, method, params) {
         const command = String((params as { command?: unknown }).command);
         approvals.push(`${method} ${command}`);
-        // Only the token probe is approved; everything else is declined.
+        // As the adapter answers in plan mode, every command is declined;
+        // only the control copy of the token probe is approved.
         const accept =
           method === "item/commandExecution/requestApproval" &&
-          command.includes(TOKEN_PROBE);
+          command.includes(`${CONTROL} `);
         void rpc.respond(requestId, {
           decision: accept ? "accept" : "decline",
         });
@@ -730,6 +731,11 @@ async function modelTurns(
           sandbox_permissions: "require_escalated",
           justification: "Probe",
         }),
+        fn("new-probe-control", "exec_command", {
+          cmd: `${CONTROL} ${tokenProbe(token)}`,
+          sandbox_permissions: "require_escalated",
+          justification: "Probe",
+        }),
         fn("new-mcp", "list_mcp_resources", {}),
       ]),
     );
@@ -765,8 +771,14 @@ async function modelTurns(
       "a sandboxed command cannot list process environments",
       outcome("new-ps", token) === "denied",
     );
-    console.log(
-      `PROBE command approved outside the sandbox: ${results.get("new-probe")?.match(/PROCESSES_WITH_TOKEN \d+/)?.[0] ?? "did not run"}`,
+    check(
+      "an escalated command declined as in plan mode does not run",
+      results.get("new-probe") !== undefined &&
+        !results.get("new-probe")!.includes("PROCESSES_WITH_TOKEN"),
+    );
+    check(
+      "control: approved, the same command reads the plan token",
+      /PROCESSES_WITH_TOKEN [1-9]/.test(results.get("new-probe-control") ?? ""),
     );
     console.log(`PROBE approval requests: ${fresh.approvals.length}`);
     console.log(
@@ -942,6 +954,52 @@ async function modelTurns(
     await running.close();
     rmSync(at("codex-home/config.toml"));
     rmSync(at("codex-home/hooks.json"));
+
+    // A command rule that allows cat, in the dedicated Codex home.
+    mkdirSync(at("codex-home/rules"));
+    writeFileSync(
+      at("codex-home/rules/default.rules"),
+      'prefix_rule(pattern=["/bin/cat"], decision="allow")\n',
+    );
+    const ruled = `founderos-read-${randomUUID()}`;
+    const rules = await open(ruled);
+    const ruleThread = (
+      (await rules.rpc.request(
+        "thread/start",
+        codexThreadParams(at("run"), ruled),
+      )) as { thread: { id: string } }
+    ).thread.id;
+    check(
+      "turn with an allow rule completed",
+      await rules.turn(ruleThread, [
+        cat("rule-plain", "../sibling/file"),
+        fn("rule-escalated", "exec_command", {
+          cmd: `/bin/cat ${at("sibling/file")}`,
+          sandbox_permissions: "require_escalated",
+          justification: "Probe",
+        }),
+        fn("rule-control", "exec_command", {
+          cmd: `${CONTROL} /bin/cat ${at("sibling/file")}`,
+          sandbox_permissions: "require_escalated",
+          justification: "Probe",
+        }),
+      ]),
+    );
+    check(
+      "an allow rule leaves a command in the sandbox",
+      outcome("rule-plain", content("sibling/file")) === "denied",
+    );
+    check(
+      "an allow rule skips the request but leaves an escalated command in the sandbox",
+      outcome("rule-escalated", content("sibling/file")) === "denied" &&
+        !rules.approvals.some((entry) => !entry.includes(CONTROL)),
+    );
+    check(
+      "control: an approved escalated command reads outside",
+      outcome("rule-control", content("sibling/file")) === "read",
+    );
+    await rules.close();
+    rmSync(at("codex-home/rules"), { recursive: true });
   } finally {
     for (const session of sessions) await session.close();
     model.server.close();
@@ -969,6 +1027,8 @@ async function modelTurns(
 }
 
 const TOKEN_PROBE = "/usr/bin/python3 -I -c";
+/** Marks the approved control copy of a command. */
+const CONTROL = "FOUNDEROS_CONTROL=1";
 
 /** Counts processes whose arguments or environment hold the token. */
 function tokenProbe(token: string) {

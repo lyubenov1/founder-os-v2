@@ -33,8 +33,9 @@ export function PlanPrivacyNotice({ chatOn }: { chatOn: boolean }) {
           other tools, and whether you approved or denied each action.
         </li>
         <li>
-          Commands that need no approval run without network access. A command
-          you approve runs outside that limit and can itself use the network.
+          Commands run without network access. With the plan, FounderOS denies
+          every request of Codex to run a command with more access, so you are
+          not asked to approve one.
         </li>
         <li>
           Nothing else leaves this computer: workspace files you do not select

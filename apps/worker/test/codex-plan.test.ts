@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -433,4 +433,81 @@ it("resets billing when the plan credential session changes", async () => {
   const second = await provider.health();
   expect(second.billing.status).toBe("unknown");
   expect(second.auth.status).toBe("signed_in");
+});
+
+const turn = { threadId: "thread", turnId: "turn" };
+async function planEvents(frames: unknown[]) {
+  const { provider, request, home } = await setup(
+    () => Promise.resolve(readyToken()),
+    { mode: "replay", threadId: "thread", turnId: "turn", frames },
+  );
+  const started = await provider.execute(request, new AbortController().signal);
+  if (started.status !== "started") throw new Error("Expected a started run.");
+  const log = () => readFile(join(home, "fake-methods.log"), "utf8");
+  return { provider, events: started.events, log };
+}
+
+it("denies a command approval at once in plan mode, and the turn goes on", async () => {
+  const { events, log } = await planEvents([
+    // An escalation with network access is a command request all the same.
+    {
+      id: 1,
+      method: "item/commandExecution/requestApproval",
+      params: {
+        ...turn,
+        itemId: "tool",
+        command: "printenv ACCESS_TOKEN",
+        cwd: "/sandbox",
+        networkApprovalContext: { host: "example.com" },
+      },
+    },
+    "approval",
+    {
+      method: "turn/completed",
+      params: { threadId: "thread", turn: { id: "turn", status: "completed" } },
+    },
+  ]);
+  const all = [];
+  for await (const event of events) all.push(event);
+  expect(all.map((event) => event.type)).not.toContain("approval.requested");
+  expect(all).toContainEqual(
+    expect.objectContaining({
+      type: "warning",
+      payload: expect.objectContaining({
+        code: "plan_command_denied",
+      }) as object,
+    }),
+  );
+  expect(all.at(-1)?.type).toBe("run.completed");
+  expect(await log()).toContain('"result":{"decision":"decline"}');
+  expect(await log()).not.toContain('"accept"');
+});
+
+it("keeps a file change approvable in plan mode", async () => {
+  const { provider, events } = await planEvents([
+    {
+      method: "item/started",
+      params: {
+        ...turn,
+        item: {
+          type: "fileChange",
+          id: "edit",
+          changes: [{ path: "a", kind: { type: "add" }, diff: "x" }],
+        },
+      },
+    },
+    {
+      id: 2,
+      method: "item/fileChange/requestApproval",
+      params: { ...turn, itemId: "edit" },
+    },
+    "approval",
+  ]);
+  for await (const event of events) {
+    if (event.type !== "approval.requested") continue;
+    expect(event.payload.kind).toBe("file_change");
+    await provider.cancel({ runId: event.runId });
+    return;
+  }
+  throw new Error("No file change approval was requested.");
 });

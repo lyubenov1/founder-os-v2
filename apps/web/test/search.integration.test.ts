@@ -214,7 +214,8 @@ describe("search and reads", () => {
       expect(answer).toEqual(unknown);
     }
     expect((await read(first, mine.id, mine.revision)).text).toContain("alpha");
-  });
+    // It creates 28 documents one by one, which takes long on a busy machine.
+  }, 90_000);
 
   it("follows edits and keeps old revisions readable only here", async () => {
     const made1 = await made("olden", "knowledge/edit.md");

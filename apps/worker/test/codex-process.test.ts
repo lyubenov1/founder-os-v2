@@ -54,13 +54,18 @@ async function open(mode: Record<string, unknown>) {
 it("passes only the listed environment to the child", async () => {
   vi.stubEnv("OWNER_SECRET", "private");
   const { close, read } = await open({ mode: "hang", logEnvironment: true });
-  void close();
-  const names = /^environment (.*)$/m
-    .exec(await read("fake-methods.log"))![1]!
-    .split(",")
-    // Added by macOS itself.
-    .filter((name) => name !== "__CF_USER_TEXT_ENCODING");
-  expect(names).toEqual(["CODEX_HOME", "HOME", "LANG", "PATH"]);
+  const closed = close();
+  try {
+    const names = /^environment (.*)$/m
+      .exec(await read("fake-methods.log"))![1]!
+      .split(",")
+      // Added by macOS itself.
+      .filter((name) => name !== "__CF_USER_TEXT_ENCODING");
+    expect(names).toEqual(["CODEX_HOME", "HOME", "LANG", "PATH"]);
+  } finally {
+    // It still writes into the folder that is removed after the test.
+    await closed;
+  }
 });
 
 it("ends a child that ignores a closed input, first with SIGTERM, then SIGKILL", async () => {
@@ -73,8 +78,8 @@ it("ends a child that ignores a closed input, first with SIGTERM, then SIGKILL",
       return false;
     }
   };
+  const closed = close();
   try {
-    void close();
     await vi.waitFor(async () =>
       expect(await read("fake-methods.log")).toContain("SIGTERM"),
     );
@@ -82,6 +87,7 @@ it("ends a child that ignores a closed input, first with SIGTERM, then SIGKILL",
     await vi.waitFor(() => expect(alive()).toBe(false), { timeout: 4_000 });
   } finally {
     if (alive()) process.kill(pid, "SIGKILL");
+    await closed;
   }
 });
 

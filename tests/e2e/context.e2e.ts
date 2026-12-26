@@ -288,9 +288,13 @@ test("the constraint note goes away when it stops being true", async ({
   await page.goto(project.url);
   const summary = page.getByText(/^Context: \d documents?,/);
   const row = page.getByRole("checkbox", { name: /prefs/ });
+  // By keyboard: closing reads the settings again, and a note that appears
+  // moves the page under a second click.
   const reopen = async () => {
-    await summary.click();
-    await summary.click();
+    await summary.press("Enter");
+    await expect(row).toBeHidden();
+    await summary.press("Enter");
+    await expect(row).toBeVisible();
   };
   await summary.click();
   await row.uncheck();

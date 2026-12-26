@@ -3,6 +3,8 @@ import { HistoryPage, type Query } from "../../history-page";
 import { providerNames } from "../../provider-names";
 import { RunDetail } from "./run-detail";
 
+export const metadata = { title: "Run" };
+
 export default async function RunPage({
   params,
   searchParams,

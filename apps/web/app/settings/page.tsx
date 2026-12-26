@@ -51,6 +51,8 @@ const capabilityLabels: Record<CapabilityName, string> = {
   tokenUsage: "Token usage",
 };
 
+export const metadata = { title: "Settings" };
+
 export default async function SettingsPage({
   searchParams,
 }: {

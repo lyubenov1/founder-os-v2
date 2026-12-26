@@ -30,7 +30,7 @@ export function scopedPath(path: string) {
 }
 
 export async function chatRequest<T>(
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "PUT",
   path: string,
   body?: unknown,
   signal?: AbortSignal,

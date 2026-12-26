@@ -328,6 +328,120 @@ test("chat keyboard pass and unknown conversation", async ({ page, slot }) => {
   ).toBeVisible();
 });
 
+test("owner renames a conversation and the name stays", async ({
+  page,
+  slot,
+}) => {
+  await slot.startWorker();
+  await signInAndFinishSetup(page, slot.origin, await slot.issueOwnerCode());
+  await page.goto(`${slot.origin}/chat`);
+  await expect(page.getByText("No conversations yet.")).toBeVisible();
+  await send(page, "fixture:stream");
+  await expectState(replies(page).first(), "Completed");
+  const heading = page.getByRole("heading", { level: 1 });
+  const list = page.getByRole("navigation", { name: "Conversations" });
+  const rename = page.getByRole("button", { name: "Rename" });
+  const name = page.getByRole("textbox", { name: "Name" });
+
+  // Escape cancels and focus returns to the button.
+  await rename.click();
+  await expect(name).toBeFocused();
+  await name.fill("Discarded");
+  await name.press("Escape");
+  await expect(name).toBeHidden();
+  await expect(rename).toBeFocused();
+  await expect(heading).toHaveText("fixture:stream");
+
+  // A failed save keeps the text and says so.
+  await page.route(
+    "**/api/conversations/*",
+    (route) =>
+      route.request().method() === "PUT"
+        ? route.fulfill({ status: 503, body: "{}" })
+        : route.fallback(),
+    { times: 1 },
+  );
+  await rename.click();
+  await name.fill("Launch notes");
+  await name.press("Enter");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "The name was not saved.",
+  );
+  await expect(name).toHaveValue("Launch notes");
+
+  // Enter saves; the list and the heading show the name, and an unsent
+  // message stays in the composer.
+  const composer = page.getByRole("textbox", { name: "Message" });
+  await composer.fill("Unsent draft");
+  await name.click();
+  await name.press("Enter");
+  await expect(name).toBeHidden();
+  await expect(rename).toBeFocused();
+  await expect(heading).toHaveText("Launch notes");
+  await expect(list.getByRole("link", { name: /Launch notes/ })).toBeVisible();
+  await expect(composer).toHaveValue("Unsent draft");
+  await composer.fill("");
+
+  // It keeps the name after another turn and on reload.
+  await send(page, "fixture:stream");
+  await expectState(replies(page).nth(1), "Completed");
+  await page.reload();
+  await expect(heading).toHaveText("Launch notes");
+  await expect(list.getByRole("link", { name: /Launch notes/ })).toBeVisible();
+  await expect(list).not.toContainText("fixture:stream");
+
+  /** Holds the next save until `answer` is called with its reply. */
+  async function holdSave() {
+    let answer!: (status: number) => void;
+    const answered = new Promise<number>((resolve) => (answer = resolve));
+    await page.route(
+      "**/api/conversations/*",
+      async (route) => {
+        if (route.request().method() !== "PUT") return route.fallback();
+        const status = await answered;
+        return status === 200
+          ? route.continue()
+          : route.fulfill({ status, body: "{}" });
+      },
+      { times: 1 },
+    );
+    return answer;
+  }
+
+  // Cancel during a held save, then a failure: the field stays closed.
+  const failLate = await holdSave();
+  await rename.click();
+  await name.fill("Cancelled name");
+  await name.press("Enter");
+  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(name).toBeHidden();
+  failLate(503);
+  await expect(rename).toBeFocused();
+  await page.waitForTimeout(500);
+  await expect(name).toBeHidden();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+  await expect(heading).toHaveText("Launch notes");
+
+  // A late answer after switching the conversation changes nothing there.
+  await page.getByRole("button", { name: "New conversation" }).click();
+  await send(page, "fixture:stream");
+  await expectState(replies(page).first(), "Completed");
+  await expect(heading).toHaveText("fixture:stream");
+  const saveLate = await holdSave();
+  await rename.click();
+  await name.fill("Renamed late");
+  await name.press("Enter");
+  await list.getByRole("link", { name: /Launch notes/ }).click();
+  await expect(heading).toHaveText("Launch notes");
+  await composer.click();
+  saveLate(200);
+  await expect(list.getByRole("link", { name: /Renamed late/ })).toBeVisible();
+  await expect(heading).toHaveText("Launch notes");
+  await expect(name).toBeHidden();
+  await expect(composer).toBeFocused();
+});
+
 test("a hostile reply renders inert and makes no outside request", async ({
   page,
   slot,

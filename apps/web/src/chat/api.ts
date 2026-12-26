@@ -7,7 +7,11 @@ import type {
   ProjectStore,
   RunStore,
 } from "@founderos/agents";
-import { type RunRecord, isTerminalRunState } from "@founderos/agents";
+import {
+  type RunRecord,
+  conversationTitleSchema,
+  isTerminalRunState,
+} from "@founderos/agents";
 import {
   CONTRACT_VERSION,
   providerIdSchema,
@@ -132,7 +136,10 @@ export async function readBody(request: Request, maxBytes = MAX_BODY_BYTES) {
 const uuid = z.uuid();
 
 const createConversationBody = z.strictObject({
-  title: z.string().trim().min(1).max(200).optional(),
+  title: conversationTitleSchema.optional(),
+});
+const renameConversationBody = z.strictObject({
+  title: conversationTitleSchema,
 });
 const createProjectBody = z.strictObject({
   id: uuid,
@@ -414,6 +421,27 @@ export function createChatApi(options: ChatApiOptions) {
         return json(200, {
           conversation: browserConversation(conversation),
           branches: branches.map(browserBranch),
+        });
+      },
+    ),
+
+    renameConversation: route<{ conversationId: string }>(
+      true,
+      async (request, _owner, { conversationId }) => {
+        const input = await body(request, renameConversationBody);
+        if (!input) return failure(400, "invalid_input");
+        const current = await requestScope(request);
+        if (current instanceof Response) return current;
+        const renamed = await options
+          .conversations()
+          .renameConversation(conversationId, current.scope, input.title);
+        if (renamed.status !== "renamed")
+          return failure(
+            statusForConversationRejection[renamed.reason],
+            renamed.reason,
+          );
+        return json(200, {
+          conversation: browserConversation(renamed.conversation),
         });
       },
     ),

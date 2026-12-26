@@ -197,6 +197,7 @@ const cases: Case[] = [
   ["conversations", "GET", chat.listConversations],
   ["conversations", "POST", chat.createConversation, true],
   ["conversations/id", "GET", chat.getConversation],
+  ["conversations/id", "PUT", chat.renameConversation, true],
   ["branches", "POST", chat.createBranch, true],
 ];
 

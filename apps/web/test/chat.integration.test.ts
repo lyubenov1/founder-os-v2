@@ -403,6 +403,10 @@ describe("project scope", () => {
         request("POST", `${path}${query}`, { body: value });
       const responses = await Promise.all([
         api.getConversation(get("/api/c"), params({ conversationId })),
+        api.renameConversation(
+          request("PUT", `/api/c${query}`, { body: { title: "Moved" } }),
+          params({ conversationId }),
+        ),
         api.getBranch(get("/api/b"), params({ branchId })),
         api.createBranch(post("/api/branches", { parentMessageId: messageId })),
         api.startTurn(
@@ -554,6 +558,82 @@ describe("chat API request boundary", () => {
     const unknownBranch = await turn(randomUUID(), "fixture:stream");
     expect(unknownBranch.status).toBe(404);
     expect(await runs.listForBranch(branch.id)).toEqual([]);
+  });
+});
+
+describe("conversation rename", () => {
+  const rename = (conversationId: string, value: unknown) =>
+    api.renameConversation(
+      request("PUT", `/api/conversations/${conversationId}`, {
+        body: value,
+      }),
+      params({ conversationId }),
+    );
+  const titleOf = async (conversationId: string) =>
+    (
+      await body<{ conversation: { title: string } }>(
+        await api.getConversation(
+          request("GET", `/api/conversations/${conversationId}`),
+          params({ conversationId }),
+        ),
+      )
+    ).conversation.title;
+
+  it("keeps the new title after a turn, the last save winning, without moving it", async () => {
+    const older = await conversation();
+    const newer = await conversation();
+    expect(
+      (await rename(older.conversation.id, { title: " First " })).status,
+    ).toBe(200);
+    const last = await rename(older.conversation.id, { title: "Second" });
+    expect(last.status).toBe(200);
+    expect(await body(last)).toMatchObject({
+      conversation: { id: older.conversation.id, title: "Second" },
+    });
+    const listed = await body<{
+      conversations: { id: string; title: string }[];
+    }>(await api.listConversations(request("GET", "/api/conversations")));
+    const ids = listed.conversations.map((item) => item.id);
+    expect(ids.indexOf(newer.conversation.id)).toBeLessThan(
+      ids.indexOf(older.conversation.id),
+    );
+    expect(
+      listed.conversations.find((item) => item.id === older.conversation.id)
+        ?.title,
+    ).toBe("Second");
+    expect((await turn(older.branch.id, "fixture:stream")).status).toBe(202);
+    expect(await titleOf(older.conversation.id)).toBe("Second");
+  });
+
+  it("refuses titles outside the limits, a NUL, extra fields and unknown ids", async () => {
+    const { conversation: made } = await conversation();
+    for (const value of [
+      { title: "" },
+      { title: "   " },
+      { title: "x".repeat(201) },
+      { title: "a\0b" },
+      { title: "Ok", extra: true },
+      {},
+    ]) {
+      const response = await rename(made.id, value);
+      expect(response.status).toBe(400);
+      expect(await body(response)).toMatchObject({
+        error: { code: "invalid_input" },
+      });
+    }
+    expect((await rename(made.id, { title: "x".repeat(200) })).status).toBe(
+      200,
+    );
+    for (const id of [randomUUID(), "not-a-uuid"])
+      expect((await rename(id, { title: "Ok" })).status).toBe(404);
+    expect(await titleOf(made.id)).toBe("x".repeat(200));
+  });
+
+  it("refuses a NUL in a new conversation's title", async () => {
+    const response = await api.createConversation(
+      request("POST", "/api/conversations", { body: { title: "a\0b" } }),
+    );
+    expect(response.status).toBe(400);
   });
 });
 

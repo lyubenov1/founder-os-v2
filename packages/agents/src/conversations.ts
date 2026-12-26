@@ -63,6 +63,13 @@ export type Message = {
 };
 
 const uuidSchema = z.uuid();
+/** A conversation title: 1 to 200 characters after trimming, with no NUL, which the database cannot store. */
+export const conversationTitleSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(200)
+  .refine((value) => !value.includes("\0"));
 const executionSchema = agentRequestSchema.pick({
   workspaceId: true,
   sandboxDir: true,
@@ -287,7 +294,7 @@ export function createConversationStore(db: Database) {
       | { status: "created"; conversation: Conversation; branch: Branch }
       | ConversationRejected
     > {
-      const title = z.string().trim().min(1).max(200).safeParse(input.title);
+      const title = conversationTitleSchema.safeParse(input.title);
       const projectId = uuidSchema.safeParse(input.projectId);
       if (!title.success || !projectId.success)
         return { status: "rejected", reason: "invalid_input" };
@@ -358,6 +365,37 @@ export function createConversationStore(db: Database) {
           ),
         );
       return row ? toConversation(row) : null;
+    },
+
+    /**
+     * Renames a conversation of the project. The last rename wins. The
+     * update time stays, so a rename does not move it in the list.
+     */
+    async renameConversation(
+      id: string,
+      projectId: string,
+      title: string,
+    ): Promise<
+      { status: "renamed"; conversation: Conversation } | ConversationRejected
+    > {
+      const parsed = conversationTitleSchema.safeParse(title);
+      if (!parsed.success)
+        return { status: "rejected", reason: "invalid_input" };
+      if (!uuidSchema.safeParse(id).success)
+        return { status: "rejected", reason: "not_found" };
+      const [row] = await db
+        .update(conversations)
+        .set({ title: parsed.data })
+        .where(
+          and(
+            eq(conversations.id, id),
+            inProject(conversations.projectId, projectId),
+          ),
+        )
+        .returning();
+      return row
+        ? { status: "renamed", conversation: toConversation(row) }
+        : { status: "rejected", reason: "not_found" };
     },
 
     async listBranches(conversationId: string): Promise<Branch[]> {

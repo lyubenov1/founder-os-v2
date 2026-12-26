@@ -191,6 +191,10 @@ test("each page names itself in the browser tab", async ({ page, slot }) => {
     ["/opportunities", "Opportunities"],
     ["/memory", "Knowledge review"],
     ["/onboarding", "Onboarding"],
+    ["/chat", "AI Chat"],
+    ["/runs", "Runs"],
+    ["/approvals", "Approvals"],
+    ["/settings", "Settings"],
   ]) {
     await page.goto(`${slot.origin}${path}`);
     await expect(page).toHaveTitle(`${name} · FounderOS`);

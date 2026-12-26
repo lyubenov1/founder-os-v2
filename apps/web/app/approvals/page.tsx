@@ -3,6 +3,8 @@ import { webDatabase } from "../../src/live-auth";
 import { HistoryPage, type Query } from "../history-page";
 import { ApprovalsWorkspace } from "./approvals-workspace";
 
+export const metadata = { title: "Approvals" };
+
 export default async function ApprovalsPage({
   searchParams,
 }: {

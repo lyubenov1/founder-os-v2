@@ -136,6 +136,30 @@ export function ChatWorkspace({
   const [branching, setBranching] = useState(false);
   const [branchError, setBranchError] = useState("");
   const [announcement, setAnnouncement] = useState("");
+  /** The title being edited, for the conversation it belongs to. */
+  const [renaming, setRenaming] = useState<{
+    /** Which opening of the field this is; an answer of another is dropped. */
+    token: number;
+    conversationId: string;
+    text: string;
+    saving: boolean;
+    error: string;
+  } | null>(null);
+  const renameButton = useRef<HTMLButtonElement>(null);
+  /** The token of the open field, or null when it is closed. */
+  const openRename = useRef<number | null>(null);
+  const renameTokens = useRef(0);
+  const refocusRename = useRef(false);
+  useEffect(() => {
+    openRename.current = null;
+    refocusRename.current = false;
+    setRenaming(null);
+  }, [route.conversationId]);
+  useEffect(() => {
+    if (renaming || !refocusRename.current) return;
+    refocusRename.current = false;
+    renameButton.current?.focus();
+  }, [renaming]);
   const composer = useRef<HTMLTextAreaElement>(null);
   const viewRequest = useRef(0);
   const transcript = useRef<HTMLDivElement>(null);
@@ -530,6 +554,69 @@ export function ChatWorkspace({
     else void loadView(targetBranch, true);
   }
 
+  function startRename(conversationId: string, text: string) {
+    const token = ++renameTokens.current;
+    openRename.current = token;
+    setRenaming({ token, conversationId, text, saving: false, error: "" });
+  }
+
+  function closeRename() {
+    openRename.current = null;
+    refocusRename.current = true;
+    setRenaming(null);
+  }
+
+  async function saveRename(
+    token: number,
+    conversationId: string,
+    text: string,
+  ) {
+    setRenaming({ token, conversationId, text, saving: true, error: "" });
+    const result = await chatRequest<{ conversation: ChatConversation }>(
+      "PUT",
+      `/api/conversations/${conversationId}`,
+      { title: text },
+    );
+    // Only the field that sent the save may change: after Cancel or a switch it stays closed.
+    const current = openRename.current === token;
+    if (!result.ok) {
+      if (!current) return;
+      setRenaming({
+        token,
+        conversationId,
+        text,
+        saving: false,
+        error:
+          result.code === "invalid_input"
+            ? "The name was not saved: use 1 to 200 characters."
+            : `The name was not saved. ${failureText(result)}`,
+      });
+      return;
+    }
+    const saved = result.data.conversation;
+    setDetail((current) =>
+      current.status === "ready" && current.data.conversation.id === saved.id
+        ? {
+            status: "ready",
+            data: { ...current.data, conversation: saved },
+          }
+        : current,
+    );
+    setConversations((current) =>
+      current.status === "ready"
+        ? {
+            status: "ready",
+            data: current.data.map((item) =>
+              item.id === saved.id ? saved : item,
+            ),
+          }
+        : current,
+    );
+    if (!current) return;
+    closeRename();
+    announce("Conversation renamed.");
+  }
+
   function open(next: Route) {
     pinned.current = true;
     setSendError("");
@@ -658,7 +745,74 @@ export function ChatWorkspace({
 
       <section className="chat-pane" aria-labelledby="chat-title">
         <header className="chat-header">
-          <h1 id="chat-title">{title ?? fallbackTitle}</h1>
+          <div>
+            <h1 id="chat-title">{title ?? fallbackTitle}</h1>
+            {renaming && renaming.conversationId === route.conversationId ? (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!renaming.saving)
+                    void saveRename(
+                      renaming.token,
+                      renaming.conversationId,
+                      renaming.text,
+                    );
+                }}
+              >
+                <label>
+                  Name{" "}
+                  <input
+                    value={renaming.text}
+                    size={32}
+                    maxLength={200}
+                    required
+                    autoFocus
+                    onChange={(event) =>
+                      setRenaming({ ...renaming, text: event.target.value })
+                    }
+                    onKeyDown={(event) => {
+                      if (event.key !== "Escape") return;
+                      event.preventDefault();
+                      closeRename();
+                    }}
+                  />
+                </label>{" "}
+                <button
+                  type="submit"
+                  className="secondary-button"
+                  disabled={renaming.saving}
+                >
+                  Save
+                </button>{" "}
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={closeRename}
+                >
+                  Cancel
+                </button>
+                {renaming.error && (
+                  <p className="form-message" role="alert">
+                    {renaming.error}
+                  </p>
+                )}
+              </form>
+            ) : (
+              title !== null &&
+              detail.status === "ready" && (
+                <button
+                  type="button"
+                  className="link-button"
+                  ref={renameButton}
+                  onClick={() =>
+                    startRename(detail.data.conversation.id, title)
+                  }
+                >
+                  Rename
+                </button>
+              )
+            )}
+          </div>
           {branches && branches.length > 1 && branchId && (
             <label className="branch-select">
               <GitBranch size={15} aria-hidden="true" />

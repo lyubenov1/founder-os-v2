@@ -131,7 +131,7 @@ Limit: one web process is assumed. With two, a rejection in one could cross a wr
 - A claimed run is never executed again. The worker holds a 15 second lease; when it lapses, the run becomes `interrupted` with side effects `unknown`.
 - Each Codex turn starts a new App Server process. The stored thread ID carries the session, and is reused only from the turn right before, when the provider confirmed that turn's end and billing, model, scope, sandbox, tools and policy are unchanged.
 - A stop recorded before the provider starts ends the run without starting it, and no document is recorded as sent. Documents can be recorded as sent although nothing was, if a stop arrives during the final check or the provider refuses to start.
-- Conversations, branches, messages and runs cannot be deleted, and run events are append-only. The chat page lists a project's 100 most recent conversations; an older one opens from Runs, if it has a run.
+- Conversations, branches, messages and runs cannot be deleted, and run events are append-only. The chat page lists a project's 100 most recent conversations; an older one opens from Runs, if it has a run. A conversation is named after its first message until the owner renames it; a rename keeps its place in the list, which follows the last turn.
 - Event streams replay stored events, resume by sequence number and then follow new ones. Home and Codex-home paths are redacted from provider text.
 
 An exported run is one JSON file, cut at 2 MiB of events. It leaves out provider session IDs and sign-in data and replaces known local folders by markers. It does **not** search text for secrets: replies, tool output and approvals can hold anything.

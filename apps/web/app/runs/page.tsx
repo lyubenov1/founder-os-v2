@@ -3,6 +3,8 @@ import { providerNames } from "../provider-names";
 import { parseRunFilters } from "../../src/history/view";
 import { RunsList } from "./runs-list";
 
+export const metadata = { title: "Runs" };
+
 export default async function RunsPage({
   searchParams,
 }: {

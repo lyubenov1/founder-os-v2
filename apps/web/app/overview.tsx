@@ -40,6 +40,7 @@ export function Overview({
   data,
   projects,
   projectId,
+  liveChat,
   theme,
 }: {
   runtime: RuntimeSnapshot;
@@ -48,6 +49,7 @@ export function Overview({
   projects: { id: string; name: string }[];
   /** The filter, or all projects without it. */
   projectId?: string;
+  liveChat: boolean;
   theme: ThemePreference;
 }) {
   const status = statusText[runtime.status];
@@ -214,9 +216,9 @@ export function Overview({
           </div>
           <p className="provider-state">Provider status is shown in Settings</p>
           <p>
-            Live chat is off, so no cloud provider receives your prompts or
-            files. With a live provider, selected prompts and context would be
-            sent to it.
+            {liveChat
+              ? "Live chat is allowed. If a provider is connected, it receives the messages you send, with their context and the files it reads."
+              : "Live chat is off, so no cloud provider receives your prompts or files. With a live provider, selected prompts and context would be sent to it."}
           </p>
           <p>
             <a className="provider-link" href="/settings">

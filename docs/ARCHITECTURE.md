@@ -35,7 +35,7 @@ A **workspace** is one Markdown root. A **project** is a scope inside it, with i
 - A conversation and its runs get their project once, and it cannot be changed. The app does not show records that have none.
 - The database refuses to start a run without a project, or one whose request names another workspace. The check is in the database so that an older worker using the upgraded database cannot bypass it.
 
-Live providers have a further limit, because one project's run could read another's files. A live turn is refused, when created and when claimed, while the workspace has more than one open project, and no project can be created while a live run is active. This narrows the exposure but guarantees nothing: a finished run does not prove that the provider process, or a command it started, has exited. The limit exists because [read isolation](PROVIDER_COMPATIBILITY.md#read-isolation) is not verified.
+Live providers have a further limit, because one project's run could read another's files. A live turn is refused, when created and when claimed, while the workspace has more than one open project, and no project can be created while a live run is active. This narrows the exposure but guarantees nothing: a finished run does not prove that the provider process, or a command it started, has exited. It is a second barrier beside [read isolation](PROVIDER_COMPATIBILITY.md#read-isolation).
 
 ## Documents
 
@@ -183,7 +183,7 @@ These bind all changes. Each describes current behavior unless it says "rule". [
 **Provider processes and files**
 
 - Codex runs with an argument array, an allowlisted environment, a dedicated Codex home (the default one is refused), a restricted-read permission profile and on-request approvals.
-- **Read isolation is not verified, so live Codex chat is refused** by the web app and the worker, also with the opt-in flag. A working directory, a read-only flag or an instruction to the model is not a boundary ([read isolation](PROVIDER_COMPATIBILITY.md#read-isolation)).
+- **Live Codex chat is refused** by the web app and the worker, also with the opt-in flag, unless read isolation is recorded as verified for the rules, and by the worker also for any other Codex version or platform and without a ChatGPT plan token. A working directory, a read-only flag or an instruction to the model is not a boundary ([read isolation](PROVIDER_COMPATIBILITY.md#read-isolation)).
 - A run's sandbox must be the branch's own folder beside the workspace. A link, a file or any other path there ends the run before the provider starts.
 - Rule: file access resolves real paths and rejects traversal, link escapes and special files. Subprocesses use argument arrays, an allowlisted executable and a sanitized environment. Another process of the same user can still swap a folder between the check and its use.
 

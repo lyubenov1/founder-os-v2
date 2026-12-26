@@ -114,12 +114,12 @@ This is off by default, and nothing is installed or chosen for you. To use a loc
 
 ## ChatGPT plan connection
 
-**This does not turn on chat.** Live chat needs `FOUNDEROS_CHAT_LIVE_PROVIDERS=1`, and live Codex chat is refused even then, because [read isolation](PROVIDER_COMPATIBILITY.md#read-isolation) is unverified. Sign-in was verified against the live service; model turns, token refresh and sign-out revocation were not ([details](PROVIDER_COMPATIBILITY.md#plan-connection-this-apps-own-sign-in)).
+**Connecting a plan does not turn on chat by itself.** Live chat also needs `FOUNDEROS_CHAT_LIVE_PROVIDERS=1`, which the web app checks when you send a message, and exactly one open project. It runs only with the tested Codex version and platform, and only with this plan connection. What was tested, and the limits you accept by turning it on, are in [provider compatibility](PROVIDER_COMPATIBILITY.md#read-isolation).
 
 OpenAI documents this sign-in for open-source apps and personal projects that run locally. FounderOS is not open source; use it only for your own local installation.
 
 1. Make `python3` available on the `PATH` of the web app and the worker. It holds the lock on the credential files; without it, plan operations fail.
-2. Create two folders for Codex, neither of them your home folder; the Codex home must also be outside `~/.codex`. Then set these for both processes, with absolute paths (`~/` is not accepted here): `FOUNDEROS_CHATGPT_PLAN_DIR`, a directory outside the checkout that the app creates; `FOUNDEROS_CODEX_BIN`, the Codex executable; `FOUNDEROS_CODEX_HOME` and `FOUNDEROS_CODEX_ISOLATED_HOME`, the two folders; and `FOUNDEROS_CODEX_BILLING_MODE=plan`. If a folder is missing, the worker does not start and names the Codex settings.
+2. Create two folders for Codex, neither of them your home folder; the Codex home must also be outside `~/.codex`. Then set these for both processes, with absolute paths (`~/` is not accepted here): `FOUNDEROS_CHATGPT_PLAN_DIR`, a directory outside the checkout that the app creates; `FOUNDEROS_CODEX_BIN`, the native Codex executable of the tested version (the npm package's `codex` command is only a script that starts it); `FOUNDEROS_CODEX_HOME` and `FOUNDEROS_CODEX_ISOLATED_HOME`, the two folders; and `FOUNDEROS_CODEX_BILLING_MODE=plan`. If a folder is missing, the worker does not start and names the Codex settings.
 3. In Settings, choose **Continue with ChatGPT** and allow plan usage in the browser. There is no client secret or registration to create.
 
 The plan directory holds credentials in owner-only files. Never commit or share it. The web app signs in and out; only the worker refreshes tokens, and it passes just the access token to the Codex process. Signing out clears the local tokens, then asks OpenAI to revoke the session; Settings says if that was not confirmed.

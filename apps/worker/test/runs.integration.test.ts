@@ -1173,6 +1173,7 @@ it("continues a Codex thread and sends only selected history to a new branch", a
             // The gate has its own tests; this one needs a turn to run.
             ...codexReadIsolation,
             status: "verified",
+            withoutPlanToken: "verified",
             runtimeVersion: "codex-cli 0.0.0-fake",
             platform: `${process.platform}-${process.arch}`,
           },

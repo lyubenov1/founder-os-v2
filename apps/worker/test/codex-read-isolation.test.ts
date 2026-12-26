@@ -201,13 +201,17 @@ it.each([
 const verified = (runtimeVersion: string): CodexReadIsolation => ({
   ...codexReadIsolation,
   status: "verified",
+  withoutPlanToken: "verified",
   runtimeVersion,
   platform: `${process.platform}-${process.arch}`,
 });
 
 it("refuses a live turn in the worker while isolation is unverified", async () => {
   const { config, request, log } = await setup();
-  const provider = createWorkerCodexProvider(noDatabase, config);
+  const provider = createWorkerCodexProvider(noDatabase, config, {
+    ...codexReadIsolation,
+    status: "unverified",
+  });
   for (const outcome of [
     await provider.execute(request, signal),
     await provider.resume({ ...request, providerSessionId: "thread" }, signal),
@@ -215,6 +219,26 @@ it("refuses a live turn in the worker while isolation is unverified", async () =
     expect(outcome).toMatchObject({
       status: "rejected",
       error: { code: "policy_blocked" },
+    });
+  expect(await log()).toBe("");
+});
+
+it("refuses a live turn without a plan token before Codex starts", async () => {
+  const { config, request, log } = await setup();
+  const provider = createWorkerCodexProvider(noDatabase, config, {
+    ...verified("codex-cli 0.0.0-fake"),
+    withoutPlanToken: codexReadIsolation.withoutPlanToken,
+  });
+  for (const outcome of [
+    await provider.execute(request, signal),
+    await provider.resume({ ...request, providerSessionId: "thread" }, signal),
+  ])
+    expect(outcome).toMatchObject({
+      status: "rejected",
+      error: {
+        code: "policy_blocked",
+        message: expect.stringContaining("plan connection") as string,
+      },
     });
   expect(await log()).toBe("");
 });
@@ -391,7 +415,16 @@ it("allows a turn only for the verified version, platform and rules", () => {
     runtimeVersion: declared.runtimeVersion,
     platform: declared.platform,
   };
-  expect(codexReadIsolation.status).toBe("unverified");
+  // What the published state allows: this Codex, on this platform, with a plan.
+  expect(codexReadIsolation).toMatchObject({
+    status: "verified",
+    runtimeVersion: "codex-cli 0.179.0",
+    platform: "darwin-arm64",
+    withoutPlanToken: "unverified",
+  });
+  expect(
+    codexChatRefusal(running, { ...declared, status: "unverified" }),
+  ).toContain("not verified");
   expect(codexChatRefusal(running, declared)).toBeNull();
   // The web app cannot know what runs and checks the declaration alone.
   expect(codexChatRefusal(undefined, declared)).toBeNull();

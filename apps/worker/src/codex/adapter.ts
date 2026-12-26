@@ -1194,6 +1194,15 @@ export function createCodexAdapter(config: Config): AgentProvider {
         return reject(planBlockedError(spawn.classification));
       }
       const planMode = spawn.mode === "plan";
+      if (!planMode && readIsolation.withoutPlanToken !== "verified") {
+        cleanup();
+        return reject(
+          error(
+            "policy_blocked",
+            "Live Codex chat works only with the ChatGPT plan connection in Settings. It is not verified with Codex's own sign-in or an API key.",
+          ),
+        );
+      }
       runCredentialKey = planMode ? spawn.credentialKey : null;
       denyCommands = planMode;
       // No run may rely on an earlier run's processes having ended until

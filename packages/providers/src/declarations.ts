@@ -50,10 +50,10 @@ function unverified(
  * Reconciled with the live lifecycle runs on codex-cli 0.174.0. The
  * authorized worker smoke on 0.176.0 re-verified streaming, native threads
  * and resume, interruption and command-approval denial; the other live
- * evidence is from 0.174.0. Every live model turn used the native Codex
- * ChatGPT sign-in in an isolated Codex home. FounderOS's own plan
- * connection is built and its sign-in was verified live,
- * but no turn has run over it. See docs/PROVIDER_COMPATIBILITY.md.
+ * evidence is from 0.174.0. Those turns used the native Codex ChatGPT sign-in
+ * in an isolated Codex home. The acceptance on 0.179.0 used FounderOS's own
+ * plan connection: streaming, native threads, resume, interruption, file
+ * approval, tools and token usage. See docs/PROVIDER_COMPATIBILITY.md.
  */
 const codexCapabilities: CapabilitySet = {
   streaming: supported([
@@ -128,17 +128,17 @@ const codexCapabilities: CapabilitySet = {
   ]),
 };
 
-/** The opt-in worker adapter passed the authorized live smoke on 0.176.0. */
+/** The opt-in worker adapter passed the live acceptance on 0.179.0. */
 export const codexAppServerDeclaration: ProviderDeclaration = {
   contractVersion: CONTRACT_VERSION,
   providerId: "codex-app-server",
   displayName: "Codex App Server",
   availability: { status: "available" },
-  runtime: { name: "codex-cli", version: "0.176.0" },
+  runtime: { name: "codex-cli", version: "0.179.0" },
   // Documented routes. Neither is enabled until the owner configures it.
   billingModes: ["plan", "api"],
   capabilities: codexCapabilities,
-  lastVerifiedAt: "2026-12-11",
+  lastVerifiedAt: "2026-12-26",
 };
 
 const claudeDeferred: CapabilityState = {

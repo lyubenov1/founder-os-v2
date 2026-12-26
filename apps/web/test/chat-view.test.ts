@@ -205,8 +205,9 @@ describe("chatProviderOptions", () => {
     ]);
     expect(off.every((option) => !option.selectable)).toBe(true);
     expect(off[0]).toMatchObject({ status: "Off", health: "Not checked" });
-    // Not the opt-in, which would change nothing.
-    expect(off[0]!.detail).toContain("not verified");
+    // No "Using ChatGPT plan" while live chat is off.
+    expect(off[0]).toMatchObject({ billingMode: null, usageUrl: null });
+    expect(off[0]!.detail).toContain("FOUNDEROS_CHAT_LIVE_PROVIDERS=1");
     expect(off[1]!.detail).toContain("not supported yet");
     expect(off[1]).toMatchObject({ status: "Deferred", selectable: false });
 
@@ -225,16 +226,12 @@ describe("chatProviderOptions", () => {
       fixtureEnabled: false,
       liveProvidersEnabled: true,
     });
-    // Opting in does not offer Codex while its read isolation is unverified.
     expect(live[0]).toMatchObject({
-      selectable: false,
-      status: "Off",
+      selectable: true,
+      status: "Selectable",
       health: "Not checked",
-      billingMode: null,
-      // No "Using ChatGPT plan" while live chat is off.
-      usageUrl: null,
+      billingMode: "ChatGPT plan",
     });
-    expect(live[0]!.detail).toContain("not verified");
     expect(live[1]!.selectable).toBe(false);
     for (const option of [...off, ...fixture, ...live])
       expect(option.status).not.toMatch(/working|healthy|connected/i);

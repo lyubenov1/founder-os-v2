@@ -81,8 +81,8 @@ export async function lockWorkspace(
 }
 
 /**
- * Provider read isolation is unverified, so a live provider could read across
- * projects. It is refused while the workspace has more than one open project.
+ * A second barrier beside the provider's read rules, so that a live provider
+ * cannot read across projects. It is refused while the workspace has more than one open project.
  */
 export async function liveRunsBlocked(
   source: Pick<Database, "select">,

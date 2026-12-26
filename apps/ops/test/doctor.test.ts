@@ -1,4 +1,3 @@
-import { codexChatRefusal } from "@founderos/providers";
 import { localWebConfig } from "@founderos/security";
 import { describe, expect, it } from "vitest";
 import {
@@ -123,7 +122,8 @@ describe("staticChecks", () => {
     ]);
     expect(checks.every((check) => check.status === "info")).toBe(true);
     expect(providers[0]!.detail).toContain("not checked here");
-    expect(providers[0]!.detail).toContain(codexChatRefusal());
+    // Whether this Codex would run is known only when it runs.
+    expect(providers[0]!.detail).not.toContain("Live Codex chat is off");
     expect(providers[1]!.detail).toBe(
       "Claude integration is not supported yet.",
     );

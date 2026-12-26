@@ -15,8 +15,8 @@ FounderOS is a local-first application that runs on your own machine. Today it p
 
 ## Status
 
-- **Chat works only with the built-in test provider today**, which replays scripted answers. No AI model answers yet.
-- **Live Codex chat is disabled.** It is not verified that Codex can read only the run's directory, and no setting turns that check off. See [read isolation](docs/PROVIDER_COMPATIBILITY.md#read-isolation). Claude is not supported yet.
+- **Chat with an AI model is off until you turn it on.** It works with Codex and your own ChatGPT plan, and was tested only with codex-cli 0.179.0 on a Mac with Apple silicon; anything else is refused. The [steps](docs/LOCAL_DEVELOPMENT.md#chatgpt-plan-connection) say how. The built-in test provider replays scripted answers and needs no account.
+- Codex can read only the run's own directory and system folders, with the [limits listed there](docs/PROVIDER_COMPATIBILITY.md#read-isolation). Live chat works only while the workspace has one project. Claude is not supported yet.
 - Remote inference sends your prompts and any included context to the provider.
 - This project is not affiliated with or endorsed by OpenAI or Anthropic. Codex, ChatGPT and Claude are their owners' trademarks.
 

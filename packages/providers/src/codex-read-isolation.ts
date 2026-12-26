@@ -32,26 +32,27 @@ export type CodexReadIsolation = {
   /** `process.platform` and `process.arch`, as `darwin-arm64`. */
   readonly platform: string;
   readonly configuration: string;
-  /** What was shown on that runtime and platform, without a model turn. */
+  /** Whether live turns were also shown with Codex's own sign-in or an API key. */
+  readonly withoutPlanToken: "verified" | "unverified";
+  /** What was shown on that runtime and platform. */
   readonly shown: readonly string[];
-  /** What no check without a model turn can show. */
   readonly notShown: readonly string[];
 };
 
 export const codexReadIsolation: CodexReadIsolation = {
-  status: "unverified",
+  status: "verified",
   runtimeVersion: "codex-cli 0.179.0",
   platform: "darwin-arm64",
   configuration: CODEX_READ_RULES,
-  /** Tool calls came from a fake model on 127.0.0.1, which is no live evidence. */
+  withoutPlanToken: "unverified",
   shown: [
     "Sandboxed commands cannot read outside the run directory and the platform paths",
     "A new thread reports the requested profile and workspace root",
     "Scripted tool calls of a new and of a resumed thread obey the profile: shell, JavaScript tool, image viewer, patch reading and sub-agents",
+    "With a plan token, the shell commands and image viewer of a real model obey the profile, in new and resumed threads",
   ],
   notShown: [
-    "Tool calls that a real model makes obey the profile",
-    "A thread resumed in a live run keeps the profile",
+    "Tools that no live turn used, such as patch reading by a real model",
     "Whether --disable apps stops the apps server under a native ChatGPT sign-in",
   ],
 };
@@ -69,6 +70,7 @@ export function codexRuntimeVersion(userAgent: string): string | null {
  * Why a live Codex chat turn must not start, or null when it may. `running`
  * is what would execute the turn; a caller that cannot know it (the web app)
  * omits it and checks the declaration alone.
+ * A turn without a plan token is refused separately, by the worker.
  */
 export function codexChatRefusal(
   running?: { runtimeVersion: string | null; platform: string },

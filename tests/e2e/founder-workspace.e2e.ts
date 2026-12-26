@@ -278,7 +278,7 @@ test("owner can use the empty workspace without a provider", async ({
     await expect(codex.getByText(/isolated process home/)).toBeVisible();
     await expect(
       codex.getByText(
-        /^Live Codex chat is off: .* No setting or sign-in on this page turns it on\.$/,
+        /^Live chat providers are off\. Set FOUNDEROS_CHAT_LIVE_PROVIDERS=1 .* No setting or sign-in on this page turns it on\.$/,
       ),
     ).toBeVisible();
     await expect(

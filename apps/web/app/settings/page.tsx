@@ -13,7 +13,7 @@ import {
 import { readThemePreference } from "../../src/theme-preference";
 import { pageOwner } from "../page-owner";
 import { WorkspaceShell } from "../workspace-shell";
-import { codexChatOn } from "../../src/chat/page-providers";
+import { pageProviderOptions } from "../../src/chat/page-providers";
 import { pageProjects } from "../../src/page-projects";
 import { PlanPrivacyNotice } from "./plan-privacy-notice";
 import { PlanSignOut } from "./plan-sign-out";
@@ -75,8 +75,11 @@ export default async function SettingsPage({
   const outcome = (await searchParams).codexPlan;
   // Unknown projects count as off: the chat page could not offer chat either.
   const scope = await pageProjects().catch(() => undefined);
-  const chatOn =
-    scope !== undefined && codexChatOn(scope?.projects.length ?? 0);
+  const codexOption = pageProviderOptions(scope?.projects.length ?? 0).find(
+    (option) => option.providerId === "codex-app-server",
+  );
+  const chatOn = scope !== undefined && codexOption?.selectable === true;
+  const chatOff = chatRefusal ?? (chatOn ? null : codexOption?.detail);
   const outcomeMessage =
     outcome === "connected"
       ? `${planOutcomeMessages.connected} ${chatOn ? "Live chat is on." : "Live chat is off, so nothing uses the plan yet."}`
@@ -147,10 +150,10 @@ export default async function SettingsPage({
               {"reason" in declaration.availability && (
                 <p>{declaration.availability.reason}</p>
               )}
-              {declaration.providerId === "codex-app-server" && chatRefusal && (
+              {declaration.providerId === "codex-app-server" && chatOff && (
                 <p>
-                  <strong>{chatRefusal}</strong> No setting or sign-in on this
-                  page turns it on.
+                  <strong>{chatOff}</strong> No setting or sign-in on this page
+                  turns it on.
                 </p>
               )}
               <dl className="provider-facts">

@@ -119,6 +119,7 @@ async function setup(
     readIsolation: {
       ...codexReadIsolation,
       status: "verified",
+      withoutPlanToken: "verified",
       runtimeVersion: "codex-cli 0.0.0-fake",
       platform: `${process.platform}-${process.arch}`,
     },

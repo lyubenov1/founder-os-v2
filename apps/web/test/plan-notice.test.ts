@@ -21,14 +21,16 @@ describe("the plan privacy notice", () => {
     }
   });
 
-  it("follows the chat page, which keeps live Codex chat refused", () => {
+  it("follows the chat page, which needs the opt-in and a single project", () => {
+    // The opt-in is not set here.
     expect(codexChatOn(1)).toBe(false);
-    for (const count of [1, 2]) {
-      const codex = pageProviderOptions(count, {
+    const selectable = (projects: number, liveProvidersEnabled: boolean) =>
+      pageProviderOptions(projects, {
         fixtureEnabled: true,
-        liveProvidersEnabled: true,
-      }).find((option) => option.providerId === "codex-app-server");
-      expect(codex?.selectable).toBe(false);
-    }
+        liveProvidersEnabled,
+      }).find((option) => option.providerId === "codex-app-server")?.selectable;
+    expect(selectable(1, true)).toBe(true);
+    expect(selectable(1, false)).toBe(false);
+    expect(selectable(2, true)).toBe(false);
   });
 });

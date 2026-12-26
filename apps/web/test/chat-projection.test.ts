@@ -178,16 +178,12 @@ describe("chat run configuration", () => {
     expect(
       chooseProvider("codex-app-server", { fixtureEnabled: true }).status,
     ).toBe("unavailable");
-    // The opt-in alone is not enough while read isolation is unverified.
     expect(
       chooseProvider("codex-app-server", {
         fixtureEnabled: false,
         liveProvidersEnabled: true,
       }),
-    ).toMatchObject({
-      status: "unavailable",
-      reason: expect.stringContaining("not verified") as string,
-    });
+    ).toMatchObject({ status: "usable", billingMode: "plan" });
     expect(liveProvidersEnabled({})).toBe(false);
     expect(liveProvidersEnabled({ FOUNDEROS_CHAT_LIVE_PROVIDERS: "1" })).toBe(
       true,

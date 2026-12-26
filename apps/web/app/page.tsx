@@ -1,5 +1,6 @@
 import { workerHealth } from "@founderos/worker/health";
 import { redirect } from "next/navigation";
+import { codexChatOn } from "../src/chat/page-providers";
 import { webDatabase } from "../src/live-auth";
 import { readThemePreference } from "../src/theme-preference";
 import { pageOwner } from "./page-owner";
@@ -55,6 +56,7 @@ export default async function Home({
       data={data}
       projects={projects.map(({ id, name }) => ({ id, name }))}
       projectId={projectId}
+      liveChat={available !== null && codexChatOn(projects.length)}
       theme={theme}
     />
   );

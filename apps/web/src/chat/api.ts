@@ -257,7 +257,7 @@ function sessionChoice(
 }
 
 export const liveIsolationMessage =
-  "Live providers are off while this workspace has more than one project: provider read isolation is not verified.";
+  "Live providers are off while this workspace has more than one project.";
 
 const unregistered = () =>
   failure(503, "workspace_unregistered", {

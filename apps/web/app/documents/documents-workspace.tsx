@@ -12,7 +12,7 @@ import {
 } from "../../src/documents/client";
 import { ContextSettingsPanel } from "./context-settings";
 import { MarkdownPreview } from "./markdown-preview";
-import type { Project } from "../use-projects";
+import { useProjects } from "../use-projects";
 
 /** What the editor shows: a stored document, or a file not yet created. */
 type Target = {
@@ -60,9 +60,11 @@ export function DocumentsWorkspace({
 }: {
   initialProjectId?: string;
 }) {
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [projectId, setProjectId] = useState(initialProjectId);
+  const { projects, projectId, setProjectId, projectsFailed, loadProjects } =
+    useProjects(initialProjectId);
   const [list, setList] = useState<DocumentList | null>(null);
+  /** Why the list could not be loaded. */
+  const [listError, setListError] = useState("");
   const [editor, setEditor] = useState<Editor | null>(null);
   const [viewed, setViewed] = useState<{ seq: number; content: string }>();
   const [newPath, setNewPath] = useState("");
@@ -71,31 +73,33 @@ export function DocumentsWorkspace({
   const [busy, setBusy] = useState(false);
   const [openings, setOpenings] = useState(0);
   const editorHeading = useRef<HTMLHeadingElement>(null);
+  /** Answers about another project, or an earlier opening, are dropped. */
+  const selected = useRef(projectId);
+  const opening = useRef(0);
+  const here = () => selected.current === projectId;
+
+  useEffect(() => {
+    selected.current = projectId;
+  }, [projectId]);
 
   // The editor is below the lists, so opening a document goes to it.
   useEffect(() => {
     if (openings > 0) editorHeading.current?.focus();
   }, [openings]);
 
-  const query = projectId ? `?project=${projectId}` : "";
+  const query = `?project=${projectId}`;
 
   const load = useCallback(async () => {
+    if (!projectId) return null;
     const result = await documentRequest<DocumentList>(
       "GET",
-      `/api/documents${query}`,
+      `/api/documents?project=${projectId}`,
     );
+    if (selected.current !== projectId) return null;
+    setListError(result.ok ? "" : documentErrorText(result.error.code));
     if (result.ok) setList(result.data);
-    else setMessage(documentErrorText(result.error.code));
     return result.ok ? result.data : null;
-  }, [query]);
-
-  useEffect(() => {
-    void documentRequest<{ projects: Project[] }>("GET", "/api/projects").then(
-      (result) => {
-        if (result.ok) setProjects(result.data.projects);
-      },
-    );
-  }, []);
+  }, [projectId]);
 
   useEffect(() => {
     // Loading sets state only after the request answers.
@@ -134,6 +138,7 @@ export function DocumentsWorkspace({
       "GET",
       `/api/documents/${id}${query}`,
     );
+    if (!here()) return null;
     if (result.ok) return result.data;
     setMessage(documentErrorText(result.error.code));
     return null;
@@ -160,6 +165,7 @@ export function DocumentsWorkspace({
     setMessage("");
     setViewed(undefined);
     setRenameTo(target.path);
+    const ticket = ++opening.current;
     if (!target.id) {
       setEditor({
         target,
@@ -174,7 +180,7 @@ export function DocumentsWorkspace({
       return;
     }
     const found = await detail(target.id);
-    if (!found) return;
+    if (!found || ticket !== opening.current) return;
     const content = found.content ?? "";
     setEditor((previous) => ({
       target,
@@ -191,7 +197,7 @@ export function DocumentsWorkspace({
     if (keep === undefined) setOpenings((count) => count + 1);
   }
 
-  async function act(work: () => Promise<void>) {
+  async function act(work: () => Promise<unknown>) {
     setBusy(true);
     setMessage("");
     await work();
@@ -224,11 +230,12 @@ export function DocumentsWorkspace({
     keep: string,
   ) {
     await load();
+    if (!here()) return;
     await show(
       { ...current.target, id: document.id, path: relativePath(document) },
       keep,
     );
-    setMessage(note);
+    if (here()) setMessage(note);
   }
 
   async function save(current: Editor, expected: string | null) {
@@ -244,6 +251,7 @@ export function DocumentsWorkspace({
         ? { content: text, expectedRevision: expected }
         : { scope: target.scope, path: target.path, content: text },
     );
+    if (!here()) return;
     if (result.ok) {
       await opened(current, result.data.document, "Saved.", text);
       return;
@@ -260,6 +268,7 @@ export function DocumentsWorkspace({
         relativePath(document) === target.path,
     );
     const existing = found && (await detail(found.id));
+    if (!here()) return;
     if (!existing) {
       setMessage(documentErrorText("exists"));
       return;
@@ -282,6 +291,7 @@ export function DocumentsWorkspace({
       `/api/documents/${current.target.id}/rename${query}`,
       { to: renameTo, expectedRevision: current.revision },
     );
+    if (!here()) return;
     if (result.ok) {
       await opened(current, result.data.document, "Renamed.", current.saved);
     } else refuse(result.error, current);
@@ -292,19 +302,23 @@ export function DocumentsWorkspace({
       "GET",
       `/api/documents/${id}/revisions/${seq}${query}`,
     );
+    if (!here()) return;
     if (result.ok) setViewed({ seq, content: result.data.content });
     else setMessage(documentErrorText(result.error.code));
   }
 
+  /** Whether the command succeeded for the project still shown. */
   async function command(path: string, body: unknown, note: string) {
     const result = await documentRequest("POST", `${path}${query}`, body);
     await load();
+    if (!here()) return false;
     if (result.ok) setMessage(note);
     else if (result.error.reasons?.length) {
       setMessage(
         `Still in conflict: ${result.error.reasons.join(", ").replaceAll("_", " ")}. Change the files, then resolve again.`,
       );
     } else setMessage(documentErrorText(result.error.code));
+    return result.ok;
   }
 
   const project = projects.find((entry) => entry.id === list?.projectId);
@@ -369,16 +383,32 @@ export function DocumentsWorkspace({
         <p role="alert">The last scan failed. Reindex to try again.</p>
       )}
 
+      {projectsFailed && (
+        <p role="alert">
+          The projects could not be loaded.{" "}
+          <button
+            type="button"
+            className="link-button"
+            onClick={() => void loadProjects()}
+          >
+            Retry
+          </button>
+        </p>
+      )}
+
       <section className="panel detail-panel" aria-labelledby="files-heading">
         <h2 id="files-heading">Files</h2>
         <label>
           Project{" "}
           <select
-            value={list?.projectId ?? ""}
+            value={projectId}
             onChange={(event) => {
               if (!mayLeave()) return;
+              selected.current = event.target.value;
               setEditor(null);
               setList(null);
+              setListError("");
+              setMessage("");
               setProjectId(event.target.value);
               // Keeps the address and the sidebar links on this project.
               window.history.replaceState(
@@ -395,29 +425,45 @@ export function DocumentsWorkspace({
             ))}
           </select>
         </label>
-        <ul className="document-list">
-          {[...slots, ...others].map((target) => (
-            <li key={target.id ?? target.path}>
-              <button
-                type="button"
-                className="link-button"
-                disabled={!list || target.state === "in conflict"}
-                onClick={() => {
-                  if (mayLeave()) void show(target);
-                }}
-              >
-                {target.title}
-              </button>{" "}
-              <code>{target.path}</code>
-              {target.state ? (
-                <span> · {target.state}</span>
-              ) : (
-                !target.id && <span> · not created</span>
-              )}
-              {indexNote(target.id)}
-            </li>
-          ))}
-        </ul>
+        {listError && (
+          <p role="alert">
+            {listError}{" "}
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => void load()}
+            >
+              Retry
+            </button>
+          </p>
+        )}
+        {!list ? (
+          !listError && !projectsFailed && <p>Loading…</p>
+        ) : (
+          <ul className="document-list">
+            {[...slots, ...others].map((target) => (
+              <li key={target.id ?? target.path}>
+                <button
+                  type="button"
+                  className="link-button"
+                  disabled={target.state === "in conflict"}
+                  onClick={() => {
+                    if (mayLeave()) void show(target);
+                  }}
+                >
+                  {target.title}
+                </button>{" "}
+                <code>{target.path}</code>
+                {target.state ? (
+                  <span> · {target.state}</span>
+                ) : (
+                  !target.id && <span> · not created</span>
+                )}
+                {indexNote(target.id)}
+              </li>
+            ))}
+          </ul>
+        )}
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -552,16 +598,20 @@ export function DocumentsWorkspace({
                 type="button"
                 className="secondary-button"
                 disabled={busy}
-                onClick={() =>
+                onClick={() => {
+                  if (!mayLeave()) return;
                   void act(async () => {
-                    await command(
-                      `/api/documents/${editor.target.id}/exclude`,
-                      undefined,
-                      "Excluded. The file is kept.",
-                    );
-                    setEditor(null);
-                  })
-                }
+                    // The editor stays open if the file is still searched.
+                    if (
+                      await command(
+                        `/api/documents/${editor.target.id}/exclude`,
+                        undefined,
+                        "Excluded. The file is kept.",
+                      )
+                    )
+                      setEditor(null);
+                  });
+                }}
               >
                 Exclude from search
               </button>

@@ -185,6 +185,39 @@ test("typed text survives other decisions and a changed source", async ({
   await expect(page.getByText("Proposal created.")).toBeVisible();
 });
 
+test("typed text is not dropped without a question", async ({ page, slot }) => {
+  const { list, from, second, text, item, propose } = await setUp(page, slot);
+  await propose("First");
+  await propose("Other");
+
+  // Opening another proposal asks before an edit is dropped.
+  await page.goto(list);
+  await item("First").click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await text.fill("Edited, not saved.");
+  page.once("dialog", (dialog) => void dialog.dismiss());
+  await item("Other").click();
+  await expect(text).toHaveValue("Edited, not saved.");
+
+  // So does another project.
+  const project = page.getByLabel("Project");
+  const chosen = await project.inputValue();
+  page.once("dialog", (dialog) => void dialog.dismiss());
+  await project.selectOption(second);
+  await expect(text).toHaveValue("Edited, not saved.");
+  await expect(project).toHaveValue(chosen);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await item("Other").click();
+  await expect(text).toBeHidden();
+
+  // And for a new proposal.
+  await page.goto(from);
+  await text.fill("Typed by the owner.");
+  page.once("dialog", (dialog) => void dialog.dismiss());
+  await project.selectOption(second);
+  await expect(text).toHaveValue("Typed by the owner.");
+});
+
 test("the list is of the chosen project, or says it could not be read", async ({
   page,
   slot,

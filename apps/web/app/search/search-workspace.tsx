@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   documentErrorText,
   documentRequest,
@@ -45,8 +45,15 @@ export function SearchWorkspace({
   } | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const openedHeading = useRef<HTMLHeadingElement>(null);
   /** Answers to anything but the latest request are dropped. */
   const latest = useRef(0);
+
+  // The document opens below the results, so the keyboard goes to it.
+  useEffect(() => {
+    if (opened) openedHeading.current?.focus();
+  }, [opened]);
 
   function clear() {
     latest.current += 1;
@@ -54,6 +61,7 @@ export function SearchWorkspace({
     setOpened(null);
     setMessage("");
     setBusy(false);
+    setOpening(false);
   }
 
   async function search(offset: number) {
@@ -86,11 +94,13 @@ export function SearchWorkspace({
     const ticket = latest.current;
     setOpened(null);
     setMessage("");
+    setOpening(true);
     const response = await documentRequest<DocumentDetail>(
       "GET",
       `/api/documents/${result.documentId}?project=${projectId}&revision=${result.revision}`,
     );
     if (ticket !== latest.current) return;
+    setOpening(false);
     const content = response.ok ? response.data.content : null;
     if (content !== null) setOpened({ result, content });
     else setMessage("This document is no longer available. Search again.");
@@ -100,11 +110,14 @@ export function SearchWorkspace({
     <div className="onboarding documents">
       <div className="page-heading">
         <h1>Search</h1>
-        <p>
-          {found?.mode === "hybrid"
-            ? "Searching by words and by meaning."
-            : "Text search only: it finds the words you type, not similar meanings."}
-        </p>
+        {/* The mode is known only from an answer. */}
+        {found && (
+          <p>
+            {found.mode === "hybrid"
+              ? "Searching by words and by meaning."
+              : "Text search only: it finds the words you type, not similar meanings."}
+          </p>
+        )}
         {found?.reason && (
           <p>
             {WHY_TEXT_ONLY[found.reason]}
@@ -204,11 +217,13 @@ export function SearchWorkspace({
       <p className="form-message" role="status">
         {busy
           ? "Searching…"
-          : message ||
-            (found &&
-              (found.total === 0
-                ? "No matches."
-                : `${count(found.total, "matching passage", "matching passages")}.`))}
+          : opening
+            ? "Opening the document…"
+            : message ||
+              (found &&
+                (found.total === 0
+                  ? "No matches."
+                  : `${count(found.total, "matching passage", "matching passages")}.`))}
       </p>
       {found && found.index.pending > 0 && (
         <p role="alert">
@@ -288,7 +303,17 @@ export function SearchWorkspace({
           className="panel detail-panel"
           aria-labelledby="opened-heading"
         >
-          <h2 id="opened-heading">{opened.result.title}</h2>
+          <h2 id="opened-heading" ref={openedHeading} tabIndex={-1}>
+            {opened.result.title}
+          </h2>
+          <p>
+            <a
+              className="provider-link"
+              href={`/documents?project=${projectId}&document=${opened.result.documentId}`}
+            >
+              Open in Documents
+            </a>
+          </p>
           <h3>Matching passage</h3>
           <pre className="search-passage">
             {opened.content.slice(opened.result.start, opened.result.end)}

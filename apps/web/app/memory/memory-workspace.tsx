@@ -56,6 +56,13 @@ export function MemoryWorkspace({
   const selected = useRef(projectId);
   /** Names the open form, so a repeated request is stored once. */
   const newId = useRef<string>(undefined);
+  /** Which open form holds changes that are not sent yet. */
+  const typed = useRef({ create: false, version: false });
+
+  /** Asks before typed text would be dropped. */
+  const mayDrop = (...forms: ("create" | "version")[]) =>
+    !forms.some((form) => typed.current[form]) ||
+    window.confirm("Discard your unsaved text?");
 
   const fail = (part: keyof typeof failed, value: boolean) =>
     setFailed((now) => ({ ...now, [part]: value }));
@@ -124,11 +131,13 @@ export function MemoryWorkspace({
     setChanged("");
     fail("source", false);
     newId.current = undefined;
+    typed.current.create = false;
     window.history.replaceState(null, "", `/memory?project=${projectId}`);
   }
 
   async function open(id: string) {
     const ticket = ++latest.current;
+    typed.current.version = false;
     setEditing(false);
     setNewer("");
     const result = await knowledgeRequest<ProposalDetail>(projectId, `/${id}`);
@@ -150,7 +159,10 @@ export function MemoryWorkspace({
     // The answer is about a project that is no longer shown.
     if (selected.current !== projectId) return result;
     setMessage(result.ok ? done : knowledgeErrorText(result.code));
-    if (result.ok) setEditing(false);
+    if (result.ok) {
+      typed.current.version = false;
+      setEditing(false);
+    }
     setRefresh((count) => count + 1);
     const shown = result.ok ? result.data.id : id;
     // A refused edit keeps the form and what was typed in it.
@@ -213,8 +225,10 @@ export function MemoryWorkspace({
   function act(current: ProposalDetail, action: Action, reason: string) {
     const base = `/${current.id}`;
     const { id, version } = current;
-    if (action === "edit") setEditing(true);
-    else if (action === "approve")
+    if (action === "edit") {
+      typed.current.version = false;
+      setEditing(true);
+    } else if (action === "approve")
       void send(
         `${base}/decision`,
         {
@@ -344,6 +358,7 @@ export function MemoryWorkspace({
             }}
             onSubmit={(draft) => void create(draft, source, quoted)}
             onCancel={closeForm}
+            onEdit={() => (typed.current.create = true)}
           />
         </>
       )}
@@ -355,7 +370,10 @@ export function MemoryWorkspace({
             <select
               value={projectId}
               onChange={(event) => {
+                if (!mayDrop("create", "version")) return;
+                typed.current = { create: false, version: false };
                 latest.current += 1;
+                setEditing(false);
                 setProjectId(event.target.value);
                 setProposals(null);
                 setDetail(null);
@@ -440,7 +458,9 @@ export function MemoryWorkspace({
                 <button
                   type="button"
                   className="link-button"
-                  onClick={() => void open(item.id)}
+                  onClick={() => {
+                    if (!editing || mayDrop("version")) void open(item.id);
+                  }}
                 >
                   <Revealed text={item.title} />
                 </button>{" "}
@@ -475,8 +495,10 @@ export function MemoryWorkspace({
           canShare={detail.source.documentId !== null}
           initial={draftOf(detail)}
           onSubmit={(draft) => void saveVersion(draft, detail)}
+          onEdit={() => (typed.current.version = true)}
           onCancel={() => {
             latest.current += 1;
+            typed.current.version = false;
             setEditing(false);
             setNewer("");
           }}

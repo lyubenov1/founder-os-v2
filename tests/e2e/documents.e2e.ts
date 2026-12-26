@@ -114,6 +114,96 @@ test("owner adds preferences, edits the profile and resolves a conflict", async 
   await page.getByRole("button", { name: "Strategy" }).click();
   await expect(editor).toHaveValue("Not saved yet");
 
+  // Excluding asks about unsaved text, and closes the editor only once done.
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "second", exact: true }).click();
+  await expect(editor).toHaveValue(/saved text$/);
+  await editor.fill("typed, not saved");
+  const exclude = page.getByRole("button", { name: "Exclude from search" });
+  const included = page.getByRole("button", { name: "Include second again" });
+  page.once("dialog", (dialog) => void dialog.dismiss());
+  await exclude.click();
+  await expect(editor).toHaveValue("typed, not saved");
+  await expect(included).toBeHidden();
+  const excluding = "**/api/documents/*/exclude*";
+  await page.route(excluding, (route) => route.abort());
+  page.once("dialog", (dialog) => void dialog.accept());
+  await exclude.click();
+  await expect(status).toHaveText(
+    "FounderOS could not complete the request. Try again.",
+  );
+  await expect(editor).toHaveValue("typed, not saved");
+  await page.unroute(excluding);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await exclude.click();
+  await expect(status).toHaveText("Excluded. The file is kept.");
+  await expect(editor).toBeHidden();
+  await expect(included).toBeVisible();
+
+  // A list that cannot be loaded is not shown as files to create.
+  const strategyFile = page.getByRole("button", { name: "Strategy" });
+  const files = page.getByRole("region", { name: "Files" });
+  const documentList = (url: URL) => url.pathname === "/api/documents";
+  await page.route(documentList, (route) => route.abort());
+  await page.goto(`${slot.origin}/documents`);
+  await expect(files.getByRole("alert")).toContainText(
+    "could not complete the request",
+  );
+  await expect(strategyFile).toBeHidden();
+  await expect(page.getByText("not created")).toHaveCount(0);
+  await page.unroute(documentList);
+  await files.getByRole("button", { name: "Retry" }).click();
+  await expect(strategyFile).toBeVisible();
+
+  // So is a project list that cannot be loaded.
+  await page.route("**/api/projects", (route) => route.abort());
+  await page.goto(`${slot.origin}/documents`);
+  await expect(
+    page.getByText("The projects could not be loaded"),
+  ).toBeVisible();
+  await page.unroute("**/api/projects");
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(strategyFile).toBeVisible();
+
+  // A late list of the project left before shows neither its files nor
+  // takes the place of the chosen one.
+  const other = crypto.randomUUID();
+  await page.evaluate(async (id) => {
+    await fetch("/api/projects", {
+      method: "POST",
+      headers: {
+        "X-FounderOS-Request": "1",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ id, name: "Other" }),
+    });
+  }, other);
+  const firstList = (url: URL) =>
+    url.pathname === "/api/documents" &&
+    url.searchParams.get("project") === project;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(firstList, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(`${slot.origin}/documents?project=${project}`);
+  const chosen = page.getByRole("combobox", { name: /^Project/ });
+  await expect(chosen.getByRole("option", { name: "Other" })).toBeAttached();
+  await chosen.selectOption(other);
+  await expect(strategyFile).toBeVisible();
+  const late = page.waitForResponse((response) =>
+    firstList(new URL(response.url())),
+  );
+  release();
+  await late;
+  await page.unroute(firstList);
+  // A later answer: by then the late list has been handled.
+  await page.getByRole("button", { name: "Reindex" }).click();
+  await expect(status).toHaveText("Reindexed.");
+  await expect(chosen).toHaveValue(other);
+  await expect(included).toBeHidden();
+
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();

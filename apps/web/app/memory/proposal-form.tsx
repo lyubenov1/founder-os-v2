@@ -43,6 +43,7 @@ export function ProposalForm({
   initial,
   onSubmit,
   onCancel,
+  onEdit,
 }: {
   projectId: string;
   heading: string;
@@ -53,6 +54,8 @@ export function ProposalForm({
   initial: Draft;
   onSubmit: (draft: Draft) => void;
   onCancel: () => void;
+  /** Called on every change typed or chosen in the form. */
+  onEdit: () => void;
 }) {
   const target = initial.target;
   const [text, setText] = useState(initial.text);
@@ -122,6 +125,7 @@ export function ProposalForm({
       <h2>{heading}</h2>
       <form
         className="proposal-form"
+        onChange={onEdit}
         onSubmit={(event) => {
           event.preventDefault();
           send();

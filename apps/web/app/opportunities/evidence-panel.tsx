@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   dateTime,
+  errorText,
   opportunityRequest,
   ROLE_LABELS,
   type LinkOverview,
   type OpportunityDetail,
 } from "../../src/opportunities/client";
 import { label, supportLabels } from "../../src/signals/client";
+import { useUnsavedWarning } from "../../src/signals/unsaved";
 import type { Act } from "./opportunity-detail";
 
 export const linkName = (link: OpportunityDetail["links"][number]) =>
@@ -31,6 +33,9 @@ export function EvidencePanel({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  /** Why the last link was refused, shown at the form. */
+  const [problem, setProblem] = useState("");
+  useUnsavedWarning(note !== "");
   const load = useCallback(async () => {
     setFailed(false);
     const result = await opportunityRequest<LinkOverview>(
@@ -70,6 +75,7 @@ export function EvidencePanel({
       setTarget("");
       setNote("");
     }
+    setProblem(error ? errorText(error.code) : "");
     setBusy(false);
   }
 
@@ -103,7 +109,13 @@ export function EvidencePanel({
               type="button"
               className="secondary-button"
               aria-label={`Remove link to ${linkName(link)}`}
-              onClick={() => void act({ action: "unlink", linkId: link.id })}
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                void act({ action: "unlink", linkId: link.id }).finally(() =>
+                  setBusy(false),
+                );
+              }}
             >
               Remove link
             </button>
@@ -181,6 +193,9 @@ export function EvidencePanel({
               Link
             </button>
           </div>
+          <p className="form-message" role="alert">
+            {problem}
+          </p>
         </form>
       )}
     </section>

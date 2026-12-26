@@ -9,6 +9,7 @@ import {
   type Claim,
   type Detail,
 } from "../../src/signals/client";
+import { useUnsavedWarning } from "../../src/signals/unsaved";
 import { ClaimForm, RefusedEntry, useEntry } from "./claim-form";
 import { InsightItem } from "./insight-item";
 import { LinkedOpportunities, useLinks } from "./linked-opportunities";
@@ -83,6 +84,10 @@ function AssessmentForm({
    */
   const [started, setStarted] = useState<number | null>(null);
   const [stale, setStale] = useState(false);
+  useUnsavedWarning(
+    Boolean(verdict || summary || limitations) ||
+      Object.values(scores).some((entry) => entry.score || entry.reason),
+  );
   return (
     <form
       className="signal-form"
@@ -213,6 +218,9 @@ function InsightForm({
   const [tags, setTags] = useState("");
   const [claimIds, setClaimIds] = useState<string[]>([]);
   const entry = useEntry();
+  useUnsavedWarning(
+    Boolean(statement || implications || tags) || claimIds.length > 0,
+  );
   function clear() {
     setStatement("");
     setImplications("");

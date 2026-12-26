@@ -120,3 +120,82 @@ const ERRORS: Record<string, string> = {
 
 export const errorText = (code: string) =>
   ERRORS[code] ?? "FounderOS could not complete the request. Try again.";
+
+type Link = LinkOverview["links"][number];
+
+/**
+ * The links of a signal or an insight. For a signal, `through` holds the
+ * opportunities linked only to one of its insights, each once.
+ */
+export function evidenceLinks(
+  links: Link[],
+  signalId: string,
+  insightId: string | null,
+) {
+  const own = links.filter(
+    (link) => link.signalId === signalId && link.insightId === insightId,
+  );
+  const through =
+    insightId === null
+      ? links.filter(
+          (link, index) =>
+            link.signalId === signalId &&
+            link.insightId !== null &&
+            !own.some((o) => o.opportunityId === link.opportunityId) &&
+            links.findIndex(
+              (other) =>
+                other.signalId === signalId &&
+                other.insightId !== null &&
+                other.opportunityId === link.opportunityId,
+            ) === index,
+        )
+      : [];
+  return { own, through };
+}
+
+/** What a history entry records; on equal times, earlier kinds come first. */
+export const HISTORY_KINDS = [
+  "revision",
+  "link",
+  "score",
+  "decision",
+  "experiment",
+  "unlink",
+] as const;
+export type HistoryEntry = {
+  at: string;
+  kind: (typeof HISTORY_KINDS)[number];
+  /** Revision, version or decision number; 0 when there is none. */
+  seq: number;
+  key: string;
+};
+
+/** Oldest first; equal times by kind, then number, then key. */
+export const historyOrder = (a: HistoryEntry, b: HistoryEntry) =>
+  a.at.localeCompare(b.at) ||
+  HISTORY_KINDS.indexOf(a.kind) - HISTORY_KINDS.indexOf(b.kind) ||
+  a.seq - b.seq ||
+  a.key.localeCompare(b.key);
+
+/** The list filters an address asks for; anything not valid is left out. */
+export function readListFilters(
+  params: Record<string, string | string[] | undefined>,
+) {
+  const stage = typeof params.stage === "string" ? params.stage : "";
+  const text = typeof params.text === "string" ? params.text : "";
+  return {
+    stage: stage === "open" || Object.hasOwn(STAGE_LABELS, stage) ? stage : "",
+    text: text.length <= 200 ? text : "",
+  };
+}
+
+/** The address of the list with these filters; empty ones are left out. */
+export function listAddress(
+  project: string,
+  filters: { stage: string; text: string },
+) {
+  const params = new URLSearchParams({ project });
+  if (filters.stage) params.set("stage", filters.stage);
+  if (filters.text) params.set("text", filters.text);
+  return `/opportunities?${params}`;
+}

@@ -4,15 +4,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { documentRequest } from "../../src/documents/client";
 import {
   label,
+  listAddress,
+  rangeText,
   signalErrorText,
+  STATE_FILTERS,
   type InsightList,
+  type ListView,
   type SignalList,
+  type StateFilter,
 } from "../../src/signals/client";
+import { useUnsavedWarning } from "../../src/signals/unsaved";
 import { InsightItem } from "./insight-item";
 import { useLinks } from "./linked-opportunities";
 import { useProjects } from "../use-projects";
 
-type Tab = "signals" | "insights";
+type Tab = ListView["tab"];
 
 const EMPTY = {
   content: "",
@@ -25,20 +31,22 @@ const EMPTY = {
 
 export function SignalsWorkspace({
   initialProjectId = "",
-  initialTab,
-  initialState = "",
+  initial,
 }: {
   initialProjectId?: string;
-  initialTab: Tab;
-  initialState?: string;
+  /** Read from the address, already checked. */
+  initial: ListView;
 }) {
   const { projects, projectId, setProjectId, projectsFailed, loadProjects } =
     useProjects(initialProjectId);
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const [tab, setTab] = useState<Tab>(initial.tab);
   const [form, setForm] = useState(EMPTY);
-  const [state, setState] = useState(initialState);
-  const [query, setQuery] = useState("");
-  const [applied, setApplied] = useState({ query: "", offset: 0 });
+  const [state, setState] = useState<StateFilter>(initial.state);
+  const [query, setQuery] = useState(initial.query);
+  const [applied, setApplied] = useState({
+    query: initial.query,
+    offset: initial.offset,
+  });
   const [signals, setSignals] = useState<SignalList | null>(null);
   const [insights, setInsights] = useState<InsightList | null>(null);
   const [message, setMessage] = useState("");
@@ -47,6 +55,8 @@ export function SignalsWorkspace({
   const linked = useLinks(tab === "insights" ? projectId : "");
   /** Answers to anything but the latest list request are dropped. */
   const latest = useRef(0);
+  const optional = useRef<HTMLDetailsElement>(null);
+  const leave = useUnsavedWarning(Object.values(form).some(Boolean));
 
   const load = useCallback(async () => {
     if (!projectId) return;
@@ -85,14 +95,16 @@ export function SignalsWorkspace({
     setMessage("");
   }
 
-  function address(project: string, next: Tab) {
-    // Keeps the address and the sidebar links on this project.
+  useEffect(() => {
+    // Keeps the address and the sidebar links on this project, and the view
+    // when the owner comes back to this page.
+    if (!projectId) return;
     window.history.replaceState(
       null,
       "",
-      `/signals?project=${project}${next === "insights" ? "&tab=insights" : ""}`,
+      listAddress(projectId, { tab, state, ...applied }),
     );
-  }
+  }, [projectId, tab, state, applied]);
 
   function show(next: Tab) {
     if (next === tab) return;
@@ -100,7 +112,6 @@ export function SignalsWorkspace({
     setTab(next);
     setQuery("");
     setApplied({ query: "", offset: 0 });
-    address(projectId, next);
   }
 
   async function capture() {
@@ -112,6 +123,7 @@ export function SignalsWorkspace({
       form,
     );
     if (result.ok) {
+      leave();
       window.location.assign(
         `/signals/${result.data.id}?project=${projectId}${result.data.status === "existing" ? "&captured=before" : ""}`,
       );
@@ -162,7 +174,6 @@ export function SignalsWorkspace({
             reset();
             setApplied({ query: applied.query, offset: 0 });
             setProjectId(event.target.value);
-            address(event.target.value, tab);
           }}
         >
           {projects.map((project) => (
@@ -198,6 +209,10 @@ export function SignalsWorkspace({
           <h2 id="capture-heading">Capture</h2>
           <form
             className="signal-form"
+            // A field the browser refuses must be visible to be reported.
+            onInvalidCapture={() => {
+              if (optional.current) optional.current.open = true;
+            }}
             onSubmit={(event) => {
               event.preventDefault();
               void capture();
@@ -211,22 +226,26 @@ export function SignalsWorkspace({
               Title (optional)
               <input maxLength={200} {...field("title")} />
             </label>
-            <label>
-              Source address (optional, stored and never fetched)
-              <input type="url" maxLength={2048} {...field("sourceUrl")} />
-            </label>
-            <label>
-              Author (optional)
-              <input maxLength={200} {...field("author")} />
-            </label>
-            <label>
-              Publication date (optional)
-              <input type="date" {...field("publishedOn")} />
-            </label>
-            <label>
-              Your question (optional)
-              <input maxLength={2000} {...field("question")} />
-            </label>
+            {/* Closed, its fields keep their values. */}
+            <details ref={optional}>
+              <summary>Source and question (optional)</summary>
+              <label>
+                Source address (optional, stored and never fetched)
+                <input type="url" maxLength={2048} {...field("sourceUrl")} />
+              </label>
+              <label>
+                Author (optional)
+                <input maxLength={200} {...field("author")} />
+              </label>
+              <label>
+                Publication date (optional)
+                <input type="date" {...field("publishedOn")} />
+              </label>
+              <label>
+                Your question (optional)
+                <input maxLength={2000} {...field("question")} />
+              </label>
+            </details>
             <p>The text can be at most 200 KiB. It cannot be changed later.</p>
             <button
               type="submit"
@@ -265,15 +284,15 @@ export function SignalsWorkspace({
               <select
                 value={state}
                 onChange={(event) => {
-                  setState(event.target.value);
+                  setState(event.target.value as StateFilter);
                   setApplied({ query: applied.query, offset: 0 });
                 }}
               >
-                <option value="">All</option>
-                <option value="active">Not archived</option>
-                <option value="inbox">Inbox</option>
-                <option value="assessed">Assessed</option>
-                <option value="archived">Archived</option>
+                {Object.entries(STATE_FILTERS).map(([value, name]) => (
+                  <option key={value} value={value}>
+                    {name}
+                  </option>
+                ))}
               </select>
             </label>
           )}{" "}
@@ -315,7 +334,13 @@ export function SignalsWorkspace({
                 >
                   {signal.title || "Untitled signal"}
                 </a>{" "}
-                <span className="status-badge">{label(signal.state)}</span>
+                <span className="status-badge">{label(signal.state)}</span>{" "}
+                <span>
+                  Captured{" "}
+                  <time dateTime={String(signal.createdAt)}>
+                    {new Date(signal.createdAt).toLocaleDateString()}
+                  </time>
+                </span>
                 {signal.author && <span> · {signal.author}</span>}
                 <p className="signal-text">{signal.excerpt}</p>
               </li>
@@ -340,6 +365,17 @@ export function SignalsWorkspace({
               </li>
             ))}
           </ul>
+        )}
+        {found && found.total > 0 && (
+          <p>
+            {rangeText(
+              found,
+              tab === "signals"
+                ? (signals?.signals.length ?? 0)
+                : (insights?.insights.length ?? 0),
+              tab === "signals" ? "signal" : "insight",
+            )}
+          </p>
         )}
         {found && (
           <div className="onboarding-actions">

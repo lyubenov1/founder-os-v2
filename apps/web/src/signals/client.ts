@@ -46,3 +46,68 @@ export function signalErrorText(code: string) {
     return "This claim was corrected since you loaded it. Reload and try again.";
   return documentErrorText(code);
 }
+
+/** The state filter's choices, in the order shown. */
+export const STATE_FILTERS = {
+  "": "All",
+  active: "Not archived",
+  inbox: "Inbox",
+  assessed: "Assessed",
+  archived: "Archived",
+};
+export type StateFilter = keyof typeof STATE_FILTERS;
+export type ListView = {
+  tab: "signals" | "insights";
+  state: StateFilter;
+  query: string;
+  offset: number;
+};
+
+const one = (value: string | string[] | undefined) =>
+  typeof value === "string" ? value : "";
+
+/** The list view an address asks for; anything not valid is left out. */
+export function readListView(
+  params: Record<string, string | string[] | undefined>,
+): ListView {
+  const tab = one(params.tab) === "insights" ? "insights" : "signals";
+  const state = one(params.state);
+  const query = one(params.q).trim();
+  const offset = one(params.offset);
+  return {
+    tab,
+    state:
+      tab === "signals" && Object.hasOwn(STATE_FILTERS, state)
+        ? (state as StateFilter)
+        : "",
+    query: query.length <= 200 && !query.includes("\0") ? query : "",
+    offset:
+      /^\d{1,6}$/.test(offset) && Number(offset) <= 100_000
+        ? Number(offset)
+        : 0,
+  };
+}
+
+/** The address of a list view; defaults are left out. */
+export function listAddress(project: string, view: ListView) {
+  const params = new URLSearchParams({ project });
+  if (view.tab === "insights") params.set("tab", "insights");
+  if (view.tab === "signals" && view.state) params.set("state", view.state);
+  if (view.query) params.set("q", view.query);
+  if (view.offset) params.set("offset", String(view.offset));
+  return `/signals?${params}`;
+}
+
+/** Which part of the list is shown, for example "21–40 of 45 signals". */
+export function rangeText(
+  page: { offset: number; total: number },
+  shown: number,
+  noun: "signal" | "insight",
+) {
+  const nouns = page.total === 1 ? noun : `${noun}s`;
+  if (shown === 0) return `None of ${page.total} ${nouns} on this page`;
+  if (page.total === 1) return `1 ${noun}`;
+  const first = page.offset + 1;
+  const last = page.offset + shown;
+  return `${first === last ? first : `${first}–${last}`} of ${page.total} ${nouns}`;
+}

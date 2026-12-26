@@ -8,6 +8,7 @@ import {
   type Dimension,
   type WeightsVersion,
 } from "../../src/opportunities/client";
+import { useUnsavedWarning } from "../../src/signals/unsaved";
 
 export function WeightsEditor({
   projectId,
@@ -25,6 +26,7 @@ export function WeightsEditor({
     values: Record<Dimension, string>;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  useUnsavedWarning(draft !== null);
   const values =
     draft?.values ??
     (Object.fromEntries(

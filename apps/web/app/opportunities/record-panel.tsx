@@ -10,6 +10,7 @@ import {
   type Fields,
   type OpportunityDetail,
 } from "../../src/opportunities/client";
+import { useUnsavedWarning } from "../../src/signals/unsaved";
 
 const NAMES = Object.keys(FIELD_LABELS) as FieldName[];
 
@@ -46,6 +47,10 @@ export function RecordPanel({
   } | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  useUnsavedWarning(
+    draft !== null &&
+      JSON.stringify(draft.fields) !== JSON.stringify(found.fields),
+  );
 
   async function save(revision: number) {
     if (!draft) return;

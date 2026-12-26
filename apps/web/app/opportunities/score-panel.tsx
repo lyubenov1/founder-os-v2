@@ -4,10 +4,12 @@ import { useState } from "react";
 import {
   dateTime,
   DIMENSION_LABELS,
+  errorText,
   UNKNOWN,
   type Dimension,
   type OpportunityDetail,
 } from "../../src/opportunities/client";
+import { useUnsavedWarning } from "../../src/signals/unsaved";
 import type { Act } from "./opportunity-detail";
 
 const DIMENSIONS = Object.keys(DIMENSION_LABELS) as Dimension[];
@@ -60,6 +62,9 @@ export function ScorePanel({
     entries: Record<Dimension, { score: string; reason: string }>;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Why the last save was refused, shown at the form. */
+  const [problem, setProblem] = useState("");
+  useUnsavedWarning(draft !== null);
   const entries =
     draft?.entries ??
     (Object.fromEntries(
@@ -98,6 +103,7 @@ export function ScorePanel({
       ),
     });
     if (!error) setDraft(null);
+    setProblem(error ? errorText(error.code) : "");
     setBusy(false);
   }
 
@@ -197,6 +203,9 @@ export function ScorePanel({
             your entries are kept here.
           </p>
         )}
+        <p className="form-message" role="alert">
+          {problem}
+        </p>
       </form>
     </section>
   );

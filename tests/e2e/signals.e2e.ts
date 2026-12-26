@@ -114,3 +114,81 @@ test("owner captures a signal, adds a claim, assesses it and saves an insight", 
     page.getByRole("heading", { name: "Growth post" }),
   ).toBeVisible();
 });
+
+test("the list keeps its view in the address and typed text asks before leaving", async ({
+  page,
+  slot,
+}) => {
+  await page.goto(`${slot.origin}/onboarding`);
+  const input = page.getByLabel("One-time code");
+  const { tracing } = page.context();
+  // Keep the one-time code out of the trace.
+  await tracing.stopChunk();
+  try {
+    await input.fill(await slot.issueOwnerCode());
+  } finally {
+    await tracing.startChunk();
+  }
+  await input.press("Enter");
+  await page.getByRole("button", { name: "Skip for now" }).click();
+  await page.getByRole("link", { name: "Signals", exact: true }).click();
+  const capture = page.getByRole("button", { name: "Capture", exact: true });
+  // Not by label: the typed text would count as part of it.
+  const text = page.getByRole("textbox", { name: "Text", exact: true });
+  await expect(capture).toBeEnabled();
+  await text.fill("Fees rose again.");
+
+  // Leaving with typed text asks; staying keeps it.
+  const asked: string[] = [];
+  page.on("dialog", (dialog) => {
+    asked.push(dialog.type());
+    void dialog.dismiss();
+  });
+  await page.getByRole("link", { name: "Overview" }).click();
+  expect(asked).toEqual(["beforeunload"]);
+  await expect(text).toHaveValue("Fees rose again.");
+  // The page's own navigation after a save does not ask.
+  await capture.click();
+  await expect(
+    page.getByRole("heading", { name: "Untitled signal" }),
+  ).toBeVisible();
+  expect(asked).toEqual(["beforeunload"]);
+
+  await page.getByRole("link", { name: "All signals" }).click();
+  await expect(page.getByText("1 signal", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("listitem").getByText(/^Captured /),
+  ).toBeVisible();
+  await page.getByLabel("State").selectOption("inbox");
+  await page.getByLabel("Search text").fill("fees");
+  await page.getByRole("button", { name: "Search" }).click();
+  await expect(page).toHaveURL(/[?&]state=inbox&q=fees(&|$)/);
+  await page.getByRole("link", { name: "Untitled signal" }).click();
+  await page.goBack();
+  await expect(page.getByLabel("State")).toHaveValue("inbox");
+  await expect(page.getByLabel("Search text")).toHaveValue("fees");
+
+  // An optional field in the closed group is still reported.
+  await page.getByRole("link", { name: "Overview" }).click();
+  await page.getByRole("link", { name: "Signals", exact: true }).click();
+  await expect(capture).toBeEnabled();
+  const source = page.getByLabel("Source address");
+  await page.getByText("Source and question").click();
+  await source.fill("not an address");
+  await page.getByText("Source and question").click();
+  await expect(source).toBeHidden();
+  await text.fill("Another text.");
+  await capture.click();
+  await expect(source).toBeVisible();
+  await expect(source).toHaveValue("not an address");
+  expect(
+    await source.evaluate((el: HTMLInputElement) => el.validity.valid),
+  ).toBe(false);
+  await text.fill("");
+  await source.fill("");
+
+  // A value the list does not know is left out.
+  await page.goto(`${page.url()}&state=deleted&offset=-5`);
+  await expect(page.getByLabel("State")).toHaveValue("");
+  expect(asked).toEqual(["beforeunload"]);
+});

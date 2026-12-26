@@ -38,6 +38,10 @@ test("owner goes from a captured signal to an active opportunity", async ({
     .fill("Invoices are paid late.");
   await page.getByLabel("Title (optional)").fill("Late invoices");
   await capture.click();
+  await expect(
+    page.getByRole("heading", { name: "Late invoices" }),
+  ).toBeVisible();
+  const signalUrl = page.url();
   await page
     .getByLabel("Insight", { exact: true })
     .fill("Chasing payment costs time");
@@ -79,6 +83,18 @@ test("owner goes from a captured signal to an active opportunity", async ({
     page.getByRole("heading", { name: "Payment reminders" }),
   ).toBeVisible();
 
+  // The signal names what is linked through its insight.
+  const opportunityUrl = page.url();
+  await page.goto(signalUrl);
+  const original = page.getByRole("region", { name: "Original" });
+  await expect(
+    original.getByText("No opportunity is linked to this signal itself."),
+  ).toBeVisible();
+  await expect(
+    original.getByRole("link", { name: "Payment reminders" }),
+  ).toBeVisible();
+  await page.goto(opportunityUrl);
+
   await page.getByRole("tab", { name: "Evidence" }).click();
   const evidence = page.getByRole("region", { name: "Evidence" });
   await expect(evidence.getByText("Verdict: not assessed")).toBeVisible();
@@ -86,6 +102,11 @@ test("owner goes from a captured signal to an active opportunity", async ({
   await accessible(page);
   await page.getByRole("tab", { name: "History" }).click();
   await expect(page.getByText("Linked (supports): Insight")).toBeVisible();
+  // Saved in the same moment, the record comes before its link.
+  const history = page.getByRole("region", { name: "History" });
+  await expect(history.getByRole("listitem").first()).toContainText(
+    "Record revision 1",
+  );
   await page.getByRole("tab", { name: "Evidence" }).click();
   await evidence.getByRole("button", { name: /^Remove link to/ }).click();
   await expect(evidence.getByText("Nothing is linked yet.")).toBeVisible();

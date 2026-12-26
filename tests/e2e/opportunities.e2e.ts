@@ -48,6 +48,39 @@ test("owner takes an opportunity from capture to validated", async ({
   ).toBeVisible();
   await expect(page.getByText("Unknown").first()).toBeVisible();
 
+  // A failed first load can be tried again.
+  const detail = new URL(page.url()).pathname.replace(
+    "/opportunities/",
+    "/api/opportunities/",
+  );
+  await page.route(
+    (url) => url.pathname === detail,
+    (route) => route.abort(),
+    {
+      times: 1,
+    },
+  );
+  await page.reload();
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Invoice chasing" }),
+  ).toBeVisible();
+
+  // Leaving with typed text asks; staying keeps it.
+  await page.getByRole("button", { name: "Edit record" }).click();
+  await page.getByLabel("Problem").fill("Late payments");
+  const asked = new Promise<string>((resolve) =>
+    page.once("dialog", (dialog) => {
+      resolve(dialog.type());
+      void dialog.dismiss();
+    }),
+  );
+  await page.getByRole("link", { name: "All opportunities" }).click();
+  expect(await asked).toBe("beforeunload");
+  await expect(page.getByLabel("Problem")).toHaveValue("Late payments");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Revision 2", { exact: true })).toBeVisible();
+
   for (const stage of ["Screening", "Researching", "Validating"]) {
     const dialog = await decide(page, stage);
     await dialog.getByRole("button", { name: "Record decision" }).click();
@@ -103,6 +136,19 @@ test("owner takes an opportunity from capture to validated", async ({
       .getByRole("link", { name: "Invoice chasing" }),
   ).toBeVisible();
   await accessible(page);
+
+  // The filters stay in the address and survive going back.
+  await page
+    .getByRole("combobox", { name: /^Stage/ })
+    .selectOption("validated");
+  await page.getByLabel("Text", { exact: true }).fill("invoice");
+  await expect(page).toHaveURL(/[?&]stage=validated&text=invoice(&|$)/);
+  await page.getByRole("link", { name: "Invoice chasing" }).click();
+  await page.goBack();
+  await expect(page.getByRole("combobox", { name: /^Stage/ })).toHaveValue(
+    "validated",
+  );
+  await expect(page.getByLabel("Text", { exact: true })).toHaveValue("invoice");
 });
 
 test("forms keep typed text when another tab saved first", async ({

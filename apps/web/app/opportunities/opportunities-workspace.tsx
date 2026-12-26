@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   errorText,
+  listAddress,
   opportunityRequest,
   scoreText,
   STAGE_LABELS,
@@ -11,6 +12,7 @@ import {
   type Stage,
   type WeightsVersion,
 } from "../../src/opportunities/client";
+import { useUnsavedWarning } from "../../src/signals/unsaved";
 import { DecisionDialog } from "./decision-dialog";
 import { WeightsEditor } from "./weights-editor";
 
@@ -51,17 +53,18 @@ function compare(column: Column, direction: 1 | -1) {
 export function OpportunitiesWorkspace({
   projectId,
   projects,
-  initialStage = "",
+  initial = { stage: "", text: "" },
 }: {
-  initialStage?: string;
+  /** Read from the address, already checked. */
+  initial?: { stage: string; text: string };
   projectId: string;
   projects: { id: string; name: string }[];
 }) {
   const [list, setList] = useState<List | null>(null);
   const [failed, setFailed] = useState("");
   const [view, setView] = useState<"table" | "board">("table");
-  const [stage, setStage] = useState<string>(initialStage);
-  const [text, setText] = useState("");
+  const [stage, setStage] = useState(initial.stage);
+  const [text, setText] = useState(initial.text);
   const [scored, setScored] = useState("");
   const [sort, setSort] = useState<{ column: Column; direction: 1 | -1 }>({
     column: "updatedAt",
@@ -73,6 +76,16 @@ export function OpportunitiesWorkspace({
   const [moving, setMoving] = useState<string | null>(null);
   // Kept across retries, so a repeated request creates one record.
   const newId = useRef<string | null>(null);
+  const leave = useUnsavedWarning(name !== "");
+
+  useEffect(() => {
+    // Keeps the filters when the owner comes back to this page.
+    window.history.replaceState(
+      null,
+      "",
+      listAddress(projectId, { stage, text }),
+    );
+  }, [projectId, stage, text]);
 
   const load = useCallback(async () => {
     const result = await opportunityRequest<List>(
@@ -99,7 +112,10 @@ export function OpportunitiesWorkspace({
       `/api/opportunities?project=${projectId}`,
       { id: newId.current, fields: { name } },
     );
-    if (result.ok) return window.location.assign(href(newId.current));
+    if (result.ok) {
+      leave();
+      return window.location.assign(href(newId.current));
+    }
     if (result.error.code === "conflict") newId.current = null;
     setBusy(false);
     setMessage(errorText(result.error.code));
@@ -210,6 +226,7 @@ export function OpportunitiesWorkspace({
             Text
             <input
               type="search"
+              maxLength={200}
               value={text}
               onChange={(event) => setText(event.target.value)}
             />

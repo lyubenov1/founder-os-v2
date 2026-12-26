@@ -9,6 +9,7 @@ import {
   UNKNOWN,
   type OpportunityDetail,
 } from "../../src/opportunities/client";
+import { useUnsavedWarning } from "../../src/signals/unsaved";
 import type { Act } from "./opportunity-detail";
 
 type Experiment = OpportunityDetail["experiments"][number];
@@ -42,6 +43,10 @@ function useAddForm(
   const id = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState("");
+  /** Another refusal, shown at the form. */
+  const [problem, setProblem] = useState("");
+  const [typed, setTyped] = useState(false);
+  useUnsavedWarning(typed);
 
   async function send(form: HTMLFormElement) {
     if (sending.current) return;
@@ -52,12 +57,11 @@ function useAddForm(
     if (!error) {
       form.reset();
       id.current = null;
+      setTyped(false);
     }
-    setRefused(
-      error?.code === "conflict" || error?.code === "already_added"
-        ? error.code
-        : "",
-    );
+    const kept = error?.code === "conflict" || error?.code === "already_added";
+    setRefused(kept ? error.code : "");
+    setProblem(error && !kept ? errorText(error.code) : "");
     sending.current = false;
     setBusy(false);
   }
@@ -65,10 +69,13 @@ function useAddForm(
   return {
     busy,
     refused,
+    problem,
+    onChange: () => setTyped(true),
     /** With the form emptied, what is typed next is a new entry. */
     clear: () => {
       id.current = null;
       setRefused("");
+      setTyped(false);
     },
     onSubmit: (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
@@ -78,7 +85,13 @@ function useAddForm(
 }
 
 function Refused({ form }: { form: ReturnType<typeof useAddForm> }) {
-  if (!form.refused) return null;
+  if (!form.refused) {
+    return form.problem ? (
+      <p className="form-message" role="alert">
+        {form.problem}
+      </p>
+    ) : null;
+  }
   return (
     <>
       <p role="alert">
@@ -270,6 +283,9 @@ function ExperimentCard({
   /** The experiment as the edit form first showed it, once edited. */
   const [pinned, setPinned] = useState<Experiment | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Why the last edit was not saved, shown at the edit form. */
+  const [editProblem, setEditProblem] = useState("");
+  useUnsavedWarning(pinned !== null);
   const shown = pinned ?? e;
   const behind = shown.revision !== e.revision;
   const observation = useAddForm(act, (data, id) => ({
@@ -294,10 +310,12 @@ function ExperimentCard({
       thresholdReason: text(data, "thresholdReason"),
     });
     if (!error) setPinned(null);
+    setEditProblem(error ? errorText(error.code) : "");
     setBusy(false);
   }
 
   async function move(to: string) {
+    setBusy(true);
     const error = await act({
       action: "move_experiment",
       experimentId: e.id,
@@ -306,6 +324,7 @@ function ExperimentCard({
       ...(to === "completed" && outcome ? { outcome } : {}),
     });
     setProblem(error ? errorText(error.code) : "");
+    setBusy(false);
   }
 
   return (
@@ -375,6 +394,9 @@ function ExperimentCard({
                 </button>
               )}
             </div>
+            <p className="form-message" role="alert">
+              {editProblem}
+            </p>
           </form>
         </details>
       )}
@@ -385,6 +407,7 @@ function ExperimentCard({
               <summary>Add observation</summary>
               <form
                 className="opportunity-form"
+                onChange={observation.onChange}
                 onSubmit={observation.onSubmit}
               >
                 <label>
@@ -449,6 +472,7 @@ function ExperimentCard({
                 key={to}
                 type="button"
                 className="secondary-button"
+                disabled={busy}
                 onClick={() => void move(to)}
               >
                 {MOVES[to]}
@@ -512,7 +536,11 @@ export function ExperimentsPanel({
           </li>
         ))}
       </ul>
-      <form className="opportunity-form" onSubmit={hypothesis.onSubmit}>
+      <form
+        className="opportunity-form"
+        onChange={hypothesis.onChange}
+        onSubmit={hypothesis.onSubmit}
+      >
         <label>
           New hypothesis
           <input name="statement" required maxLength={5000} />
@@ -542,7 +570,11 @@ export function ExperimentsPanel({
       ) : (
         <details>
           <summary>New experiment</summary>
-          <form className="opportunity-form" onSubmit={experimentForm.onSubmit}>
+          <form
+            className="opportunity-form"
+            onChange={experimentForm.onChange}
+            onSubmit={experimentForm.onSubmit}
+          >
             <ExperimentInputs hypotheses={found.hypotheses} />
             <button
               type="submit"

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { label, type Claim } from "../../src/signals/client";
+import { useUnsavedWarning } from "../../src/signals/unsaved";
 
 const KINDS = [
   "fact",
@@ -78,6 +79,7 @@ export function ClaimForm({
   // The version these fields were copied from, not the newest one loaded since.
   const [openedVersion] = useState(current?.version);
   const entry = useEntry();
+  useUnsavedWarning(JSON.stringify(form) !== JSON.stringify(initial()));
   const set = (change: Partial<typeof form>) =>
     setForm((previous) => ({ ...previous, ...change }));
   const setNote = (index: number, change: Partial<Note>) =>

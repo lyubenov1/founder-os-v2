@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import {
   dateTime,
+  historyOrder,
   OUTCOME_LABELS,
   ROLE_LABELS,
   STAGE_LABELS,
   TYPE_LABELS,
+  type HistoryEntry,
   type OpportunityDetail,
 } from "../../src/opportunities/client";
 import { linkName } from "./evidence-panel";
@@ -20,9 +22,11 @@ export function HistoryPanel({
   found: OpportunityDetail;
   projectId: string;
 }) {
-  const entries: { at: string; key: string; body: ReactNode }[] = [
+  const entries: (HistoryEntry & { body: ReactNode })[] = [
     ...found.decisions.map((d) => ({
       at: d.createdAt,
+      kind: "decision" as const,
+      seq: d.seq,
       key: `decision-${d.seq}`,
       body: (
         <>
@@ -51,6 +55,8 @@ export function HistoryPanel({
     ...found.links.flatMap((link) => {
       const linked = {
         at: link.createdAt,
+        kind: "link" as const,
+        seq: 0,
         key: `link-${link.id}`,
         body: (
           <p>
@@ -65,6 +71,8 @@ export function HistoryPanel({
             linked,
             {
               at: link.removedAt,
+              kind: "unlink" as const,
+              seq: 0,
               key: `unlink-${link.id}`,
               body: <p>Removed the link: {linkName(link)}</p>,
             },
@@ -72,6 +80,8 @@ export function HistoryPanel({
     }),
     ...found.scores.map((s) => ({
       at: s.createdAt,
+      kind: "score" as const,
+      seq: s.version,
       key: `score-${s.version}`,
       body: (
         <details>
@@ -82,6 +92,8 @@ export function HistoryPanel({
     })),
     ...found.revisions.map((r) => ({
       at: r.createdAt,
+      kind: "revision" as const,
+      seq: r.seq,
       key: `revision-${r.seq}`,
       body: (
         <details>
@@ -94,6 +106,8 @@ export function HistoryPanel({
       .filter((e) => e.endedAt)
       .map((e) => ({
         at: e.endedAt!,
+        kind: "experiment" as const,
+        seq: 0,
         key: e.id,
         body: (
           <details>
@@ -105,7 +119,7 @@ export function HistoryPanel({
           </details>
         ),
       })),
-  ].sort((a, b) => a.at.localeCompare(b.at));
+  ].sort(historyOrder);
 
   return (
     <section className="panel detail-panel" aria-label="History">

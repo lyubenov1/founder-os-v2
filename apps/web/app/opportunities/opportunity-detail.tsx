@@ -84,7 +84,23 @@ export function OpportunityDetailView({
   if (!found) {
     return (
       <div className="onboarding documents">
-        {failed ? <p role="alert">{failed}</p> : <p role="status">Loading…</p>}
+        {failed ? (
+          <p role="alert">
+            {failed}{" "}
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                setFailed("");
+                void load();
+              }}
+            >
+              Retry
+            </button>
+          </p>
+        ) : (
+          <p role="status">Loading…</p>
+        )}
         {back}
       </div>
     );

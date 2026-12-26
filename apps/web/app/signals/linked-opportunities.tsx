@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { documentRequest } from "../../src/documents/client";
 import {
   errorText,
+  evidenceLinks,
   ROLE_LABELS,
   type LinkOverview,
 } from "../../src/opportunities/client";
@@ -59,9 +60,9 @@ export function LinkedOpportunities({
   const [saved, setSaved] = useState<string | null>(null);
   // Kept across retries, so a repeated submit creates one.
   const id = useRef<string | null>(null);
-  const own = links?.filter(
-    (link) => link.signalId === signalId && link.insightId === insightId,
-  );
+  const { own, through } = links
+    ? evidenceLinks(links, signalId, insightId)
+    : { own: undefined, through: [] };
   const about = insightId ? "this insight" : "this signal";
 
   async function create() {
@@ -115,7 +116,28 @@ export function LinkedOpportunities({
           ))}
         </p>
       ) : (
-        own && <p>No opportunity is linked to {about}.</p>
+        own && (
+          <p>
+            No opportunity is linked to {about}
+            {through.length > 0 && " itself"}.
+          </p>
+        )
+      )}
+      {through.length > 0 && (
+        <p>
+          Linked through its insights:{" "}
+          {through.map((link, index) => (
+            <span key={link.opportunityId}>
+              {index > 0 && ", "}
+              <a
+                className="provider-link"
+                href={`/opportunities/${link.opportunityId}?project=${projectId}`}
+              >
+                {link.name}
+              </a>
+            </span>
+          ))}
+        </p>
       )}
       {!form ? (
         <button

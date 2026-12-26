@@ -10,6 +10,7 @@ import {
   type OpportunityDetail,
   type Stage,
 } from "../../src/opportunities/client";
+import { useUnsavedWarning } from "../../src/signals/unsaved";
 
 /**
  * The only way to move a stage. It loads the opportunity itself, so the
@@ -35,6 +36,7 @@ export function DecisionDialog({
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [loads, setLoads] = useState(0);
+  useUnsavedWarning(Boolean(rationale || alternatives));
 
   useEffect(() => {
     dialog.current?.showModal();

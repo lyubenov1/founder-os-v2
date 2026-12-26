@@ -1,3 +1,4 @@
+import { readListFilters } from "../../src/opportunities/client";
 import { pageProjects } from "../../src/page-projects";
 import { readThemePreference } from "../../src/theme-preference";
 import { pageOwner } from "../page-owner";
@@ -15,7 +16,8 @@ export async function OpportunitiesPage({
 }) {
   const { owner, signIn } = await pageOwner();
   if (!owner) return signIn;
-  const { project: requested, stage } = await searchParams;
+  const params = await searchParams;
+  const requested = params.project;
   const available = await pageProjects();
   const project =
     requested === undefined
@@ -30,11 +32,11 @@ export async function OpportunitiesPage({
     >
       {!project ? (
         <div className="chat-empty" role="alert">
-          <p>
+          <h1>
             {requested === undefined
               ? "The workspace is not available."
               : "This project does not exist."}
-          </p>
+          </h1>
           <a className="provider-link" href="/opportunities">
             Open the default project
           </a>
@@ -50,7 +52,7 @@ export async function OpportunitiesPage({
           key={project}
           projectId={project}
           projects={available!.projects.map(({ id, name }) => ({ id, name }))}
-          initialStage={stage === "open" ? "open" : ""}
+          initial={readListFilters(params)}
         />
       )}
     </WorkspaceShell>

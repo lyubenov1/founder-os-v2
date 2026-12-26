@@ -156,7 +156,7 @@ export function OpportunityDetailView({
           {name === "record" ? (
             <RecordPanel projectId={projectId} found={found} reload={load} />
           ) : name === "score" ? (
-            <ScorePanel found={found} act={act} />
+            <ScorePanel projectId={projectId} found={found} act={act} />
           ) : name === "experiments" ? (
             <ExperimentsPanel projectId={projectId} found={found} act={act} />
           ) : name === "evidence" ? (

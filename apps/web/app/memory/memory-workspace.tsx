@@ -8,7 +8,8 @@ import {
   type ProposalSourceText,
   type ProposalSummary,
 } from "../../src/knowledge/client";
-import { pathInProject } from "../../src/documents/client";
+import { contextRequest } from "../../src/context/client";
+import { documentAt, pathInProject } from "../../src/documents/client";
 import { Revealed } from "./revealed";
 import { ProposalForm, kindLabels, type Draft } from "./proposal-form";
 import { ProposalReview, stateLabels, type Action } from "./proposal-review";
@@ -50,6 +51,11 @@ export function MemoryWorkspace({
   });
   const [refresh, setRefresh] = useState(0);
   const [message, setMessage] = useState("");
+  /**
+   * A document just created that no turn gets unless it is marked, or "" when
+   * its mark could not be checked.
+   */
+  const [unmarked, setUnmarked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** Answers about another project or proposal are dropped. */
   const latest = useRef(0);
@@ -136,6 +142,7 @@ export function MemoryWorkspace({
   }
 
   async function open(id: string) {
+    setUnmarked(null);
     const ticket = ++latest.current;
     typed.current.version = false;
     setEditing(false);
@@ -222,6 +229,22 @@ export function MemoryWorkspace({
     );
   }
 
+  /** After a new project document was written, says if it has no mark. */
+  async function checkMark(current: ProposalDetail) {
+    const { target } = current;
+    if (target.mode !== "create" || target.scope !== "project") return;
+    const ticket = latest.current;
+    const [found, context] = await Promise.all([
+      documentAt(projectId, pathInProject(target.path)),
+      contextRequest(projectId),
+    ]);
+    if (ticket !== latest.current || selected.current !== projectId) return;
+    if (!found.ok || !found.data || !context.ok) return setUnmarked("");
+    const id = found.data.id;
+    if (!context.data.marks.some((mark) => mark.documentId === id))
+      setUnmarked(id);
+  }
+
   function act(current: ProposalDetail, action: Action, reason: string) {
     const base = `/${current.id}`;
     const { id, version } = current;
@@ -241,7 +264,9 @@ export function MemoryWorkspace({
         },
         "Approved and applied.",
         id,
-      );
+      ).then((result) => {
+        if (result.ok) void checkMark(current);
+      });
     else if (action === "reject")
       void send(
         `${base}/decision`,
@@ -255,7 +280,9 @@ export function MemoryWorkspace({
         {},
         action === "undo" ? "Undone." : "Applied.",
         id,
-      );
+      ).then((result) => {
+        if (result.ok && action === "apply") void checkMark(current);
+      });
   }
 
   function draftOf(current: ProposalDetail): Draft {
@@ -297,6 +324,26 @@ export function MemoryWorkspace({
       <p className="form-message" role="status">
         {busy ? "Working…" : message}
       </p>
+      {!busy && unmarked === "" && (
+        <p role="note">
+          It could not be checked whether later chats get the new document.{" "}
+          <a className="provider-link" href={`/documents?project=${projectId}`}>
+            Check its mark in Documents
+          </a>
+        </p>
+      )}
+      {!busy && unmarked && (
+        <p role="note">
+          The new document is not marked, so later chats do not get it unless
+          you add it to a turn.{" "}
+          <a
+            className="provider-link"
+            href={`/documents?project=${projectId}&document=${unmarked}`}
+          >
+            Mark it in Documents
+          </a>
+        </p>
+      )}
 
       {projectsFailed && (
         <p role="alert">
@@ -383,6 +430,7 @@ export function MemoryWorkspace({
                 fail("source", false);
                 newId.current = undefined;
                 setMessage("");
+                setUnmarked(null);
                 window.history.replaceState(
                   null,
                   "",

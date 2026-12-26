@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { documentAt, readSearch, searchAddress } from "../src/documents/client";
 import {
   evidenceLinks,
   historyOrder,
   listAddress as opportunitiesAddress,
+  matchesText,
   readListFilters,
   type HistoryEntry,
   type LinkOverview,
@@ -110,5 +112,76 @@ describe("opportunities list address", () => {
     expect(opportunitiesAddress("p1", { stage: "parked", text: "a b" })).toBe(
       "/opportunities?project=p1&stage=parked&text=a+b",
     );
+  });
+});
+
+describe("opportunity text filter", () => {
+  const item = {
+    name: "Ledger",
+    customer: "Bakers",
+    problem: "Late flour invoices",
+    nextAction: "",
+  };
+  it("finds the words in any listed field, ignoring case and spaces", () => {
+    expect(matchesText(item, " FLOUR ")).toBe(true);
+    expect(matchesText(item, "bakers")).toBe(true);
+    expect(matchesText(item, "")).toBe(true);
+    expect(matchesText(item, "sugar")).toBe(false);
+  });
+});
+
+describe("search address", () => {
+  it("keeps the words and the owner choice, and drops what is not valid", () => {
+    expect(readSearch({ q: " heron ", owner: "1" })).toEqual({
+      query: "heron",
+      owner: true,
+    });
+    expect(readSearch({ q: "x".repeat(201), owner: "yes" })).toEqual({
+      query: "",
+      owner: false,
+    });
+    expect(readSearch({ q: ["a"] })).toEqual({ query: "", owner: false });
+    expect(searchAddress("p1", "a b", true)).toBe(
+      "/search?project=p1&q=a+b&owner=1",
+    );
+    expect(searchAddress("p1", "", false)).toBe("/search?project=p1");
+  });
+});
+
+describe("document at a path", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const answer = (status: number, body: unknown) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(new Response(JSON.stringify(body), { status })),
+      ),
+    );
+  const doc = (scope: string, path: string) => ({ id: path, scope, path });
+
+  it("finds the project document, never one of the owner", async () => {
+    answer(200, {
+      documents: [
+        doc("owner", "owner/brain/strategy.md"),
+        doc("project", "projects/p1/brain/strategy.md"),
+      ],
+    });
+    expect(await documentAt("p1", "brain/strategy.md")).toEqual({
+      ok: true,
+      data: doc("project", "projects/p1/brain/strategy.md"),
+    });
+  });
+
+  it("tells a missing document from a failed read", async () => {
+    answer(200, { documents: [doc("project", "projects/p1/notes.md")] });
+    expect(await documentAt("p1", "brain/strategy.md")).toEqual({
+      ok: true,
+      data: null,
+    });
+    answer(500, { error: { code: "unavailable" } });
+    expect(await documentAt("p1", "brain/strategy.md")).toEqual({
+      ok: false,
+      error: { code: "unavailable" },
+    });
   });
 });

@@ -125,3 +125,39 @@ export function documentErrorText(code: string) {
 /** A stored path as the lists show it: without the folder of its project. */
 export const pathInProject = (path: string) =>
   path.replace(/^projects\/[^/]+\//, "");
+
+/**
+ * The active project document at a path such as `brain/strategy.md`: `null`
+ * when there is none, or the error when the list could not be read.
+ */
+export async function documentAt(projectId: string, path: string) {
+  const list = await documentRequest<DocumentList>(
+    "GET",
+    `/api/documents?project=${encodeURIComponent(projectId)}`,
+  );
+  if (!list.ok) return list;
+  const found = list.data.documents.find(
+    (document) =>
+      document.scope === "project" && pathInProject(document.path) === path,
+  );
+  return { ok: true as const, data: found ?? null };
+}
+
+/** The words an address asks for, checked as the server checks them. */
+export function readSearch(
+  params: Record<string, string | string[] | undefined>,
+) {
+  const q = typeof params.q === "string" ? params.q.trim() : "";
+  return {
+    query: q.length <= 200 && !q.includes("\0") ? q : "",
+    owner: params.owner === "1",
+  };
+}
+
+/** The address of a search, so that Back returns to it. */
+export function searchAddress(project: string, query: string, owner: boolean) {
+  const params = new URLSearchParams({ project });
+  if (query) params.set("q", query);
+  if (owner) params.set("owner", "1");
+  return `/search?${params}`;
+}

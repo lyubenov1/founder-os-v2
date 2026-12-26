@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   errorText,
   listAddress,
+  matchesText,
   opportunityRequest,
   scoreText,
   STAGE_LABELS,
@@ -121,7 +122,6 @@ export function OpportunitiesWorkspace({
     setMessage(errorText(result.error.code));
   }
 
-  const words = text.trim().toLowerCase();
   const shown = (list?.opportunities ?? [])
     .filter(
       (item) =>
@@ -130,10 +130,7 @@ export function OpportunitiesWorkspace({
             ? OPEN.includes(item.stage)
             : item.stage === stage)) &&
         (!scored || (item.score !== null) === (scored === "yes")) &&
-        (!words ||
-          [item.name, item.customer, item.problem, item.nextAction].some(
-            (value) => value.toLowerCase().includes(words),
-          )),
+        matchesText(item, text),
     )
     .sort(compare(sort.column, sort.direction));
   const columns = stage === "open" ? OPEN : stage ? [stage as Stage] : STAGES;

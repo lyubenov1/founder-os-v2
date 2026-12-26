@@ -124,3 +124,107 @@ test("owner searches a document, opens it, excludes and includes it", async ({
   await page.getByRole("button", { name: "Include notes again" }).click();
   await expect(status).toHaveText("Included again.");
 });
+
+test("search lists matching records apart and comes back with Back", async ({
+  page,
+  slot,
+}) => {
+  await page.goto(`${slot.origin}/onboarding`);
+  const input = page.getByLabel("One-time code");
+  const { tracing } = page.context();
+  // Keep the one-time code out of the trace.
+  await tracing.stopChunk();
+  try {
+    await input.fill(await slot.issueOwnerCode());
+  } finally {
+    await tracing.startChunk();
+  }
+  await input.press("Enter");
+  await page.getByRole("button", { name: "Skip for now" }).click();
+
+  // A signal, an insight and an opportunity, each with its own word.
+  await page.getByRole("link", { name: "Signals", exact: true }).click();
+  const capture = page.getByRole("button", { name: "Capture", exact: true });
+  await expect(capture).toBeEnabled();
+  await page
+    .getByRole("textbox", { name: "Text", exact: true })
+    .fill("A walrus pays late.");
+  await page
+    .getByRole("textbox", { name: "Title (optional)", exact: true })
+    .fill("Slow payer");
+  await capture.click();
+  await expect(page.getByRole("heading", { name: "Slow payer" })).toBeVisible();
+  await page
+    .getByRole("textbox", { name: "Insight", exact: true })
+    .fill("Narwhals churn");
+  await page
+    .getByRole("textbox", { name: "What it implies", exact: true })
+    .fill("Watch them.");
+  await page.getByRole("button", { name: "Save insight" }).click();
+  await expect(page.getByText("Narwhals churn").first()).toBeVisible();
+
+  await page.getByRole("link", { name: "Opportunities" }).click();
+  await page
+    .getByRole("textbox", { name: "New opportunity name", exact: true })
+    .fill("Reminders");
+  await page.getByRole("button", { name: "Capture" }).click();
+  await expect(page.getByRole("heading", { name: "Reminders" })).toBeVisible();
+  await page.getByRole("button", { name: "Edit record" }).click();
+  const recordPanel = page.getByRole("region", { name: "Record" });
+  await recordPanel
+    .getByRole("textbox", { name: "Problem", exact: true })
+    .fill("Manatee invoices");
+  await recordPanel.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(recordPanel.getByText("Saved.", { exact: true })).toBeVisible();
+
+  await page.getByRole("link", { name: "Search" }).click();
+  const words = page.getByRole("searchbox", { name: "Words", exact: true });
+  const status = page.getByRole("main").getByRole("status").first();
+  const records = page.getByRole("region", { name: "Records" });
+  const submit = page.getByRole("button", { name: "Search", exact: true });
+  await words.fill("walrus");
+  await words.press("Enter");
+  await expect(status).toHaveText("0 matching passages. 1 matching record.");
+  await expect(page.getByRole("region", { name: "Results" })).toBeHidden();
+  await expect(records.getByText("No matching insight.")).toBeVisible();
+
+  // The words are kept in the address, so Back shows the same search.
+  await expect(page).toHaveURL(/[?&]q=walrus(&|$)/);
+  await records.getByRole("link", { name: "Slow payer" }).click();
+  await expect(page.getByRole("heading", { name: "Slow payer" })).toBeVisible();
+  await page.goBack();
+  await expect(words).toHaveValue("walrus");
+  await expect(status).toHaveText("0 matching passages. 1 matching record.");
+
+  await words.fill("narwhals");
+  await words.press("Enter");
+  await records.getByRole("link", { name: "Narwhals churn" }).click();
+  await expect(page.getByRole("heading", { name: "Slow payer" })).toBeVisible();
+  await page.goBack();
+
+  // Enter does nothing while the search from the address still runs.
+  await expect(records.getByText("Narwhals churn")).toBeVisible();
+  await expect(submit).toBeEnabled();
+  await words.fill("manatee");
+  await words.press("Enter");
+  await expect(status).toHaveText("0 matching passages. 1 matching record.");
+  await records.getByRole("link", { name: "Reminders" }).click();
+  await expect(page.getByRole("heading", { name: "Reminders" })).toBeVisible();
+  await page.goBack();
+  await expect(records.getByText("Reminders")).toBeVisible();
+  await expect(submit).toBeEnabled();
+
+  // A failed read is named and the other groups are still shown.
+  await page.route("**/api/signals/insights?*", (route) => route.abort());
+  await words.fill("walrus");
+  await words.press("Enter");
+  await expect(records.getByText("Insights could not be read.")).toBeVisible();
+  await expect(records.getByRole("link", { name: "Slow payer" })).toBeVisible();
+  await expect(status).not.toHaveText("No matches.");
+  await page.unroute("**/api/signals/insights?*");
+
+  await words.fill("dodo");
+  await words.press("Enter");
+  await expect(status).toHaveText("No matches.");
+  await expect(records).toBeHidden();
+});

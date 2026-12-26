@@ -213,8 +213,12 @@ test("forms keep typed text when another tab saved first", async ({
   const scorePain = async (tab: Page, score: string, reason: string) => {
     await tab.getByRole("tab", { name: "Score" }).click();
     const pain = tab.getByRole("group", { name: /^Pain/ });
-    await pain.getByLabel("Score").selectOption(score);
-    await pain.getByLabel("Reason").fill(reason);
+    await pain
+      .getByRole("combobox", { name: "Score", exact: true })
+      .selectOption(score);
+    await pain
+      .getByRole("textbox", { name: "Reason", exact: true })
+      .fill(reason);
   };
   const edit = async (tab: Page, method: string) => {
     await tab.getByRole("tab", { name: "Hypotheses and experiments" }).click();
@@ -261,4 +265,101 @@ test("forms keep typed text when another tab saved first", async ({
   await expect(page.getByLabel("Pain (%)")).toHaveValue("30");
   await page.getByRole("button", { name: "Save mine instead" }).click();
   await expect(page.getByText("Scoring weights (version 3)")).toBeVisible();
+});
+
+test("the score form shows the strategy and keeps typed scores", async ({
+  page,
+  slot,
+}) => {
+  await page.goto(`${slot.origin}/onboarding`);
+  const input = page.getByLabel("One-time code");
+  const { tracing } = page.context();
+  await tracing.stopChunk();
+  try {
+    await input.fill(await slot.issueOwnerCode());
+  } finally {
+    await tracing.startChunk();
+  }
+  await input.press("Enter");
+  await page.getByRole("button", { name: "Skip for now" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Founder dashboard" }),
+  ).toBeVisible();
+
+  await page.goto(`${slot.origin}/opportunities`);
+  await page
+    .getByRole("textbox", { name: "New opportunity name", exact: true })
+    .fill("Strategy fit");
+  await page.getByRole("button", { name: "Capture" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Strategy fit" }),
+  ).toBeVisible();
+  const opportunity = page.url();
+  await page.getByRole("tab", { name: "Score" }).click();
+  const pain = page.getByRole("group", { name: /^Pain/ });
+  await pain
+    .getByRole("combobox", { name: "Score", exact: true })
+    .selectOption("7");
+  await pain
+    .getByRole("textbox", { name: "Reason", exact: true })
+    .fill("Typed first");
+
+  // A failed read is not taken for a missing file.
+  const list = (url: URL) => url.pathname === "/api/documents";
+  await page.route(list, (route) => route.abort(), { times: 1 });
+  const summary = page.getByText("Project strategy", { exact: true });
+  await summary.click();
+  await expect(page.getByText("The strategy could not be read")).toBeVisible();
+  await summary.click();
+  await summary.click();
+  await expect(
+    page.getByText("This project has no brain/strategy.md"),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Create it in Documents" }),
+  ).toHaveAttribute("href", /^\/documents\?project=/);
+  await expect(
+    pain.getByRole("combobox", { name: "Score", exact: true }),
+  ).toHaveValue("7");
+  await expect(
+    pain.getByRole("textbox", { name: "Reason", exact: true }),
+  ).toHaveValue("Typed first");
+
+  await page.goto(`${slot.origin}/documents`);
+  const editor = page.getByRole("textbox", { name: "Markdown text" });
+  await page
+    .getByRole("textbox", { name: "New file", exact: true })
+    .fill("brain/strategy.md");
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  // Typing before the new document is shown would be lost.
+  await expect(editor).toBeEditable();
+  await expect(editor).toHaveValue("");
+  await editor.fill("# Strategy\n\nServe <b>bakeries</b> first.\n");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("main").getByRole("status").first()).toHaveText(
+    "Saved.",
+  );
+
+  await page.goto(opportunity);
+  await page.getByRole("tab", { name: "Score" }).click();
+  await pain
+    .getByRole("combobox", { name: "Score", exact: true })
+    .selectOption("4");
+  await pain
+    .getByRole("textbox", { name: "Reason", exact: true })
+    .fill("Typed again");
+  await summary.click();
+  const shown = page.getByRole("region", { name: "Project strategy" });
+  // Shown as inert text, not as markup.
+  await expect(shown.getByText("Serve <b>bakeries</b> first.")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Edit the strategy" }),
+  ).toHaveAttribute("href", /^\/documents\?project=[^&]+&document=/);
+  await expect(
+    pain.getByRole("combobox", { name: "Score", exact: true }),
+  ).toHaveValue("4");
+  await expect(
+    pain.getByRole("textbox", { name: "Reason", exact: true }),
+  ).toHaveValue("Typed again");
+  await expect(page.getByText(/used the strategy/i)).toHaveCount(0);
 });

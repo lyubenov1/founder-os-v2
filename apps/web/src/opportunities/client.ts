@@ -189,6 +189,23 @@ export function readListFilters(
   };
 }
 
+/** Whether an opportunity holds the words of the list's text filter. */
+export const matchesText = (
+  item: Pick<
+    OpportunitySummary,
+    "name" | "customer" | "problem" | "nextAction"
+  >,
+  text: string,
+) => {
+  const words = text.trim().toLowerCase();
+  return (
+    !words ||
+    [item.name, item.customer, item.problem, item.nextAction].some((value) =>
+      value.toLowerCase().includes(words),
+    )
+  );
+};
+
 /** The address of the list with these filters; empty ones are left out. */
 export function listAddress(
   project: string,

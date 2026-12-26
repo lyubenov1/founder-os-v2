@@ -61,6 +61,8 @@ Limits:
 
 Search covers the current revisions of one project's active documents, and the owner profile when asked for. Scope is a condition of the query that ranks and counts, so other documents take no place in results or totals. Every refused read gives the same not-found answer.
 
+Beside the passages, the page lists the project's signals, insights and opportunities that hold the words, read through their own lists and not ranked. A list cut at its page size says so and links to the full list. The words and the owner profile choice stay in the address, so Back returns to the same search.
+
 A document is searchable up to 2000 chunks of at most 1600 characters; the pages say when there is more.
 
 Search is full text unless you configure a local embedding service. Then text and vector results are combined by rank. If the service cannot be used for everything searched, text search answers and the page says why. Passages the service refused are found by words only. The service must be on a loopback address; redirects and proxies are not used.
@@ -97,7 +99,7 @@ The owner enters and decides everything in a project's pipeline; no AI or networ
 - Edits, decisions, scores and weights add versions and are never deleted. An edit of an outdated version is refused.
 - Only a recorded decision changes a stage, never a score or an experiment. It moves one step forward, back to any earlier stage, or to parked or rejected. Reopening goes no further than the stage held before.
 - Validated needs a completed experiment with an observation. The result may be unfavourable, so the owner confirms the exact list of experiments, and the server checks at decision time that the list is still current.
-- Each score keeps a copy of its weights, so an old score keeps its meaning.
+- Each score keeps a copy of its weights, so an old score keeps its meaning. The score form can show the project's `brain/strategy.md` read-only; nothing records that it was read.
 - An experiment's hypothesis and measure are fixed once it is planned; a later change of the threshold keeps the old value and the reason. A finished experiment does not change. Other edits of an experiment replace the earlier text.
 
 ## Linked evidence and the Overview
@@ -116,6 +118,7 @@ Chat, documents, insights, decisions and experiments change a document only thro
 - Rejecting never removes a file, not even one left by an unrecorded write. Undo works only while the document is still as the change left it.
 - Text that may hold a model's words is labelled in the review and in the written text. So is an insight from a captured signal while its claims are not all supported, and an excerpt of a document that received such text. An insight whose claims are all supported, a decision and an experiment are not labelled, even if they rest on a signal. Later versions keep the label, and a change that would hide one is refused. A preference copied to another project keeps it too, until the copy or its source is renamed or moved. Text you paste by hand is not detected, and a chat reply that quotes a signal carries only the model label.
 - Only an exact excerpt of a project document can go to the owner profile, which every project that turns it on can read. The written text does not name the source; the database record does.
+- A new project document is not marked, so later chats get it only when it is added to a turn; after the write the page says so and links to Documents.
 - Proposals, versions and decisions cannot be deleted.
 
 Limit: one web process is assumed. With two, a rejection in one could cross a write in the other.

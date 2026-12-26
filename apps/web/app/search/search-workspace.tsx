@@ -5,6 +5,7 @@ import {
   documentErrorText,
   documentRequest,
   pathInProject,
+  searchAddress,
   type DocumentDetail,
   type SearchResponse,
   type SearchResult,
@@ -13,6 +14,16 @@ import {
   MAX_SEARCH_OFFSET,
   SEARCH_PAGE_SIZE,
 } from "../../src/documents/search";
+import {
+  matchesText,
+  STAGE_LABELS,
+  type OpportunitySummary,
+} from "../../src/opportunities/client";
+import {
+  listAddress as signalsAddress,
+  type InsightList,
+  type SignalList,
+} from "../../src/signals/client";
 import { MarkdownPreview } from "../documents/markdown-preview";
 import { useProjects } from "../use-projects";
 
@@ -29,16 +40,29 @@ const WHY_TEXT_ONLY = {
 const count = (total: number, one: string, many: string) =>
   `${total} ${total === 1 ? one : many}`;
 
+/** One read of records; `null` when it failed. */
+type Records = {
+  signals: SignalList | null;
+  insights: InsightList | null;
+  opportunities: OpportunitySummary[] | null;
+};
+
 export function SearchWorkspace({
   initialProjectId = "",
+  initial = { query: "", owner: false },
 }: {
   initialProjectId?: string;
+  /** Read from the address, already checked. */
+  initial?: { query: string; owner: boolean };
 }) {
   const { projects, projectId, setProjectId, projectsFailed, loadProjects } =
     useProjects(initialProjectId);
-  const [query, setQuery] = useState("");
-  const [includeOwner, setIncludeOwner] = useState(false);
+  const [query, setQuery] = useState(initial.query);
+  const [includeOwner, setIncludeOwner] = useState(initial.owner);
   const [found, setFound] = useState<SearchResponse | null>(null);
+  const [records, setRecords] = useState<Records | null>(null);
+  /** The words the records were read with. */
+  const [searched, setSearched] = useState("");
   const [opened, setOpened] = useState<{
     result: SearchResult;
     content: string;
@@ -50,6 +74,17 @@ export function SearchWorkspace({
   /** Answers to anything but the latest request are dropped. */
   const latest = useRef(0);
 
+  /** The search of the address runs once, when the page is ready. */
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current || !initial.query || !projectId) return;
+    if (projects.length === 0) return;
+    restored.current = true;
+    // Searching sets state only after this effect.
+    void Promise.resolve().then(() => search(0));
+    // Only the first moment the projects are known.
+  }, [projectId, projects.length]);
+
   // The document opens below the results, so the keyboard goes to it.
   useEffect(() => {
     if (opened) openedHeading.current?.focus();
@@ -58,6 +93,7 @@ export function SearchWorkspace({
   function clear() {
     latest.current += 1;
     setFound(null);
+    setRecords(null);
     setOpened(null);
     setMessage("");
     setBusy(false);
@@ -68,18 +104,40 @@ export function SearchWorkspace({
     clear();
     const ticket = latest.current;
     setBusy(true);
+    window.history.replaceState(
+      null,
+      "",
+      searchAddress(projectId, query.trim(), includeOwner),
+    );
     const params = new URLSearchParams({
       project: projectId,
       q: query,
       owner: includeOwner ? "1" : "0",
       offset: String(offset),
     });
-    const result = await documentRequest<SearchResponse>(
-      "GET",
-      `/api/search?${params}`,
-    );
+    const words = new URLSearchParams({ project: projectId, q: query });
+    // Records are read beside the passages and never ranked with them.
+    const [result, signals, insights, opportunities] = await Promise.all([
+      documentRequest<SearchResponse>("GET", `/api/search?${params}`),
+      documentRequest<SignalList>("GET", `/api/signals?${words}`),
+      documentRequest<InsightList>("GET", `/api/signals/insights?${words}`),
+      documentRequest<{ opportunities: OpportunitySummary[] }>(
+        "GET",
+        `/api/opportunities?project=${projectId}`,
+      ),
+    ]);
     if (ticket !== latest.current) return;
     setBusy(false);
+    setSearched(query.trim());
+    setRecords({
+      signals: signals.ok ? signals.data : null,
+      insights: insights.ok ? insights.data : null,
+      opportunities: opportunities.ok
+        ? opportunities.data.opportunities.filter((item) =>
+            matchesText(item, query),
+          )
+        : null,
+    });
     if (result.ok) setFound(result.data);
     else
       setMessage(
@@ -104,6 +162,26 @@ export function SearchWorkspace({
     const content = response.ok ? response.data.content : null;
     if (content !== null) setOpened({ result, content });
     else setMessage("This document is no longer available. Search again.");
+  }
+
+  function statusText() {
+    if (!records) return message;
+    const total =
+      (records.signals?.total ?? 0) +
+      (records.insights?.total ?? 0) +
+      (records.opportunities?.length ?? 0);
+    const failed =
+      !records.signals || !records.insights || !records.opportunities;
+    if (!message && !failed && found?.total === 0 && total === 0)
+      return "No matches.";
+    return [
+      message ||
+        (found &&
+          `${count(found.total, "matching passage", "matching passages")}.`),
+      total > 0 && `${count(total, "matching record", "matching records")}.`,
+    ]
+      .filter(Boolean)
+      .join(" ");
   }
 
   return (
@@ -215,15 +293,7 @@ export function SearchWorkspace({
       )}
 
       <p className="form-message" role="status">
-        {busy
-          ? "Searching…"
-          : opening
-            ? "Opening the document…"
-            : message ||
-              (found &&
-                (found.total === 0
-                  ? "No matches."
-                  : `${count(found.total, "matching passage", "matching passages")}.`))}
+        {busy ? "Searching…" : opening ? "Opening the document…" : statusText()}
       </p>
       {found && found.index.pending > 0 && (
         <p role="alert">
@@ -298,6 +368,14 @@ export function SearchWorkspace({
         </section>
       )}
 
+      {records && (
+        <RecordGroups
+          projectId={projectId}
+          query={searched}
+          records={records}
+        />
+      )}
+
       {opened && (
         <section
           className="panel detail-panel"
@@ -323,5 +401,124 @@ export function SearchWorkspace({
         </section>
       )}
     </div>
+  );
+}
+
+/** Signals, insights and opportunities that hold the words, by kind. */
+function RecordGroups({
+  projectId,
+  query,
+  records,
+}: {
+  projectId: string;
+  query: string;
+  records: Records;
+}) {
+  const { signals, insights, opportunities } = records;
+  const signalHref = (id: string) => `/signals/${id}?project=${projectId}`;
+  const cut = (
+    page: { total: number },
+    shown: number,
+    noun: string,
+    href: string,
+  ) =>
+    page.total > shown && (
+      <p>
+        {shown} of {page.total} {noun} shown.{" "}
+        <a className="provider-link" href={href}>
+          See all on Signals
+        </a>
+      </p>
+    );
+  if (
+    signals?.total === 0 &&
+    insights?.total === 0 &&
+    opportunities?.length === 0
+  )
+    return null;
+  return (
+    <section className="panel detail-panel" aria-labelledby="records-heading">
+      <h2 id="records-heading">Records</h2>
+      <p>Records that hold the words, newest first. They are not ranked.</p>
+      <h3>Signals</h3>
+      {!signals ? (
+        <p role="alert">Signals could not be read.</p>
+      ) : signals.total === 0 ? (
+        <p>No matching signal.</p>
+      ) : (
+        <>
+          <ul className="document-list">
+            {signals.signals.map((signal) => (
+              <li key={signal.id}>
+                Signal:{" "}
+                <a href={signalHref(signal.id)}>
+                  {signal.title || "Untitled signal"}
+                </a>
+                <p className="signal-text">{signal.excerpt}</p>
+              </li>
+            ))}
+          </ul>
+          {cut(
+            signals,
+            signals.signals.length,
+            "signals",
+            signalsAddress(projectId, {
+              tab: "signals",
+              state: "",
+              query,
+              offset: 0,
+            }),
+          )}
+        </>
+      )}
+      <h3>Insights</h3>
+      {!insights ? (
+        <p role="alert">Insights could not be read.</p>
+      ) : insights.total === 0 ? (
+        <p>No matching insight.</p>
+      ) : (
+        <>
+          <ul className="document-list">
+            {insights.insights.map((insight) => (
+              <li key={insight.id}>
+                Insight:{" "}
+                <a href={signalHref(insight.signalId)}>{insight.statement}</a>
+                <p>From {insight.signalTitle || "an untitled signal"}</p>
+              </li>
+            ))}
+          </ul>
+          {cut(
+            insights,
+            insights.insights.length,
+            "insights",
+            signalsAddress(projectId, {
+              tab: "insights",
+              state: "",
+              query,
+              offset: 0,
+            }),
+          )}
+        </>
+      )}
+      <h3>Opportunities</h3>
+      {!opportunities ? (
+        <p role="alert">Opportunities could not be read.</p>
+      ) : opportunities.length === 0 ? (
+        <p>No matching opportunity.</p>
+      ) : (
+        <ul className="document-list">
+          {opportunities.map((item) => (
+            <li key={item.id}>
+              Opportunity:{" "}
+              <a href={`/opportunities/${item.id}?project=${projectId}`}>
+                {item.name}
+              </a>{" "}
+              · {STAGE_LABELS[item.stage]}
+              {item.problem && <p>{item.problem}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

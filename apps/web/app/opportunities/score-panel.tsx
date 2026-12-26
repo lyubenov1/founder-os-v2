@@ -1,6 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import {
+  documentAt,
+  documentRequest,
+  type DocumentDetail,
+} from "../../src/documents/client";
 import {
   dateTime,
   DIMENSION_LABELS,
@@ -10,6 +15,7 @@ import {
   type OpportunityDetail,
 } from "../../src/opportunities/client";
 import { useUnsavedWarning } from "../../src/signals/unsaved";
+import { MarkdownPreview } from "../documents/markdown-preview";
 import type { Act } from "./opportunity-detail";
 
 const DIMENSIONS = Object.keys(DIMENSION_LABELS) as Dimension[];
@@ -45,10 +51,92 @@ export function ScoreView({
   );
 }
 
+const STRATEGY = "brain/strategy.md";
+
+/**
+ * The project's strategy, read when opened, for the owner to score against.
+ * Nothing records that it was read.
+ */
+function StrategyView({ projectId }: { projectId: string }) {
+  const [shown, setShown] = useState<
+    | { state: "loading" }
+    | { state: "missing" }
+    | { state: "failed" }
+    | { state: "found"; id: string; content: string }
+    | null
+  >(null);
+  /** Only the latest read may show its answer. */
+  const latest = useRef(0);
+
+  async function load() {
+    const ticket = ++latest.current;
+    setShown({ state: "loading" });
+    const found = await documentAt(projectId, STRATEGY);
+    if (ticket !== latest.current) return;
+    if (!found.ok) return setShown({ state: "failed" });
+    if (!found.data) return setShown({ state: "missing" });
+    const id = found.data.id;
+    const read = await documentRequest<DocumentDetail>(
+      "GET",
+      `/api/documents/${id}?project=${projectId}`,
+    );
+    if (ticket !== latest.current) return;
+    if (!read.ok)
+      return setShown({
+        state: read.error.code === "not_found" ? "missing" : "failed",
+      });
+    setShown(
+      read.data.content === null
+        ? { state: "missing" }
+        : { state: "found", id, content: read.data.content },
+    );
+  }
+
+  const documents = `/documents?project=${projectId}`;
+  return (
+    <details
+      onToggle={(event) => {
+        if (event.currentTarget.open && shown?.state !== "found") void load();
+      }}
+    >
+      <summary>Project strategy</summary>
+      {!shown || shown.state === "loading" ? (
+        <p role="status">Loading the strategy…</p>
+      ) : shown.state === "failed" ? (
+        <p role="alert">
+          The strategy could not be read. Close and open this to try again.
+        </p>
+      ) : shown.state === "missing" ? (
+        <p>
+          This project has no {STRATEGY}.{" "}
+          <a className="provider-link" href={documents}>
+            Create it in Documents
+          </a>
+        </p>
+      ) : (
+        <>
+          <p>
+            Read only.{" "}
+            <a
+              className="provider-link"
+              href={`${documents}&document=${shown.id}`}
+            >
+              Edit the strategy
+            </a>
+          </p>
+          <MarkdownPreview label="Project strategy" text={shown.content} />
+        </>
+      )}
+    </details>
+  );
+}
+
 export function ScorePanel({
+  projectId,
   found,
   act,
 }: {
+  projectId: string;
   found: OpportunityDetail;
   act: Act;
 }) {
@@ -126,6 +214,7 @@ export function ScorePanel({
         Uses weights version {found.weights.version}. A known score needs a
         reason.
       </p>
+      <StrategyView projectId={projectId} />
       <form
         className="opportunity-form"
         onSubmit={(event) => {

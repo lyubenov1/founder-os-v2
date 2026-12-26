@@ -387,3 +387,59 @@ for (const next of ["proposal", "project"] as const) {
     await expect(page.getByText("Your text is kept")).toHaveCount(0);
   });
 }
+
+test("a new document says it is not marked; added text does not", async ({
+  page,
+  slot,
+}) => {
+  const { list, project, item, propose, record } = await setUp(page, slot);
+  await propose("Fresh");
+  await page.goto(list);
+  await item("Fresh").click();
+  await page.getByRole("button", { name: "Approve and apply" }).click();
+  await expect(page.getByText("Approved and applied.")).toBeVisible();
+  const note = page.getByText("The new document is not marked");
+  await expect(note).toBeVisible();
+  const mark = page.getByRole("link", { name: "Mark it in Documents" });
+  await expect(mark).toHaveAttribute(
+    "href",
+    new RegExp(`^/documents\\?project=${project}&document=[0-9a-f-]+$`),
+  );
+  // The approval itself offers no marking. "Preference" is also a kind here.
+  await expect(page.getByRole("option", { name: "Constraint" })).toHaveCount(0);
+
+  // Text added to an existing document says nothing about marks.
+  const { documents } = await send(
+    page,
+    "GET",
+    `/api/documents?project=${project}`,
+  );
+  const fresh = (documents as { id: string; path: string }[]).find((d) =>
+    d.path.endsWith("knowledge/fresh.md"),
+  )!;
+  const at = `project=${project}`;
+  const opportunity = record.replace("/api/opportunities/", "");
+  const { text, sha256 } = await send(
+    page,
+    "GET",
+    `/api/knowledge/source?${at}&record=decision&id=${opportunity}&seq=1`,
+  );
+  await send(page, "POST", `/api/knowledge?${at}`, {
+    id: crypto.randomUUID(),
+    text,
+    kind: "strategy",
+    reason: "",
+    target: { mode: "append", scope: "project", documentId: fresh.id },
+    source: { record: "decision", id: opportunity, seq: 1, sha256 },
+  });
+  await page.goto(list);
+  await page
+    .getByRole("listitem")
+    .filter({ hasText: "Proposed" })
+    .getByRole("button", { name: "Fresh" })
+    .click();
+  await expect(note).toBeHidden();
+  await page.getByRole("button", { name: "Approve and apply" }).click();
+  await expect(page.getByText("Approved and applied.")).toBeVisible();
+  await expect(note).toBeHidden();
+});

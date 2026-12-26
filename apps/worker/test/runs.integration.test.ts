@@ -827,6 +827,79 @@ describe("run supervisor with the fixture provider", () => {
     }
   }, 60_000);
 
+  it("stops the provider of a worker cut off from the database before its lease lapses", async () => {
+    let cut = false;
+    const cutOff = new Proxy(db, {
+      get(target, property, receiver) {
+        if (cut) throw new Error("cut off");
+        return Reflect.get(target, property, receiver) as unknown;
+      },
+    });
+    let signal: AbortSignal | undefined;
+    const { instance } = await supervisor(
+      "thr_cut",
+      (provider) => ({
+        ...provider,
+        execute(request, given) {
+          signal = given;
+          return provider.execute(request, given);
+        },
+      }),
+      2_000,
+      { db: cutOff },
+    );
+    try {
+      const turn = await startTurn("hang");
+      await waitFor(async () => {
+        const run = await runs.get(turn.runId);
+        return run && run.lastEventSeq >= 1 ? run : undefined;
+      }, "the first event");
+      cut = true;
+      const at = Date.now();
+      await waitFor(
+        () => Promise.resolve(signal?.aborted ? true : undefined),
+        "the provider to be stopped",
+      );
+      // The lease is 2 s; another worker may reconcile the run only then.
+      expect(Date.now() - at).toBeLessThan(2_000);
+    } finally {
+      cut = false;
+      await instance.stop();
+    }
+  });
+
+  it("keeps a run whose worker was paused past the cut-off when its lease can still be renewed", async () => {
+    let signal: AbortSignal | undefined;
+    const { instance } = await supervisor(
+      "thr_wake",
+      (provider) => ({
+        ...provider,
+        execute(request, given) {
+          signal = given;
+          return provider.execute(request, given);
+        },
+      }),
+      2_000,
+      // Nothing reconciles the run meanwhile, as when every process slept.
+      { reconcileMs: 60_000 },
+    );
+    try {
+      const turn = await startTurn("hang");
+      await waitFor(async () => {
+        const run = await runs.get(turn.runId);
+        return run && run.lastEventSeq >= 1 ? run : undefined;
+      }, "the first event");
+      // The whole worker stalls for longer than its lease.
+      const until = Date.now() + 2_500;
+      while (Date.now() < until);
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      expect(signal?.aborted).toBe(false);
+      expect(await runs.get(turn.runId)).toMatchObject({ state: "running" });
+    } finally {
+      await instance.stop();
+    }
+  });
+
   it("stops on the deadline when the provider's cancel never returns", async () => {
     const neverReturns = (provider: FixtureProvider): AgentProvider => ({
       ...provider,

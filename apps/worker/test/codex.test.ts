@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import {
+  mkdir,
   mkdtemp,
   readFile,
   readdir,
   rm,
   symlink,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -28,6 +30,7 @@ import {
 } from "@founderos/providers";
 import { afterEach, expect, it, vi } from "vitest";
 import { createCodexAdapter } from "../src/codex/adapter.js";
+import { processTreeDir } from "../src/codex/process-tree.js";
 
 const fixtures = fileURLToPath(
   new URL("../../../tests/fixtures/providers/codex/", import.meta.url),
@@ -56,7 +59,10 @@ type Frame = TranscriptMessage | "exit" | "approval" | "interrupt";
 
 afterEach(async () => {
   await Promise.all(
-    dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })),
+    // A closed server's record may still be written meanwhile.
+    dirs
+      .splice(0)
+      .map((dir) => rm(dir, { recursive: true, force: true, maxRetries: 5 })),
   );
 });
 
@@ -758,7 +764,8 @@ it("keeps a usage-limit result across overlapping runs and probes until a fresh 
   expect(await provider.health()).toMatchObject({
     billing: { status: "active" },
   });
-});
+  // Each start waits until the tree of the one before is gone.
+}, 20_000);
 
 it.each(["missing", "symlink"])(
   "refuses account fallback when the dedicated auth file is %s",
@@ -1587,3 +1594,75 @@ it("sends no approval that the store refuses to use up", async () => {
   await run.rest();
   expect(await run.replies()).toEqual([]);
 });
+
+it("starts no Codex process, for a run or a health check, while an earlier tree is not proven gone", async () => {
+  const { provider, request, home } = await setup({ mode: "hang" });
+  const dir = processTreeDir(home);
+  await mkdir(dir, { recursive: true });
+  // A worker that stopped before it read its server's start time.
+  const record = join(dir, `${randomUUID()}.json`);
+  await writeFile(
+    record,
+    JSON.stringify({ ended: false, processes: [], pending: 1 }),
+  );
+  const old = new Date(Date.now() - 16_000);
+  await utimes(record, old, old);
+  const result = await provider.execute(request, new AbortController().signal);
+  expect(result).toMatchObject({
+    status: "rejected",
+    error: { code: "policy_blocked" },
+  });
+  expect(result.status === "rejected" && result.error.message).toMatch(
+    /no Codex process was started/,
+  );
+  expect((await provider.health()).status).toBe("unavailable");
+  await expect(readFile(join(home, "fake.pid"), "utf8")).rejects.toThrow();
+});
+
+it.each([
+  ["a run", false],
+  ["a health check, then a run", true],
+])(
+  "starts no App Server before the tree of an ended run is gone, when %s follows at once",
+  async (_name, probe) => {
+    // Each server starts a command in its own session that ignores SIGTERM.
+    const { provider, request, home } = await setup({
+      ...thread,
+      frames: [turnDone("completed")],
+      children: [{ ownSession: true }],
+    });
+    const runOnce = async () => {
+      const result = await provider.execute(
+        { ...request, runId: randomUUID() },
+        controller.signal,
+      );
+      if (result.status !== "started") throw new Error("Not started.");
+      return collect(result.events);
+    };
+    await runOnce();
+    if (probe) await provider.health();
+    await runOnce();
+    const started = await readFile(join(home, "fake-started.log"), "utf8");
+    expect(started.split("\n").filter(Boolean)).toEqual(
+      probe ? ["running ", "running "] : ["running "],
+    );
+    const children = (await readFile(join(home, "fake-children.pid"), "utf8"))
+      .trim()
+      .split("\n")
+      .map(Number);
+    await vi.waitFor(
+      () =>
+        expect(
+          children.filter((pid) => {
+            try {
+              return process.kill(pid, 0);
+            } catch {
+              return false;
+            }
+          }),
+        ).toEqual([]),
+      { timeout: 5_000 },
+    );
+  },
+  15_000,
+);

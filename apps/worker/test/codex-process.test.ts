@@ -1,5 +1,15 @@
+import { execFileSync, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +19,11 @@ import {
   loadCodexProcessConfig,
   openAppServer,
 } from "../src/codex/process.js";
+import {
+  CodexLeftoverError,
+  endLeftoverTrees,
+  processTreeDir,
+} from "../src/codex/process-tree.js";
 
 const executable = fileURLToPath(
   new URL(
@@ -21,6 +36,7 @@ let home: string | undefined;
 afterEach(async () => {
   vi.unstubAllEnvs();
   if (home) await rm(home, { recursive: true, force: true });
+  home = undefined;
 });
 
 async function open(mode: Record<string, unknown>) {
@@ -38,7 +54,7 @@ async function open(mode: Record<string, unknown>) {
 it("passes only the listed environment to the child", async () => {
   vi.stubEnv("OWNER_SECRET", "private");
   const { close, read } = await open({ mode: "hang", logEnvironment: true });
-  close();
+  void close();
   const names = /^environment (.*)$/m
     .exec(await read("fake-methods.log"))![1]!
     .split(",")
@@ -58,7 +74,7 @@ it("ends a child that ignores a closed input, first with SIGTERM, then SIGKILL",
     }
   };
   try {
-    close();
+    void close();
     await vi.waitFor(async () =>
       expect(await read("fake-methods.log")).toContain("SIGTERM"),
     );
@@ -105,4 +121,161 @@ it("refuses a ChatGPT plan folder inside the checkout", async () => {
     });
   expect(load(join(home, "plan"))?.planDir).toBe(join(home, "plan"));
   expect(() => load(join(checkout, "plan"))).toThrow(/outside the source tree/);
+});
+
+const alive = (pid: number) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+const startTime = (pid: number) =>
+  execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], {
+    env: { PATH: "/bin:/usr/bin", LC_ALL: "C" },
+  })
+    .toString()
+    .trim();
+const spawned: number[] = [];
+afterEach(() => {
+  for (const pid of spawned.splice(0))
+    if (alive(pid)) process.kill(pid, "SIGKILL");
+});
+/** A process that ignores SIGTERM, in a session of its own. */
+function stubborn() {
+  const child = spawn(
+    process.execPath,
+    ["-e", 'process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);'],
+    { detached: true, stdio: "ignore" },
+  );
+  spawned.push(child.pid!);
+  return child.pid!;
+}
+
+it("ends the commands of a closed server, also those that ignore SIGTERM or left its session", async () => {
+  const { close, read } = await open({
+    mode: "hang",
+    children: [{}, { ownSession: true }],
+  });
+  const dir = processTreeDir(home!);
+  const pids = [Number(await read("fake.pid"))];
+  await vi.waitFor(async () => {
+    const children = (await read("fake-children.pid")).trim().split("\n");
+    expect(children).toHaveLength(2);
+    pids.push(...children.map(Number));
+    // Recorded with their start times before the server is closed.
+    const [record] = await readdir(dir);
+    const recorded = JSON.parse(await readFile(join(dir, record!), "utf8")) as {
+      processes: { pid: number }[];
+    };
+    expect(recorded.processes.map(({ pid }) => pid).sort()).toEqual(
+      [...new Set(pids)].sort(),
+    );
+  });
+  spawned.push(...pids);
+  expect(await close()).toBe(true);
+  for (const pid of pids) expect(alive(pid), String(pid)).toBe(false);
+  expect(await readdir(dir)).toEqual([]);
+});
+
+/** A worker that is gone: process 1 never started then. */
+const goneWorker = { pid: 1, start: "Thu Jan  1 00:00:00 1970" };
+async function record(entry: object, ageMs: number) {
+  home ??= await mkdtemp(join(tmpdir(), "founderos-process-"));
+  const dir = processTreeDir(home);
+  await mkdir(dir, { recursive: true });
+  const file = join(dir, `${randomUUID()}.json`);
+  await writeFile(file, JSON.stringify({ owner: goneWorker, ...entry }));
+  const at = new Date(Date.now() - ageMs);
+  await utimes(file, at, at);
+  return { dir, file };
+}
+
+it("ends the tree of a worker that is gone at once, however fresh its record", async () => {
+  const pid = stubborn();
+  const { dir } = await record(
+    { ended: false, processes: [{ pid, start: startTime(pid) }] },
+    0,
+  );
+  await endLeftoverTrees(dir);
+  expect(alive(pid)).toBe(false);
+  expect(await readdir(dir)).toEqual([]);
+});
+
+it("refuses a start beside a fresh record of another living worker, and ends it once that worker stopped renewing", async () => {
+  const [worker, pid] = [stubborn(), stubborn()];
+  const { dir, file } = await record(
+    {
+      ended: false,
+      processes: [{ pid, start: startTime(pid) }],
+      owner: { pid: worker, start: startTime(worker) },
+    },
+    9_000,
+  );
+  await expect(endLeftoverTrees(dir)).rejects.toThrow(
+    /Another FounderOS worker is running Codex/,
+  );
+  expect(alive(pid)).toBe(true);
+  // Paused just before a lease renewal: that lease can lapse 10 s later.
+  const at = new Date(Date.now() - 10_000);
+  await utimes(file, at, at);
+  await endLeftoverTrees(dir);
+  expect(alive(pid)).toBe(false);
+});
+
+it("refuses a start beside a record that names no worker", async () => {
+  const pid = stubborn();
+  const { dir } = await record(
+    { ended: true, processes: [{ pid, start: startTime(pid) }], owner: null },
+    0,
+  );
+  await expect(endLeftoverTrees(dir)).rejects.toThrow(CodexLeftoverError);
+  expect(alive(pid)).toBe(true);
+});
+
+it("never signals a process whose start time is not the recorded one", async () => {
+  const pid = stubborn();
+  const { dir } = await record(
+    { ended: true, processes: [{ pid, start: "Thu Jan  1 00:00:00 1970" }] },
+    0,
+  );
+  await endLeftoverTrees(dir);
+  expect(alive(pid)).toBe(true);
+  expect(await readdir(dir)).toEqual([]);
+});
+
+it("refuses the next start when a recorded tree cannot be proven gone", async () => {
+  // The worker stopped before it read the server's start time.
+  const { dir } = await record(
+    { ended: false, processes: [], pending: 1 },
+    16_000,
+  );
+  await expect(endLeftoverTrees(dir)).rejects.toThrow(CodexLeftoverError);
+  await expect(endLeftoverTrees(dir)).rejects.toThrow(
+    /no Codex process was started/,
+  );
+});
+
+it("never treats a live tree of this worker as a leftover, however old its record", async () => {
+  const { close, read } = await open({ mode: "hang" });
+  const pid = Number(await read("fake.pid"));
+  const dir = processTreeDir(home!);
+  const [name] = await readdir(dir);
+  // As after a sleep of the computer: nothing renewed it for a minute.
+  const at = new Date(Date.now() - 60_000);
+  await utimes(join(dir, name!), at, at);
+  await endLeftoverTrees(dir);
+  expect(alive(pid)).toBe(true);
+  expect(await close()).toBe(true);
+  expect(alive(pid)).toBe(false);
+});
+
+it("removes what a crashed save left", async () => {
+  const { dir, file } = await record({ ended: true, processes: [] }, 0);
+  const temporary = `${file}.tmp`;
+  await writeFile(temporary, "{");
+  const at = new Date(Date.now() - 16_000);
+  await utimes(temporary, at, at);
+  await endLeftoverTrees(dir);
+  expect(await readdir(dir)).toEqual([]);
 });

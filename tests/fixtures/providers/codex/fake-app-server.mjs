@@ -4,6 +4,7 @@
 // tests of the worker. Never contacts a model. Its mode is read from
 // $CODEX_HOME/fake-mode.json. It appends its PID to $CODEX_HOME/fake.pid and
 // every request method (with threadId) to $CODEX_HOME/fake-methods.log.
+import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -21,6 +22,31 @@ const config = existsSync(modeFile)
 const { mode } = config;
 
 appendFileSync(join(home, "fake.pid"), `${process.pid}\n`);
+// Commands that outlive the server: each ignores SIGTERM, and one with
+// `ownSession` leaves the server's group and session, as Codex's commands do.
+const childFile = join(home, "fake-children.pid");
+if (config.children && existsSync(childFile)) {
+  // Which commands of earlier servers still run as this one starts.
+  const running = readFileSync(childFile, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .filter((pid) => {
+      try {
+        return process.kill(Number(pid), 0);
+      } catch {
+        return false;
+      }
+    });
+  appendFileSync(join(home, "fake-started.log"), `running ${running}\n`);
+}
+for (const { ownSession } of config.children ?? []) {
+  const child = spawn(
+    process.execPath,
+    ["-e", 'process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);'],
+    { detached: Boolean(ownSession), stdio: "ignore" },
+  );
+  appendFileSync(childFile, `${child.pid}\n`);
+}
 serve();
 
 function serve() {

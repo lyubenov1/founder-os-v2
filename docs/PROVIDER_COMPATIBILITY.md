@@ -69,12 +69,21 @@ Not covered by these rules:
 - An approved command may run outside the rules.
 - Environment variables are not files. Codex passes its own to the commands it runs; FounderOS excludes the plan access token (checked with 0.179.0 and a synthetic model, not in a live turn). A command approved to run outside the sandbox can still read it from the Codex process.
 
-**A finished run does not prove that Codex, or a command it started, has exited.** So the end of one run does not protect the next project's files from it. This follows from the code and was not exercised live:
+**Before a Codex process starts, the processes of every earlier run are proven gone.** What Codex does was checked with 0.179.0 on macOS, the native executable, a throwaway home and a fake model server on 127.0.0.1, not in a live turn:
 
-- The run's end can be stored before Codex is told to stop. Codex gets SIGTERM, then SIGKILL one second later, and the run does not wait for the exit. This also applies after a stop deadline or an expired approval.
-- Only the App Server process is signalled, not its process group, so a command it started may outlive it.
-- A worker that crashes or is killed sends no further signal; Codex only sees its input close. The run is marked `interrupted` when the worker's lease lapses, and no process ID is recorded or checked.
-- A worker that is paused or cut off from the database for longer than its lease can still have Codex running after the run was marked `interrupted`.
+- Codex starts each command in a process group and session of its own, and keeps it running after the turn. It ends its commands when the App Server gets SIGTERM or its input closes, but not when the App Server is killed, and never a process that a command moved to another session. The App Server also starts background `git` processes that can outlive it.
+- FounderOS records every App Server it starts, for runs and health checks, and every process below it, by process number and start time, in `founderos-processes` in the dedicated Codex home. The record is renewed every half second. A process is signalled only while its start time is the recorded one.
+- When Codex is stopped (normal end, cancel, stop deadline, expired approval, shutdown), the end is recorded at once. The tree is read, then the App Server's input is closed, the whole tree gets SIGTERM, then SIGKILL one second later, and the record is removed only once none of it runs.
+- Each record names the worker that started the tree, by process number and start time. Before any Codex process starts, the worker waits for every tree it is still ending. A tree whose run ended, or whose worker is gone, is ended at once, whatever the age of its record. A tree of another worker that still runs refuses the start, unless that worker has not renewed its record for 10 seconds (it is paused, and its run's lease can lapse from then on); then the tree is ended. A worker never treats its own live trees as leftovers. A record that names no worker, or a process that cannot be proven gone, refuses the run with the reason and what to do, and a health check reports Codex unavailable.
+- A worker whose lease renewal fails or does not answer stops its provider before the lease lapses and another worker can mark the run `interrupted`. After a pause or sleep, the renewal is tried first, so a lease that can still be renewed keeps the run.
+
+Remaining limits:
+
+- The end of a run can be stored before its processes have exited. It is the next start, not the end, that waits for them.
+- The tree is read every half second. A process that leaves it sooner, for example one that a short command starts in a session of its own, is not recorded and not ended. macOS does not show the environment of its own programs such as `sleep`, and Codex closes inherited files for its commands, so neither can mark such a process. Such a process keeps the sandbox of the command that started it: with the read rules, a child that left its session and outlived the command still could not read a sibling folder (checked with 0.179.0 offline). A command approved to run outside the sandbox has no such limit, and neither have the processes it leaves behind.
+- One worker per installation is the supported setup. A second worker with the same Codex home cannot start Codex while the first one has a Codex process; a first worker paused for 10 seconds has its Codex processes ended by the second.
+- On Linux the same process list is used; it was not checked with real Codex there.
+- A command that can write to the dedicated Codex home can change the records.
 
 These limits must also be settled before live chat is enabled.
 

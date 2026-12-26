@@ -9,6 +9,7 @@ import {
   PLAN_CLIENT_TITLE,
   planStoreDirFromEnv,
 } from "@founderos/providers";
+import { processTreeDir, trackProcessTree } from "./process-tree.js";
 import { RpcClient, type RpcClientOptions } from "./rpc.js";
 
 export type CodexProcessConfig = {
@@ -89,19 +90,40 @@ export function openAppServer(
     cwd: config.home,
     env: command.env,
     stdio: ["pipe", "pipe", "pipe"],
+    // A group of its own: a signal to the worker's group does not kill it
+    // abruptly, so it sees its input close and ends its commands itself.
+    detached: true,
   });
-  let killTimer: NodeJS.Timeout | undefined;
-  let closed = false;
-  function close() {
-    if (closed) return;
-    closed = true;
-    signal.removeEventListener("abort", close);
-    rpc.close();
-    child.stdin.destroy();
-    child.kill("SIGTERM");
-    killTimer = setTimeout(() => child.kill("SIGKILL"), 1_000);
-    killTimer.unref();
+  let tree: ReturnType<typeof trackProcessTree> | undefined;
+  try {
+    if (child.pid !== undefined)
+      tree = trackProcessTree(processTreeDir(config.codexHome), child.pid);
+  } catch (cause) {
+    // Not recorded, so it must not run on: it has started nothing yet.
+    child.kill("SIGKILL");
+    throw cause;
   }
+  let ended: Promise<boolean> | undefined;
+  /**
+   * Ends the App Server and every process below it. Resolves to whether all
+   * of them are proven gone; until then the record keeps the next Codex
+   * start waiting or refused.
+   */
+  function close() {
+    if (ended) return ended;
+    signal.removeEventListener("abort", stop);
+    rpc.close();
+    const release = () => child.stdin.destroy();
+    // Without a process number nothing was started. Its input closes only
+    // once the tree is read: a server that exits first can lose its commands.
+    if (tree) ended = tree.end(release);
+    else {
+      release();
+      ended = Promise.resolve(true);
+    }
+    return ended;
+  }
+  const stop = () => void close();
   const rpc = new RpcClient({
     ...handlers,
     input: child.stdout,
@@ -109,16 +131,13 @@ export function openAppServer(
     defaultTimeoutMs: config.timeoutMs ?? 10_000,
     onClose() {
       handlers.onClose?.();
-      close();
+      stop();
     },
   });
   child.stderr.resume(); // Diagnostics can include local paths and credentials.
-  child.on("error", close);
-  child.once("close", () => {
-    close();
-    clearTimeout(killTimer);
-  });
-  signal.addEventListener("abort", close, { once: true });
+  child.on("error", stop);
+  child.once("close", stop);
+  signal.addEventListener("abort", stop, { once: true });
   return { rpc, close };
 }
 

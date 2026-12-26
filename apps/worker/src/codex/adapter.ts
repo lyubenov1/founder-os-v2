@@ -57,6 +57,11 @@ import {
   openAppServer,
   type CodexProcessConfig,
 } from "./process.js";
+import {
+  CodexLeftoverError,
+  endLeftoverTrees,
+  processTreeDir,
+} from "./process-tree.js";
 import { RpcError, RpcTimeoutError, type RpcId } from "./rpc.js";
 
 type Config = CodexProcessConfig & {
@@ -390,6 +395,7 @@ export function createCodexAdapter(config: Config): AgentProvider {
       if (spawn.mode === "blocked") {
         auth = "signed_out";
       } else {
+        await endLeftoverTrees(processTreeDir(config.codexHome));
         const { rpc } = openAppServer(spawn.config, controller.signal);
         await initializeAppServer(rpc, config.codexHome);
         auth =
@@ -605,7 +611,7 @@ export function createCodexAdapter(config: Config): AgentProvider {
       active.delete(request.runId);
       if (identity.providerSessionId)
         nativeThreads.delete(identity.providerSessionId);
-      connection?.close();
+      void connection?.close();
     }
     async function stopTurn() {
       if (!identity.providerTurnId || closed || ended || !connection)
@@ -1158,6 +1164,21 @@ export function createCodexAdapter(config: Config): AgentProvider {
       }
       const planMode = spawn.mode === "plan";
       runCredentialKey = planMode ? spawn.credentialKey : null;
+      // No run may rely on an earlier run's processes having ended until
+      // they are proven gone.
+      try {
+        await endLeftoverTrees(processTreeDir(config.codexHome));
+      } catch (cause) {
+        cleanup();
+        return reject(
+          error(
+            "policy_blocked",
+            cause instanceof CodexLeftoverError
+              ? cause.message
+              : "The processes of earlier Codex runs could not be checked, so no Codex process was started. Try again; if this persists, restart the worker.",
+          ),
+        );
+      }
       const readProfile = `founderos-read-${randomUUID()}`;
       connection = openAppServer(
         { ...spawn.config, readProfile },
@@ -1258,7 +1279,7 @@ export function createCodexAdapter(config: Config): AgentProvider {
     } catch (cause) {
       if (turnSent && !(cause instanceof RpcError)) {
         if (cause instanceof RpcTimeoutError) expired = true;
-        connection?.close();
+        void connection?.close();
         return { status: "started", identity, events: events() };
       }
       cleanup();

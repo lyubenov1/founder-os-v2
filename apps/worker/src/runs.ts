@@ -28,6 +28,7 @@ import {
 import { sql } from "drizzle-orm";
 import { fromDrizzle, type PgBoss } from "pg-boss";
 import { z } from "zod";
+import { RUN_LEASE_MS } from "./lease.js";
 import { runQueue, workerName } from "./queue.js";
 import type { PrepareSandbox } from "./sandbox.js";
 
@@ -185,7 +186,7 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
     boss,
     providers,
     prepareSandbox,
-    leaseMs = 15_000,
+    leaseMs = RUN_LEASE_MS,
     reconcileMs = 5_000,
     stopGraceMs = 10_000,
     concurrency = 4,
@@ -804,10 +805,24 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
       detail: `native_session:${claim.nativeSession.status}`,
     });
 
+    let renewedAt = Date.now();
+    // Whether the last renewal failed or has not answered yet.
+    let unrenewed = false;
     const renewal = setInterval(() => {
+      // Cut off from the database, the lease lapses and another worker marks
+      // the run interrupted. Its provider must stop before that. After a
+      // pause or sleep, the renewal is tried first: the lease rules decide.
+      if (unrenewed && Date.now() - renewedAt >= leaseMs - renewMs)
+        run.controller.abort();
+      const sentAt = Date.now();
+      unrenewed = true;
       void store
         .renewLease(runId, ownerId, leaseMs)
         .then((lease) => {
+          if (lease.status === "renewed") {
+            renewedAt = sentAt;
+            unrenewed = false;
+          }
           if (lease.status === "lost") {
             run.controller.abort();
             return;

@@ -57,6 +57,7 @@ describe("overview reads", () => {
       signals: 0,
       opportunities: 0,
       recent: [],
+      pending: 0,
     });
     const archived = await capture(first, "Old");
     await signals.setArchived(
@@ -100,6 +101,7 @@ describe("overview reads", () => {
       signals: "unavailable",
       opportunities: "unavailable",
       recent: "unavailable",
+      pending: "unavailable",
     });
   });
 

@@ -48,7 +48,7 @@ async function stop(process: Running | undefined, signal: NodeJS.Signals) {
 export async function createSlot(
   directory: string,
   log: (event: string) => void,
-  options: { fixtureProvider?: boolean } = {},
+  options: { fixtureProvider?: boolean; planDir?: boolean } = {},
 ) {
   const runtime = await requireRuntime({ fixture: directory, create: true });
   const workspace = join(directory, "workspace");
@@ -60,6 +60,9 @@ export async function createSlot(
     FOUNDEROS_WEB_PORT: String(runtime.webPort),
     FOUNDEROS_WORKSPACE_DIR: workspace,
     ...(options.fixtureProvider && { FOUNDEROS_FIXTURE_PROVIDER: "1" }),
+    ...(options.planDir && {
+      FOUNDEROS_CHATGPT_PLAN_DIR: join(directory, "plan"),
+    }),
   };
   let databaseEnv: NodeJS.ProcessEnv | undefined;
   const { port, origin } = localWebConfig(env);

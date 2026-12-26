@@ -1,13 +1,10 @@
-import { fixtureProviderEnabled } from "@founderos/worker/fixture-provider";
 import { notFound, redirect } from "next/navigation";
-import { chatProviderOptions } from "../../../src/chat/provider-options";
-import { liveProvidersEnabled } from "../../../src/chat/run-spec";
+import { pageProviderOptions } from "../../../src/chat/page-providers";
 import { readThemePreference } from "../../../src/theme-preference";
 import { pageOwner } from "../../page-owner";
 import { WorkspaceShell } from "../../workspace-shell";
 import { ChatWorkspace } from "../chat-workspace";
 import { ProjectSelector } from "../project-selector";
-import { liveIsolationMessage } from "../../../src/chat/api";
 import { unregisteredText } from "../../../src/chat/client";
 import { pageProjects } from "../../../src/page-projects";
 
@@ -44,23 +41,7 @@ export default async function ChatPage({
   )?.id;
 
   const theme = await readThemePreference();
-  const providers = chatProviderOptions({
-    fixtureEnabled: fixtureProviderEnabled(),
-    liveProvidersEnabled: liveProvidersEnabled(),
-  }).map((option) =>
-    // Refused again by the server at turn creation and at claim.
-    (scope?.projects.length ?? 0) > 1 &&
-    option.providerId !== "fixture" &&
-    option.selectable
-      ? {
-          ...option,
-          selectable: false,
-          status: "Off",
-          detail: liveIsolationMessage,
-          billingMode: null,
-        }
-      : option,
-  );
+  const providers = pageProviderOptions(scope?.projects.length ?? 0);
 
   return (
     <WorkspaceShell

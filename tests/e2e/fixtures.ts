@@ -11,9 +11,12 @@ export const test = base.extend<{
   slot: Awaited<ReturnType<typeof createSlot>>;
   /** Registers the scripted fixture provider in the web app and worker. */
   fixtureProvider: boolean;
+  /** Configures plan sign-in with an empty plan folder; nothing signs in. */
+  planDir: boolean;
 }>({
   fixtureProvider: [false, { option: true }],
-  slot: async ({ page, fixtureProvider }, use, info) => {
+  planDir: [false, { option: true }],
+  slot: async ({ page, fixtureProvider, planDir }, use, info) => {
     const directory = await makeFixtureDirectory();
     const events: string[] = [];
     const log = (event: string) => events.push(event);
@@ -21,7 +24,10 @@ export const test = base.extend<{
     let prepared = false;
     let setupOrTeardownFailed = false;
     try {
-      slot = await createSlot(directory, log, { fixtureProvider });
+      slot = await createSlot(directory, log, {
+        fixtureProvider,
+        planDir,
+      });
       const { origin } = slot;
       // The fixture only exercises local assets and endpoints.
       await page.context().route(

@@ -374,4 +374,35 @@ describe("run and approval history", () => {
     });
     expect(approvalIds).toEqual(newestIdFirst(past.map((item) => item.id)));
   });
+
+  it("counts the approvals of every project when none is named", async () => {
+    worker = await startWorker();
+    const waiting = await turn(second, "fixture:approval");
+    await reaches(waiting, "awaiting_approval");
+    const all = await history.countPending(
+      new Request(`${config.origin}/api/history/approvals/count`, {
+        headers: { host: config.host, origin: config.origin, cookie },
+      }),
+    );
+    expect(await all.json()).toEqual({ pending: 1 });
+    expect(
+      await createRunHistoryStore(db).pendingInWorkspace(workspace.id),
+    ).toEqual({ count: 1, firstProjectId: second });
+    expect(
+      await createRunHistoryStore(db).pendingInWorkspace(randomUUID()),
+    ).toEqual({ count: 0, firstProjectId: null });
+    // An expired approval is not waiting, though its run still is.
+    await pool.query("ALTER TABLE approval_requests DISABLE TRIGGER USER");
+    await pool.query(
+      "UPDATE approval_requests SET requested_at = now() - interval '2 minutes', expires_at = now() - interval '1 second' WHERE state = 'pending'",
+    );
+    await pool.query("ALTER TABLE approval_requests ENABLE TRIGGER USER");
+    expect(await createRunStore(db).get(waiting)).toMatchObject({
+      state: "awaiting_approval",
+    });
+    expect(
+      (await createRunHistoryStore(db).pendingInWorkspace(workspace.id)).count,
+    ).toBe(0);
+    await worker.stop();
+  });
 });

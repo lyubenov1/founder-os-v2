@@ -1,0 +1,33 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { PlanPrivacyNotice } from "../app/settings/plan-privacy-notice";
+import { codexChatOn, pageProviderOptions } from "../src/chat/page-providers";
+
+const notice = (chatOn: boolean) =>
+  renderToStaticMarkup(createElement(PlanPrivacyNotice, { chatOn }));
+
+describe("the plan privacy notice", () => {
+  it("says whether live chat is on", () => {
+    expect(notice(false)).toContain("Live chat is off, so no messages");
+    expect(notice(false)).not.toContain("Live chat is on");
+    expect(notice(true)).toContain("Live chat is on. For each message");
+    expect(notice(true)).not.toContain("Live chat is off");
+    for (const text of [notice(false), notice(true)]) {
+      expect(text).toContain("earlier messages of the conversation");
+      expect(text).toContain("can itself use the network");
+      expect(text).toContain("stays valid until you sign out");
+    }
+  });
+
+  it("follows the chat page, which keeps live Codex chat refused", () => {
+    expect(codexChatOn(1)).toBe(false);
+    for (const count of [1, 2]) {
+      const codex = pageProviderOptions(count, {
+        fixtureEnabled: true,
+        liveProvidersEnabled: true,
+      }).find((option) => option.providerId === "codex-app-server");
+      expect(codex?.selectable).toBe(false);
+    }
+  });
+});

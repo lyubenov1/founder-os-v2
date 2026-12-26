@@ -1,3 +1,5 @@
+import { createRunHistoryStore } from "@founderos/agents";
+import { webDatabase } from "../../src/live-auth";
 import { HistoryPage, type Query } from "../history-page";
 import { ApprovalsWorkspace } from "./approvals-workspace";
 
@@ -14,6 +16,13 @@ export default async function ApprovalsPage({
       title="Approvals"
       path="/approvals"
       query={query}
+      fallback={async (workspaceId) =>
+        (
+          await createRunHistoryStore(webDatabase()).pendingInWorkspace(
+            workspaceId,
+          )
+        ).firstProjectId
+      }
     >
       {(project) => (
         <ApprovalsWorkspace

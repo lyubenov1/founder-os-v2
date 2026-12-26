@@ -8,18 +8,14 @@ async function scan(page: Page) {
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 }
 
-test("owner denies a waiting action from Approvals and finds the run", async ({
-  page,
-  slot,
-}) => {
-  await slot.startWorker();
-  await page.goto(`${slot.origin}/onboarding`);
+async function signIn(page: Page, origin: string, code: string) {
+  await page.goto(`${origin}/onboarding`);
   const input = page.getByLabel("One-time code");
   const { tracing } = page.context();
   // Keep the one-time code out of the trace.
   await tracing.stopChunk();
   try {
-    await input.fill(await slot.issueOwnerCode());
+    await input.fill(code);
   } finally {
     await tracing.startChunk();
   }
@@ -28,6 +24,14 @@ test("owner denies a waiting action from Approvals and finds the run", async ({
   await expect(
     page.getByRole("heading", { name: "Founder dashboard" }),
   ).toBeVisible();
+}
+
+test("owner denies a waiting action from Approvals and finds the run", async ({
+  page,
+  slot,
+}) => {
+  await slot.startWorker();
+  await signIn(page, slot.origin, await slot.issueOwnerCode());
 
   await page.goto(`${slot.origin}/chat`);
   await page.getByRole("textbox", { name: "Message" }).fill("fixture:approval");
@@ -70,21 +74,7 @@ test("Approvals offers only Deny for a file change it cannot show completely", a
   slot,
 }, info) => {
   await slot.startWorker();
-  await page.goto(`${slot.origin}/onboarding`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(await slot.issueOwnerCode());
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
-  await page.getByRole("button", { name: "Skip for now" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Founder dashboard" }),
-  ).toBeVisible();
+  await signIn(page, slot.origin, await slot.issueOwnerCode());
   await page.goto(`${slot.origin}/chat`);
   await page
     .getByRole("textbox", { name: "Message" })
@@ -112,4 +102,45 @@ test("Approvals offers only Deny for a file change it cannot show completely", a
   await expect(
     page.getByText("Nothing is waiting for a decision."),
   ).toBeVisible({ timeout: 30_000 });
+});
+
+test("all projects lead to an approval waiting in a second project", async ({
+  page,
+  slot,
+}) => {
+  await slot.startWorker();
+  await signIn(page, slot.origin, await slot.issueOwnerCode());
+  await page.goto(`${slot.origin}/chat`);
+  await page.getByRole("button", { name: "New project" }).click();
+  await page.getByRole("textbox", { name: "Project name" }).fill("Second");
+  await page.keyboard.press("Enter");
+  const project = page.getByRole("combobox", { name: "Project" });
+  // The new project opens as a new page.
+  await expect(project.locator("option:checked")).toHaveText("Second");
+  // A message typed before the page hydrates is lost, so retry until it holds.
+  const composer = page.getByRole("textbox", { name: "Message" });
+  const sendButton = page.getByRole("button", { name: "Send" });
+  await expect(async () => {
+    await composer.fill("fixture:approval");
+    await expect(sendButton).toBeEnabled({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  await sendButton.click();
+  await expect(page.getByRole("button", { name: "Deny" })).toBeVisible({
+    timeout: 30_000,
+  });
+
+  // The Overview without a filter shows all projects.
+  await page.goto(slot.origin);
+  await expect(
+    page.getByRole("link", { name: "Approvals 1 pending" }),
+  ).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("link", { name: "Review waiting approval" }).click();
+  const prompt = page.getByRole("group", { name: "Action to approve" });
+  await expect(prompt).toBeVisible();
+  await expect(project.locator("option:checked")).toHaveText("Second");
+
+  await page.goto(slot.origin);
+  await page.getByRole("link", { name: "Approvals 1 pending" }).click();
+  await expect(prompt).toBeVisible();
+  await scan(page);
 });

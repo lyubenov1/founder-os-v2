@@ -11,7 +11,7 @@ export type Query = Record<string, string | string[] | undefined>;
 
 /**
  * The sign-in, project choice and shell of the Runs and Approvals pages.
- * A URL without a project is redirected to the default one.
+ * A URL without a project is redirected to `fallback`, or the default one.
  */
 export async function HistoryPage({
   page,
@@ -19,6 +19,7 @@ export async function HistoryPage({
   path,
   query,
   children,
+  fallback,
 }: {
   page: "runs" | "approvals";
   title: string;
@@ -26,13 +27,21 @@ export async function HistoryPage({
   path: string;
   query: Query;
   children: (project: string) => ReactNode;
+  /** The project to open when the URL names none, read on the server. */
+  fallback?: (workspaceId: string) => Promise<string | null>;
 }) {
   const { owner, signIn } = await pageOwner();
   if (!owner) return signIn;
   if (!owner.onboardingCompletedAt) redirect("/onboarding");
   const scope = await pageProjects();
   if (scope && query.project === undefined) {
-    const rest = new URLSearchParams({ project: scope.initial.id });
+    const chosen =
+      fallback && (await fallback(scope.initial.workspaceId).catch(() => null));
+    const rest = new URLSearchParams({
+      project:
+        scope.projects.find((candidate) => candidate.id === chosen)?.id ??
+        scope.initial.id,
+    });
     for (const [key, value] of Object.entries(query))
       if (typeof value === "string") rest.set(key, value);
     redirect(`${path}?${rest.toString()}`);

@@ -13,10 +13,14 @@ import {
 import { readThemePreference } from "../../src/theme-preference";
 import { pageOwner } from "../page-owner";
 import { WorkspaceShell } from "../workspace-shell";
+import { codexChatOn } from "../../src/chat/page-providers";
+import { pageProjects } from "../../src/page-projects";
+import { PlanPrivacyNotice } from "./plan-privacy-notice";
 import { PlanSignOut } from "./plan-sign-out";
 
 const planOutcomeMessages: Record<string, string> = {
-  connected: "ChatGPT plan connected. This does not turn on chat.",
+  connected:
+    "ChatGPT plan connected. FounderOS will send chat requests through Codex using your ChatGPT plan and its usage limits.",
   consent_missing:
     "Signed in, but ChatGPT plan usage was not enabled. Sign in again and allow plan usage.",
   signed_out: "Signed out of the ChatGPT plan connection.",
@@ -67,7 +71,16 @@ export default async function SettingsPage({
       : null;
   const chatRefusal = codexChatRefusal();
   const outcome = (await searchParams).codexPlan;
-  const outcomeMessage = outcome ? planOutcomeMessages[outcome] : undefined;
+  // Unknown projects count as off: the chat page could not offer chat either.
+  const scope = await pageProjects().catch(() => undefined);
+  const chatOn =
+    scope !== undefined && codexChatOn(scope?.projects.length ?? 0);
+  const outcomeMessage =
+    outcome === "connected"
+      ? `${planOutcomeMessages.connected} ${chatOn ? "Live chat is on." : "Live chat is off, so nothing uses the plan yet."}`
+      : outcome
+        ? planOutcomeMessages[outcome]
+        : undefined;
 
   return (
     <WorkspaceShell
@@ -82,7 +95,19 @@ export default async function SettingsPage({
           Providers are optional. You can use the local workspace without
           connecting one.
         </p>
-        {outcomeMessage ? <p role="status">{outcomeMessage}</p> : null}
+        {outcomeMessage ? (
+          <p role="status">
+            {outcomeMessage}
+            {outcome === "connected" && (
+              <>
+                {" "}
+                <a className="provider-link" href={CHATGPT_USAGE_SETTINGS_URL}>
+                  Manage usage
+                </a>
+              </>
+            )}
+          </p>
+        ) : null}
       </div>
       <section className="overview-section" aria-labelledby="onboarding-title">
         <h2 id="onboarding-title">Workspace setup</h2>
@@ -236,7 +261,10 @@ export default async function SettingsPage({
                       connection&rdquo; in{" "}
                       <code>docs/LOCAL_DEVELOPMENT.md</code>.
                     </p>
-                  ) : plan.planEnabled ? (
+                  ) : (
+                    <PlanPrivacyNotice chatOn={chatOn} />
+                  )}
+                  {!plan.configured ? null : plan.planEnabled ? (
                     <>
                       <p>
                         {workerBilling?.status === "active" ? (

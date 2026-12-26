@@ -954,6 +954,14 @@ export function ChatWorkspace({
               {provider.billingMode ? ` Billing: ${provider.billingMode}.` : ""}
             </p>
           )}
+          {provider?.selectable && provider.usageUrl && (
+            <p className="provider-note">
+              <strong>Using ChatGPT plan</strong> ·{" "}
+              <a className="provider-link" href={provider.usageUrl}>
+                Manage usage
+              </a>
+            </p>
+          )}
           <div className="composer-notes" id="composer-help">
             {activeRun ? (
               <p>

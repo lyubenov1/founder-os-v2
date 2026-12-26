@@ -26,7 +26,7 @@ import {
   createEventProjector,
   type Redact,
 } from "../chat/projection";
-import { requestedOrInitialProject, requestedProject } from "../project-scope";
+import { requestedProject } from "../project-scope";
 import {
   createEventBudget,
   exportRedactor,
@@ -272,15 +272,26 @@ export function createHistoryApi(options: HistoryApiOptions) {
       });
     }),
 
-    /** For the sidebar, which may show on a page that names no project. */
+    /**
+     * For the sidebar. A request that names no project counts every open
+     * project of the workspace.
+     */
     countPending: route(false, async (request) => {
-      const current = await requestedOrInitialProject(request, options);
-      if (current instanceof Response) return current;
-      return json(200, {
-        pending: await options
-          .history()
-          .countPendingApprovals(current.projectId),
-      });
+      if (new URL(request.url).searchParams.has("project")) {
+        const current = await requestedProject(request, options);
+        if (current instanceof Response) return current;
+        return json(200, {
+          pending: await options
+            .history()
+            .countPendingApprovals(current.projectId),
+        });
+      }
+      const workspace = await options.workspace();
+      if (!workspace) return failure(503, "workspace_unavailable");
+      const { count } = await options
+        .history()
+        .pendingInWorkspace(workspace.id);
+      return json(200, { pending: count });
     }),
   };
 }

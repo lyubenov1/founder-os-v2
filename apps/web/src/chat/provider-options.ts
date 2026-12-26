@@ -1,4 +1,5 @@
 import {
+  CHATGPT_USAGE_SETTINGS_URL,
   providerDeclarations,
   type CapabilityName,
   type ProviderDeclaration,
@@ -41,6 +42,8 @@ export type ChatProviderOption = {
   detail: string;
   health: string;
   billingMode: string | null;
+  /** Where to manage plan usage, only when a turn would use the ChatGPT plan. */
+  usageUrl: string | null;
   capabilities: { name: string; status: string }[];
   /** The scripted test provider. */
   test: boolean;
@@ -74,6 +77,7 @@ function option(
           : providerStatusLabel(availability),
       detail: choice.reason,
       billingMode: null,
+      usageUrl: null,
     };
   }
   return {
@@ -84,6 +88,7 @@ function option(
       ? "Replays scripted test streams. Nothing is sent to a real provider."
       : "Health is not checked before a run. A run reports its own errors.",
     billingMode: choice.billingMode === "plan" ? "ChatGPT plan" : "Local",
+    usageUrl: choice.billingMode === "plan" ? CHATGPT_USAGE_SETTINGS_URL : null,
   };
 }
 

@@ -2,6 +2,7 @@ import {
   countOpenRuns,
   countSignals,
   createOpportunityStore,
+  createRunHistoryStore,
   recentSignals,
 } from "@founderos/agents";
 import type { Database } from "@founderos/database/connection";
@@ -31,15 +32,22 @@ export async function readOverview(
     workspaceId === null
       ? Promise.resolve("unavailable" as const)
       : read(() => value(workspaceId));
-  const [runs, signals, opportunities, recent] = await Promise.all([
+  const history = createRunHistoryStore(db);
+  const [runs, signals, opportunities, recent, pending] = await Promise.all([
     scoped((id) => countOpenRuns(db, id, projectId)),
     scoped((id) => countSignals(db, id, projectId)),
     scoped((id) =>
       createOpportunityStore(db).countOpenOpportunities(id, projectId),
     ),
     scoped((id) => recentSignals(db, id, projectId)),
+    // Approvals still waiting; a run can wait on one that has expired.
+    scoped(async (id) =>
+      projectId === undefined
+        ? (await history.pendingInWorkspace(id)).count
+        : history.countPendingApprovals(projectId),
+    ),
   ]);
-  return { runs, signals, opportunities, recent };
+  return { runs, signals, opportunities, recent, pending };
 }
 
 export type OverviewData = Awaited<ReturnType<typeof readOverview>>;

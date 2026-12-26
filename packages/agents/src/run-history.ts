@@ -1,5 +1,5 @@
 import { schema, type Database } from "@founderos/database/connection";
-import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { inProject } from "./project-scope.js";
 import type { RunState } from "./runs.js";
@@ -10,7 +10,8 @@ import type { RunState } from "./runs.js";
  * rows that arrive while paging never shift or repeat an older page.
  */
 
-const { runs, conversations, approvalRequests, approvalDecisions } = schema;
+const { runs, conversations, approvalRequests, approvalDecisions, projects } =
+  schema;
 
 export const HISTORY_PAGE_SIZE = 25;
 /** Most pending approvals listed at once; the count stays exact. */
@@ -198,6 +199,33 @@ export function createRunHistoryStore(db: Database) {
         .innerJoin(runs, eq(runs.id, approvalRequests.runId))
         .where(and(inProject(runs.projectId, projectId), pendingNow));
       return row?.count ?? 0;
+    },
+
+    /**
+     * Pending approvals in all open projects of a workspace, and the project
+     * of the one that expires first, or null when none is waiting.
+     */
+    async pendingInWorkspace(
+      workspaceId: string,
+    ): Promise<{ count: number; firstProjectId: string | null }> {
+      const [row] = await db
+        .select({
+          count: sql<number>`count(*)::int`,
+          first: sql<
+            string | null
+          >`(array_agg(${runs.projectId} ORDER BY ${approvalRequests.expiresAt}, ${approvalRequests.id}))[1]`,
+        })
+        .from(approvalRequests)
+        .innerJoin(runs, eq(runs.id, approvalRequests.runId))
+        .innerJoin(projects, eq(projects.id, runs.projectId))
+        .where(
+          and(
+            eq(projects.workspaceId, workspaceId),
+            isNull(projects.archivedAt),
+            pendingNow,
+          ),
+        );
+      return { count: row?.count ?? 0, firstProjectId: row?.first ?? null };
     },
 
     /** The recorded approve or deny of each approval that has one. */

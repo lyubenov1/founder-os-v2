@@ -55,6 +55,10 @@ export function Overview({
   const shown = projectId
     ? projects.filter((project) => project.id === projectId)
     : projects;
+  const runs = runCountCard(data.runs);
+  // Without a filter, the Approvals page opens the project of the approval
+  // that expires first.
+  const waiting = data.pending !== "unavailable" && data.pending > 0;
   const cards = [
     {
       card: signalCountCard(data.signals),
@@ -69,7 +73,7 @@ export function Overview({
       open: "View pipeline",
     },
     {
-      card: runCountCard(data.runs),
+      card: runs,
       Icon: Workflow,
       path: "/runs?state=active&",
       open: "View active runs",
@@ -118,6 +122,16 @@ export function Overview({
                   {shown.length > 1 && `: ${project.name}`}
                 </a>
               ))}
+              {card === runs && waiting && (
+                <a
+                  className="provider-link activity-link"
+                  href={
+                    projectId ? `/approvals?project=${projectId}` : "/approvals"
+                  }
+                >
+                  Review waiting approval
+                </a>
+              )}
             </div>
           ))}
           <div className="panel activity-card">

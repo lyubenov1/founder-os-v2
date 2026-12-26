@@ -229,6 +229,8 @@ describe("chatProviderOptions", () => {
       status: "Off",
       health: "Not checked",
       billingMode: null,
+      // No "Using ChatGPT plan" while live chat is off.
+      usageUrl: null,
     });
     expect(live[0]!.detail).toContain("not verified");
     expect(live[1]!.selectable).toBe(false);

@@ -31,7 +31,7 @@ The browser receives only named, sanitized fields. Business writes go through th
 
 A **workspace** is one Markdown root. A **project** is a scope inside it, with its own documents, chat, signals and opportunities. Setup registers the workspace with one initial project.
 
-- A request for project records names the project. Where none is named, some routes use the initial project and the others refuse; none ever means all projects. An empty or malformed name is refused. The server checks that the project is open and in the current workspace, and answers not found for another project's records.
+- A request for project records names the project. Where none is named, some routes use the initial project and the others refuse. There are two exceptions: the sidebar's count of waiting approvals then counts every open project of the workspace, and the Approvals page then opens the project whose approval expires first. An empty or malformed name is refused. The server checks that the project is open and in the current workspace, and answers not found for another project's records.
 - A conversation and its runs get their project once, and it cannot be changed. The app does not show records that have none.
 - The database refuses to start a run without a project, or one whose request names another workspace. The check is in the database so that an older worker using the upgraded database cannot bypass it.
 

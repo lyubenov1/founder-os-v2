@@ -37,4 +37,6 @@ Local-first app: loopback web app and worker, PostgreSQL in Docker, external Mar
 
 ## Review focus
 
+Every change needs an independent review of its exact head before merge. The review also covers unnecessary complexity, duplication, dead code, new dependencies and scope creep.
+
 Migration upgrade and rerun, stop and recovery scope, ownership checks, auth boundaries.

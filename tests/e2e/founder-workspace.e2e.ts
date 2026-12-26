@@ -162,6 +162,9 @@ test("owner can use the empty workspace without a provider", async ({
     // Tab skips the button until the page script is ready.
     const finish = main.getByRole("button", { name: "Finish setup" });
     await expect(finish).toBeEnabled();
+    await expect(
+      main.getByRole("button", { name: "Add preferences" }),
+    ).toBeVisible();
     await page.keyboard.press("Tab");
     await expect(
       page.getByRole("link", { name: "Skip to content" }),
@@ -172,8 +175,15 @@ test("owner can use the empty workspace without a provider", async ({
     await expect(
       main.getByRole("link", { name: "View provider connection requirements" }),
     ).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(finish).toBeFocused();
+    for (const stop of [
+      main.getByLabel("brain/strategy.md"),
+      main.getByLabel("brain/configuration.md"),
+      main.getByRole("button", { name: "Add preferences" }),
+      finish,
+    ]) {
+      await page.keyboard.press("Tab");
+      await expect(stop).toBeFocused();
+    }
 
     const onboardingEndpoint = `${slot.origin}/api/onboarding`;
     if (info.project.name === "desktop") {
@@ -185,9 +195,7 @@ test("owner can use the empty workspace without a provider", async ({
         },
       );
       await pressEnterUntilRequest(onboardingEndpoint, "PUT");
-      await expect(main.getByRole("status")).toContainText(
-        "Could not save your choice",
-      );
+      await expect(main.getByText("Could not save your choice")).toBeVisible();
       await expect(finish).toBeFocused();
       await pressEnterUntilRequest(onboardingEndpoint, "PUT");
     } else {

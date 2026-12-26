@@ -28,7 +28,7 @@ export async function projectPage(
     >
       {requested !== undefined && !project ? (
         <div className="chat-empty" role="alert">
-          <p>This project does not exist.</p>
+          <h1>This project does not exist.</h1>
           <a className="provider-link" href={`/${page}`}>
             Open the default project
           </a>

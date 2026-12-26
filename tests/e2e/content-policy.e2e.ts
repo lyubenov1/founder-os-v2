@@ -67,5 +67,5 @@ test("pages run under their policy and refuse injected scripts", async ({
   await expect
     .poll(() => violations.some((text) => /inline event handler/i.test(text)))
     .toBe(true);
-  await expect(page).toHaveTitle("FounderOS");
+  await expect(page).toHaveTitle("Overview · FounderOS");
 });

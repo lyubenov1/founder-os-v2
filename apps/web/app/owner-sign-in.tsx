@@ -1,7 +1,7 @@
 "use client";
 
 import { Diamond } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { csrfHeader } from "../src/csrf";
 
 export function OwnerSignIn({
@@ -14,6 +14,7 @@ export function OwnerSignIn({
   // Before that, the native form would submit to the JSON route, which rejects
   // it, so the button is disabled. Automated checks wait for this signal.
   const [hydrated, setHydrated] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setHydrated(true);
@@ -61,6 +62,8 @@ export function OwnerSignIn({
       );
     }
     setBusy(false);
+    // A clicked button was disabled while waiting; the emptied field is next.
+    input.current?.focus();
   }
 
   return (
@@ -85,6 +88,7 @@ export function OwnerSignIn({
         >
           <label htmlFor="code">One-time code</label>
           <input
+            ref={input}
             id="code"
             name="code"
             type="password"

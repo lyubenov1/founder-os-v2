@@ -1,5 +1,7 @@
 import { OpportunitiesPage } from "../opportunities-page";
 
+export const metadata = { title: "Opportunities" };
+
 export default async function Page({
   params,
   searchParams,

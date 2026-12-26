@@ -21,13 +21,16 @@ it("refuses an occupied web port without touching its listener", async () => {
   });
   const port = await listening(listener);
   try {
-    await expect(
-      promisify(execFile)(
-        process.execPath,
-        [fileURLToPath(new URL("../src/serve.ts", import.meta.url)), "start"],
-        { env: { ...process.env, FOUNDEROS_WEB_PORT: port } },
-      ),
-    ).rejects.toThrow(/is occupied/);
+    const failure = await promisify(execFile)(
+      process.execPath,
+      [fileURLToPath(new URL("../src/serve.ts", import.meta.url)), "start"],
+      { env: { ...process.env, FOUNDEROS_WEB_PORT: port } },
+    ).catch((error: { code: number; stderr: string }) => error);
+    expect(failure).toMatchObject({ code: 1 });
+    // One line that says what is known and what to do, no stack trace.
+    expect((failure as { stderr: string }).stderr).toBe(
+      `The web port ${port} is in use by another process, perhaps an earlier start; stop that process, then start again.\n`,
+    );
     expect(connections).toBe(0);
     await once(connect(Number(port), "127.0.0.1").resume(), "close");
     expect(connections).toBe(1);

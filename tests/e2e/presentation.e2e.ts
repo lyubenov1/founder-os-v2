@@ -30,10 +30,13 @@ test("a code of the wrong shape is called a wrong code", async ({
   await page.goto(slot.origin);
   const input = page.getByLabel("One-time code");
   await input.fill("not a code");
-  await input.press("Enter");
-  await expect(
-    page.getByText(/^That code is invalid or expired\./),
-  ).toBeVisible();
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("status")).toHaveText(
+    /^That code is invalid or expired\./,
+  );
+  // The emptied field is ready for the next code.
+  await expect(input).toHaveValue("");
+  await expect(input).toBeFocused();
 });
 
 /** Whether the page can be scrolled sideways. */
@@ -176,4 +179,212 @@ test("a cut conversation list says so", async ({ page, slot }) => {
     list.getByText("Only the 100 most recent conversations are listed."),
   ).toBeVisible();
   await expect(list.getByRole("link", { name: "Runs" })).toBeVisible();
+});
+
+test("each page names itself in the browser tab", async ({ page, slot }) => {
+  await signIn(page, slot);
+  for (const [path, name] of [
+    ["/", "Overview"],
+    ["/documents", "Documents"],
+    ["/search", "Search"],
+    ["/signals", "Signals"],
+    ["/opportunities", "Opportunities"],
+    ["/memory", "Knowledge review"],
+    ["/onboarding", "Onboarding"],
+  ]) {
+    await page.goto(`${slot.origin}${path}`);
+    await expect(page).toHaveTitle(`${name} · FounderOS`);
+  }
+});
+
+test("an unknown project is the page heading", async ({ page, slot }) => {
+  await signIn(page, slot);
+  await page.goto(
+    `${slot.origin}/signals?project=00000000-0000-4000-8000-000000000000`,
+  );
+  await expect(
+    page.getByRole("heading", {
+      name: "This project does not exist.",
+      level: 1,
+    }),
+  ).toBeVisible();
+});
+
+test("starter preferences can be loaded again and an edit is not lost unasked", async ({
+  page,
+  slot,
+}) => {
+  let failures = 1;
+  await page.route("**/api/documents/preferences", (route) =>
+    route.request().method() === "GET" && failures-- > 0
+      ? route.fulfill({ status: 503, json: {} })
+      : route.fallback(),
+  );
+  await openOnboarding(page, slot);
+  const panel = page.getByRole("region", { name: "Starter preferences" });
+  await expect(panel).not.toContainText("Optional files");
+  await panel.getByRole("button", { name: "Try again" }).click();
+  const strategy = panel.getByRole("textbox", { name: "brain/strategy.md" });
+  await expect(strategy).toBeVisible();
+  // The panel comes before the buttons that end setup.
+  const finish = page.getByRole("button", { name: "Finish setup" });
+  expect((await panel.boundingBox())!.y).toBeLessThan(
+    (await finish.boundingBox())!.y,
+  );
+
+  await strategy.fill("# Strategy\n\nNot added yet.\n");
+  // Staying records nothing and leaves the buttons usable.
+  const dialogs: string[] = [];
+  page.on("dialog", (dialog) => {
+    dialogs.push(dialog.type());
+    void dialog.dismiss();
+  });
+  await finish.click();
+  await expect.poll(() => dialogs).toEqual(["confirm"]);
+  await expect(strategy).toHaveValue("# Strategy\n\nNot added yet.\n");
+  await expect(finish).toHaveText("Finish setup");
+  await expect(finish).toHaveAttribute("aria-disabled", "false");
+  await panel.getByRole("button", { name: "Add preferences" }).click();
+  await expect(panel.getByText("Saved your preferences.")).toBeVisible();
+  // Once added, finishing asks nothing.
+  await finish.click();
+  await expect(
+    page.getByRole("heading", { name: "Founder dashboard" }),
+  ).toBeVisible();
+  await expect(page).toHaveTitle("Overview · FounderOS");
+  expect(dialogs).toEqual(["confirm"]);
+});
+
+/** Signs in on the onboarding page, which stays open. */
+async function openOnboarding(page: Page, slot: Slot) {
+  await page.goto(`${slot.origin}/onboarding`);
+  const input = page.getByLabel("One-time code");
+  const { tracing } = page.context();
+  // Keep the one-time code out of the trace.
+  await tracing.stopChunk();
+  try {
+    await input.fill(await slot.issueOwnerCode());
+  } finally {
+    await tracing.startChunk();
+  }
+  await input.press("Enter");
+}
+
+/** Edits a starter text without adding it, and accepts every question. */
+async function editStarter(page: Page, slot: Slot) {
+  await openOnboarding(page, slot);
+  const strategy = page.getByRole("textbox", { name: "brain/strategy.md" });
+  await strategy.fill("# Strategy\n\nNot added yet.\n");
+  const dialogs: string[] = [];
+  page.on("dialog", (dialog) => {
+    dialogs.push(dialog.type());
+    void dialog.accept();
+  });
+  return {
+    strategy,
+    dialogs,
+    finish: page.getByRole("button", { name: "Finish setup" }),
+  };
+}
+
+test("finishing with an unadded starter edit asks once", async ({
+  page,
+  slot,
+}) => {
+  const { finish, dialogs } = await editStarter(page, slot);
+  await finish.click();
+  await expect(
+    page.getByRole("heading", { name: "Founder dashboard" }),
+  ).toBeVisible();
+  expect(dialogs).toEqual(["confirm"]);
+});
+
+test("a failed finish keeps the edit and can be tried again", async ({
+  page,
+  slot,
+}) => {
+  let failures = 1;
+  await page.route("**/api/onboarding", (route) =>
+    route.request().method() === "PUT" && failures-- > 0
+      ? route.abort()
+      : route.fallback(),
+  );
+  const { strategy, finish, dialogs } = await editStarter(page, slot);
+  await finish.click();
+  await expect(page.getByText(/^Could not save your choice\./)).toBeVisible();
+  await expect(finish).toHaveText("Finish setup");
+  await expect(finish).toHaveAttribute("aria-disabled", "false");
+  await expect(
+    page.getByRole("button", { name: "Skip for now" }),
+  ).toHaveAttribute("aria-disabled", "false");
+  await expect(strategy).toHaveValue("# Strategy\n\nNot added yet.\n");
+
+  await finish.click();
+  await expect(
+    page.getByRole("heading", { name: "Founder dashboard" }),
+  ).toBeVisible();
+  // One question for each try, none on leaving.
+  expect(dialogs).toEqual(["confirm", "confirm"]);
+});
+
+test("the collapsed sidebar keeps the approval count inside the rail", async ({
+  page,
+  slot,
+}) => {
+  await slot.startWorker();
+  await signIn(page, slot);
+  await page.goto(`${slot.origin}/chat`);
+  await page.getByRole("textbox", { name: "Message" }).fill("fixture:approval");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("button", { name: "Deny" })).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.goto(`${slot.origin}/approvals`);
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  const rail = (await page.locator("#workspace-sidebar").boundingBox())!;
+  for (const target of [
+    page.locator(".nav-count"),
+    page.getByRole("link", { name: /^Approvals/ }),
+  ]) {
+    const box = (await target.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(rail.x + rail.width - 4);
+  }
+});
+
+test("at 768 px a page name keeps room inside its highlight", async ({
+  page,
+  slot,
+}) => {
+  await page.setViewportSize({ width: 768, height: 900 });
+  await signIn(page, slot);
+  await page.goto(`${slot.origin}/opportunities`);
+  const link = page.getByRole("link", { name: "Opportunities" });
+  const label = link.locator(".side-label");
+  const outer = (await link.boundingBox())!;
+  const inner = (await label.boundingBox())!;
+  expect(outer.x + outer.width - (inner.x + inner.width)).toBeGreaterThan(4);
+});
+
+test("a control reached by keyboard is not under the page message", async ({
+  page,
+  slot,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await signIn(page, slot);
+  await page.goto(`${slot.origin}/documents`);
+  await page.getByLabel("New file").fill("knowledge/focus.md");
+  await page.getByRole("button", { name: "Start" }).click();
+  await page.getByRole("textbox", { name: "Markdown text" }).fill("# Focus\n");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const message = page.getByText("Saved.", { exact: true });
+  await expect(message).toBeInViewport();
+  // At once and finished, unlike a wheel turn, before the keys are pressed.
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+  );
+  // Back up the page by keyboard until the focus is above the old place.
+  for (let step = 0; step < 6; step++) await page.keyboard.press("Shift+Tab");
+  const banner = (await message.boundingBox())!;
+  const focused = (await page.locator(":focus").boundingBox())!;
+  expect(focused.y).toBeGreaterThanOrEqual(banner.y + banner.height);
 });

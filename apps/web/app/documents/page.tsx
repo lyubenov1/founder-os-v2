@@ -1,6 +1,8 @@
 import { projectPage } from "../project-page";
 import { DocumentsWorkspace } from "./documents-workspace";
 
+export const metadata = { title: "Documents" };
+
 export default async function DocumentsPage({
   searchParams,
 }: {

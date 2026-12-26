@@ -9,6 +9,8 @@ import { WorkspaceShell } from "../workspace-shell";
 import { CompleteOnboarding } from "./complete-onboarding";
 import { StarterPreferences } from "./starter-preferences";
 
+export const metadata = { title: "Onboarding" };
+
 export default async function OnboardingPage() {
   const { owner, signIn } = await pageOwner();
   if (!owner) return signIn;
@@ -80,6 +82,8 @@ export default async function OnboardingPage() {
           </a>
         </section>
 
+        {workspace && <StarterPreferences />}
+
         {owner.onboardingCompletedAt ? (
           <a className="secondary-button" href="/settings">
             Back to Settings
@@ -93,8 +97,6 @@ export default async function OnboardingPage() {
             <CompleteOnboarding workspaceAvailable={workspace !== null} />
           </div>
         )}
-
-        {workspace && <StarterPreferences />}
       </div>
     </WorkspaceShell>
   );

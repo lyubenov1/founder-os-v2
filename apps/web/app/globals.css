@@ -268,6 +268,23 @@ time {
     clip-path: inset(50%);
   }
 
+  /* The count sits on the icon: the narrow rail has no room beside it. */
+  .workspace[data-collapsed="true"] .side-nav a {
+    position: relative;
+  }
+
+  .workspace[data-collapsed="true"] .nav-count {
+    position: absolute;
+    top: 0;
+    right: -4px;
+    min-width: 16px;
+    padding: 0 4px;
+    line-height: 16px;
+    text-align: center;
+    background: var(--accent);
+    color: var(--canvas);
+  }
+
   .workspace[data-collapsed="true"] .appearance {
     position: relative;
     min-height: 36px;
@@ -594,6 +611,11 @@ time {
 @media (max-width: 900px) {
   :root {
     --sidebar-width: 172px;
+  }
+
+  /* Room for the longest page name beside its icon. */
+  .sidebar {
+    padding-inline: 12px;
   }
 
   .workspace-main {
@@ -946,6 +968,16 @@ time {
 
 .chat-empty h2 {
   color: var(--text);
+}
+
+/* The page heading of a missing project reads like the text around it. */
+.chat-empty h1 {
+  margin: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
 }
 
 .message-list {
@@ -1546,6 +1578,11 @@ time {
   background: var(--raised);
 }
 
+/* A control reached by keyboard stops below the page message, not under it. */
+html:has(.documents > .form-message:not(:empty)) {
+  scroll-padding-top: 6rem;
+}
+
 /* Leaves room for the page message above an opened document. */
 #editor-heading {
   scroll-margin-top: 56px;
@@ -1701,6 +1738,11 @@ time {
 
 .table-scroll :is(tbody th, td:nth-child(4)) {
   min-width: 10rem;
+}
+
+/* The action keeps one line, aligned with its header; the table scrolls. */
+.table-scroll td .link-button {
+  white-space: nowrap;
 }
 
 .stage-board {

@@ -1,6 +1,8 @@
 import { projectPage } from "../project-page";
 import { MemoryWorkspace } from "./memory-workspace";
 
+export const metadata = { title: "Knowledge review" };
+
 /** A link from a chat message or a document revision starts a proposal. */
 async function sourceOf(
   searchParams: Promise<Record<string, string | string[] | undefined>>,

@@ -92,6 +92,17 @@ async function acquire(checkout: string, signal: AbortSignal) {
   }
 }
 
+/** One line on a lock that was not taken: what is known, and what to do. */
+function lockError({ code, port }: NodeJS.ErrnoException & { port?: number }) {
+  if (code !== "EADDRINUSE")
+    return "[dev] This checkout's service lock could not be taken; no services were started.";
+  // A loopback port can be held by any program; an abstract socket name cannot.
+  const other = port
+    ? ` If it is not, find the program that uses 127.0.0.1:${port} and stop it.`
+    : "";
+  return `[dev] FounderOS seems to be running already from this checkout; stop it (Ctrl-C in its terminal), then start again.${other}`;
+}
+
 async function guard() {
   const abort = new AbortController();
   let running = false;
@@ -132,11 +143,9 @@ async function guard() {
   let lock;
   try {
     lock = await acquire(options.checkout, abort.signal);
-  } catch {
+  } catch (error) {
     if (!abort.signal.aborted)
-      console.error(
-        "[dev] This checkout's service lock is unavailable; no services were started.",
-      );
+      console.error(lockError(error as NodeJS.ErrnoException));
   }
   if (!lock || abort.signal.aborted) {
     lock?.close();

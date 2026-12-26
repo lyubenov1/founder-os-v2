@@ -8,6 +8,9 @@ import { readOverview } from "../src/overview-read";
 import { webWorkspace } from "../src/web-workspace";
 import { Overview, type RuntimeSnapshot } from "./overview";
 
+// The title template of the layout does not apply to a page in its own segment.
+export const metadata = { title: { absolute: "Overview · FounderOS" } };
+
 async function readRuntime(): Promise<RuntimeSnapshot> {
   try {
     const health = await workerHealth(webDatabase());

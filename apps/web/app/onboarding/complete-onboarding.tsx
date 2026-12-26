@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { csrfHeader } from "../../src/csrf";
+import { leaveConfirmed } from "./starter-preferences";
 
 export function CompleteOnboarding({
   workspaceAvailable,
@@ -19,6 +20,15 @@ export function CompleteOnboarding({
   async function complete(nextAction: "finish" | "skip") {
     if (action !== null || (nextAction === "finish" && !workspaceAvailable))
       return;
+    // Ask before anything is recorded, so that staying changes nothing.
+    const unadded = document.querySelector("[data-unadded-edits]") !== null;
+    if (
+      unadded &&
+      !window.confirm(
+        "Your edited starter preferences are not added yet. Continue without them?",
+      )
+    )
+      return;
     setAction(nextAction);
     setMessage("");
     try {
@@ -27,6 +37,8 @@ export function CompleteOnboarding({
         headers: { [csrfHeader]: "1" },
       });
       if (response.ok || response.status === 401) {
+        // The owner was asked already: no second question on leaving.
+        if (unadded) window.dispatchEvent(new Event(leaveConfirmed));
         window.location.replace("/");
         return;
       }

@@ -33,20 +33,24 @@ async function waitForPort() {
           probe.close(() => resolve()),
         );
       });
-      return;
+      return true;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE") throw error;
-      if (Date.now() >= deadline)
-        throw new Error(`The assigned web port ${port} is occupied.`, {
-          cause: error,
-        });
+      if (Date.now() >= deadline) {
+        // Only "in use" is known here, not which process holds the port.
+        console.error(
+          `The web port ${port} is in use by another process, perhaps an earlier start; stop that process, then start again.`,
+        );
+        process.exitCode = 1;
+        return false;
+      }
       await delay(50);
     }
   }
+  return false;
 }
 try {
-  await waitForPort();
-  if (!shutdown.signal.aborted) {
+  if ((await waitForPort()) && !shutdown.signal.aborted) {
     const next = createRequire(import.meta.url).resolve("next/dist/bin/next");
     console.log(`Open FounderOS at ${origin}`);
     const child = spawn(

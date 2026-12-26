@@ -1,6 +1,8 @@
 import { projectPage } from "../../project-page";
 import { SignalDetailView } from "../signal-detail";
 
+export const metadata = { title: "Signals" };
+
 export default async function SignalPage({
   params,
   searchParams,

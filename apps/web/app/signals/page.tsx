@@ -2,6 +2,8 @@ import { readListView } from "../../src/signals/client";
 import { projectPage } from "../project-page";
 import { SignalsWorkspace } from "./signals-workspace";
 
+export const metadata = { title: "Signals" };
+
 export default async function SignalsPage({
   searchParams,
 }: {

@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { documentErrorText, documentRequest } from "../../src/documents/client";
+
+/** Sent when the owner chose to leave setup with starter edits not added. */
+export const leaveConfirmed = "founderos:starter-leave-confirmed";
 
 type Preference = {
   file: string;
@@ -13,18 +16,55 @@ type Preference = {
 /** Offers editable starter texts for the initial project. Optional. */
 export function StarterPreferences() {
   const [preferences, setPreferences] = useState<Preference[]>([]);
+  // The texts as loaded, to tell an edit that was not added yet.
+  const [loaded, setLoaded] = useState<Preference[] | "loading" | "failed">(
+    "loading",
+  );
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    void documentRequest<{ preferences: Preference[] }>(
+  async function load() {
+    setLoaded("loading");
+    setMessage("");
+    const result = await documentRequest<{ preferences: Preference[] }>(
       "GET",
       "/api/documents/preferences",
-    ).then((result) => {
-      if (result.ok) setPreferences(result.data.preferences);
-      else setMessage(documentErrorText(result.error.code));
-    });
+    );
+    if (result.ok) {
+      setPreferences(result.data.preferences);
+      setLoaded(result.data.preferences);
+    } else {
+      setLoaded("failed");
+      setMessage(documentErrorText(result.error.code));
+    }
+  }
+
+  useEffect(() => {
+    void load();
   }, []);
+
+  // Set once finishing or skipping setup has asked and was confirmed.
+  const confirmed = useRef(false);
+  useEffect(() => {
+    const leaving = () => (confirmed.current = true);
+    window.addEventListener(leaveConfirmed, leaving);
+    return () => window.removeEventListener(leaveConfirmed, leaving);
+  }, []);
+  const edited =
+    Array.isArray(loaded) &&
+    preferences.some(
+      (preference, index) =>
+        !preference.used && preference.text !== loaded[index]?.text,
+    );
+  // Leaving the page in another way asks too.
+  useEffect(() => {
+    if (!edited) return;
+    const ask = (event: BeforeUnloadEvent) => {
+      if (!confirmed.current) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [edited]);
 
   const offered = preferences.filter((preference) => !preference.used);
 
@@ -48,9 +88,21 @@ export function StarterPreferences() {
     <section
       className="panel detail-panel"
       aria-labelledby="starter-preferences"
+      // Finishing or skipping setup asks first while this is set.
+      data-unadded-edits={edited || undefined}
     >
       <h2 id="starter-preferences">Starter preferences</h2>
-      {preferences.length > 0 && offered.length === 0 ? (
+      {loaded === "loading" ? (
+        <p role="status">Loading starter preferences…</p>
+      ) : loaded === "failed" ? (
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={() => void load()}
+        >
+          Try again
+        </button>
+      ) : offered.length === 0 ? (
         <p>
           Your initial project&apos;s preference files are not offered again.
         </p>
@@ -96,11 +148,10 @@ export function StarterPreferences() {
           Add preferences
         </button>
       )}
-      {message && (
-        <p className="form-message" role="status">
-          {message}
-        </p>
-      )}
+      {/* Always present, so that a new message is announced. */}
+      <p className="form-message" role="status">
+        {message}
+      </p>
     </section>
   );
 }

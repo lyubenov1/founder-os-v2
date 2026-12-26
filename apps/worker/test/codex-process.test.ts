@@ -91,3 +91,18 @@ it("refuses the default Codex home, also under another spelling", async (context
   for (const name of [".CODEX", ".Codex/INNER"])
     expect(() => load(name), name).toThrow(refusal);
 });
+
+it("refuses a ChatGPT plan folder inside the checkout", async () => {
+  home = await mkdtemp(join(tmpdir(), "founderos-process-"));
+  const checkout = fileURLToPath(new URL("../../../", import.meta.url));
+  const load = (planDir: string) =>
+    loadCodexProcessConfig({
+      FOUNDEROS_CODEX_BIN: executable,
+      FOUNDEROS_CODEX_HOME: home!,
+      FOUNDEROS_CODEX_ISOLATED_HOME: home!,
+      FOUNDEROS_CODEX_BILLING_MODE: "plan",
+      FOUNDEROS_CHATGPT_PLAN_DIR: planDir,
+    });
+  expect(load(join(home, "plan"))?.planDir).toBe(join(home, "plan"));
+  expect(() => load(join(checkout, "plan"))).toThrow(/outside the source tree/);
+});

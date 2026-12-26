@@ -23,6 +23,8 @@ const planOutcomeMessages: Record<string, string> = {
   signed_out_unconfirmed:
     "Signed out on this device. Remote revocation was not confirmed — you can disconnect FounderOS in ChatGPT settings.",
   error: "ChatGPT sign-in did not complete. Please try again.",
+  error_unrevoked:
+    "ChatGPT sign-in did not complete, and ending its new session was not confirmed — you can disconnect FounderOS in ChatGPT settings.",
 };
 
 const billingLabels: Record<BillingMode, string> = {

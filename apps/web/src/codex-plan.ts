@@ -64,6 +64,7 @@ const LANDING_OUTCOMES = [
   "signed_out",
   "signed_out_unconfirmed",
   "error",
+  "error_unrevoked",
 ] as const;
 
 /**
@@ -205,9 +206,11 @@ export function createCodexPlanRoutes(
     ) {
       return settingsRedirect(config, "error");
     }
+    let discovery: Awaited<ReturnType<typeof fetchPlanDiscovery>>;
+    let tokenSet: Awaited<ReturnType<typeof exchangePlanCode>>;
     try {
-      const discovery = await fetchPlanDiscovery(fetchImpl);
-      const tokenSet = await exchangePlanCode(
+      discovery = await fetchPlanDiscovery(fetchImpl);
+      tokenSet = await exchangePlanCode(
         {
           code,
           clientId,
@@ -216,7 +219,31 @@ export function createCodexPlanRoutes(
         },
         fetchImpl,
       );
-      if (!tokenSet.idToken) return settingsRedirect(config, "error");
+    } catch (error) {
+      logFailure(request, error);
+      return settingsRedirect(config, "error");
+    }
+    // From here on the provider has issued a new session. Every failure
+    // revokes it; a connection stored earlier is left as it is.
+    const fail = async (error?: unknown) => {
+      if (error !== undefined) logFailure(request, error);
+      const revoked = await revokeAll([
+        { clientId, refreshToken: tokenSet.refreshToken },
+      ]);
+      return settingsRedirect(config, revoked ? "error" : "error_unrevoked");
+    };
+    // Set once the profile file is in place: a later failure must not
+    // revoke the session that is now the stored connection.
+    let stored = false;
+    const connected = () =>
+      settingsRedirect(
+        config,
+        tokenSet.scopes.includes(PLAN_USAGE_SCOPE)
+          ? "connected"
+          : "consent_missing",
+      );
+    try {
+      if (!tokenSet.idToken) return await fail();
       const identity = await verifyPlanIdToken(
         tokenSet.idToken,
         {
@@ -228,7 +255,7 @@ export function createCodexPlanRoutes(
         fetchImpl,
       );
       if (attempt.subject && identity.subject !== attempt.subject) {
-        return settingsRedirect(config, "error");
+        return await fail();
       }
       const profile = planProfileFromTokenSet(tokenSet, {
         clientId,
@@ -237,22 +264,18 @@ export function createCodexPlanRoutes(
       });
       const saved = await withPlanConnectionLock(planDir, async (lock) => {
         if (signOuts !== startedAt) return false;
-        await savePlanProfile(planDir, profile, lock.commit);
+        await savePlanProfile(planDir, profile, async (tmp, target) => {
+          stored = await lock.commit(tmp, target);
+          return stored;
+        });
         return true;
       });
-      if (!saved) {
-        await revokeAll([profile]);
-        return settingsRedirect(config, "error");
-      }
-      return settingsRedirect(
-        config,
-        tokenSet.scopes.includes(PLAN_USAGE_SCOPE)
-          ? "connected"
-          : "consent_missing",
-      );
+      if (!saved) return await fail();
+      return connected();
     } catch (error) {
+      if (!stored) return await fail(error);
       logFailure(request, error);
-      return settingsRedirect(config, "error");
+      return connected();
     }
   }
 
@@ -319,7 +342,9 @@ export function createCodexPlanRoutes(
   }
 
   /** Whether the provider confirmed the end of every renewable session. */
-  async function revokeAll(profiles: PlanProfile[]): Promise<boolean> {
+  async function revokeAll(
+    profiles: Pick<PlanProfile, "clientId" | "refreshToken">[],
+  ): Promise<boolean> {
     const renewable = profiles.filter((entry) => entry.refreshToken);
     if (renewable.length === 0) return true;
     try {

@@ -4,14 +4,25 @@ import {
   sign as cryptoSign,
   type KeyObject,
 } from "node:crypto";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, expect, it } from "vitest";
 import type { ProviderHealth } from "../src/capabilities.js";
 import { CONTRACT_VERSION } from "../src/primitives.js";
 import {
   PLAN_DYNAMIC_CLIENT_ID,
+  PLAN_STORE_ENV,
   PLAN_USAGE_SCOPE,
   buildPlanAuthorizeUrl,
   classifyPlanProfile,
@@ -23,6 +34,7 @@ import {
   loadPlanHealthSnapshot,
   loadPlanProfiles,
   planProfileFromTokenSet,
+  planStoreDirFromEnv,
   savePlanHealthSnapshot,
   savePlanProfile,
   verifyPlanIdToken,
@@ -750,4 +762,50 @@ it("adds prompt=consent only for explicit consent recovery", () => {
       buildPlanAuthorizeUrl({ ...base, promptConsent: true }),
     ).searchParams.get("prompt"),
   ).toBe("consent");
+});
+
+const checkout = fileURLToPath(new URL("../../../", import.meta.url));
+const planDirSetting = (dir: string) => () =>
+  planStoreDirFromEnv({ [PLAN_STORE_ENV]: dir });
+const outsideRefusal = /outside the source tree/;
+
+it("refuses a plan folder inside the checkout, also one that does not exist yet", () => {
+  for (const dir of [
+    checkout,
+    join(checkout, "not-yet", "plan"),
+    join(checkout, "packages", "..", "plan"),
+    "relative/plan",
+  ])
+    expect(planDirSetting(dir), dir).toThrow(outsideRefusal);
+});
+
+it("refuses a plan folder that reaches the checkout through a link", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "founderos-plan-link-"));
+  dirs.push(dir);
+  await symlink(checkout, join(dir, "link"));
+  expect(planDirSetting(join(dir, "link", "plan"))).toThrow(outsideRefusal);
+  expect(planDirSetting(join(dir, "plan"))()).toBe(join(dir, "plan"));
+  await symlink(join(dir, "missing"), join(dir, "dangling"));
+  expect(planDirSetting(join(dir, "dangling"))).toThrow(outsideRefusal);
+  expect(planDirSetting(join(dir, "dangling", "plan"))).toThrow(outsideRefusal);
+});
+
+it("refuses a plan folder inside any Git checkout, a linked worktree included", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "founderos-plan-git-"));
+  dirs.push(dir);
+  await mkdir(join(dir, "main", ".git"), { recursive: true });
+  await mkdir(join(dir, "linked"));
+  // A linked worktree has a .git file that names its main repository.
+  await writeFile(join(dir, "linked", ".git"), "gitdir: ../main/.git\n");
+  expect(planDirSetting(join(dir, "main", "plan"))).toThrow(outsideRefusal);
+  expect(planDirSetting(join(dir, "linked", "deep", "plan"))).toThrow(
+    outsideRefusal,
+  );
+});
+
+it("refuses the checkout under another letter case where case does not matter", (context) => {
+  const upper = checkout.toUpperCase();
+  // Only a disk that ignores case has the folder under this name.
+  if (upper === checkout || !existsSync(upper)) return context.skip();
+  expect(planDirSetting(join(upper, "plan"))).toThrow(outsideRefusal);
 });

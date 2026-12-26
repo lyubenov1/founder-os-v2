@@ -7,6 +7,7 @@ import {
   type JsonWebKey,
 } from "node:crypto";
 import { spawn } from "node:child_process";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
 import {
   chmod,
   mkdir,
@@ -16,7 +17,15 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+} from "node:path";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import type { BillingStatus } from "./billing.js";
 import { providerHealthSchema, type ProviderHealth } from "./capabilities.js";
@@ -111,14 +120,61 @@ export class PlanConnectionError extends Error {
   }
 }
 
-/** Store directory from env. Missing is unconfigured; a relative path is an error. */
+/**
+ * The folder as the disk names it, also when its last parts do not exist
+ * yet: links are followed and, where case does not matter, the spelling
+ * on disk is used.
+ */
+function canonicalPath(path: string): string | null {
+  let existing = resolve(path);
+  const missing: string[] = [];
+  while (!existsSync(existing)) {
+    // A dangling link is not a folder yet to be created: where it leads is unknown.
+    if (lstatSync(existing, { throwIfNoEntry: false })) return null;
+    missing.unshift(basename(existing));
+    existing = dirname(existing);
+  }
+  return join(realpathSync.native(existing), ...missing);
+}
+
+function isInside(path: string, root: string): boolean {
+  const rel = relative(root, path);
+  return (
+    rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith("../"))
+  );
+}
+
+/** Nearest folder at or above `path` that holds `name`. */
+function ancestorWith(path: string, name: string): string | null {
+  for (let dir = path; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, name))) return dir;
+    if (dirname(dir) === dir) return null;
+  }
+}
+
+/**
+ * Store directory from env. Missing is unconfigured. A relative path, or a
+ * folder inside this source tree or inside any Git checkout (a linked
+ * worktree included), is an error: tokens there could be committed.
+ */
 export function planStoreDirFromEnv(env: NodeJS.ProcessEnv): string | null {
   const dir = env[PLAN_STORE_ENV];
   if (!dir) return null;
-  if (!isAbsolute(dir)) {
-    throw new Error(
-      "ChatGPT plan connection requires an absolute store directory outside the source tree.",
-    );
+  const refusal = new Error(
+    "ChatGPT plan connection requires an absolute store directory outside the source tree.",
+  );
+  if (!isAbsolute(dir)) throw refusal;
+  const store = canonicalPath(dir);
+  const sourceRoot = ancestorWith(
+    realpathSync.native(dirname(fileURLToPath(import.meta.url))),
+    "pnpm-workspace.yaml",
+  );
+  if (
+    store === null ||
+    (sourceRoot !== null && isInside(store, sourceRoot)) ||
+    ancestorWith(store, ".git") !== null
+  ) {
+    throw refusal;
   }
   return dir;
 }

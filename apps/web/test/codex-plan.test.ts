@@ -1,5 +1,6 @@
 import { generateKeyPairSync, sign as cryptoSign } from "node:crypto";
 import {
+  chmod,
   copyFile,
   mkdir,
   mkdtemp,
@@ -9,6 +10,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   activePlanProfile,
   CONTRACT_VERSION,
@@ -20,12 +22,29 @@ import {
   savePlanHealthSnapshot,
   savePlanProfile,
   withPlanConnectionLock,
+  type PlanProfile,
   type ProviderHealth,
 } from "@founderos/providers";
 import { localWebConfig } from "@founderos/security";
 import { afterEach, expect, it, vi } from "vitest";
+
+// Lets a test fail the permission step that follows a landed write.
+const failChmod = vi.hoisted(() => ({ on: false }));
+vi.mock("node:fs/promises", async (actual) => {
+  const fs = await actual<typeof import("node:fs/promises")>();
+  return {
+    ...fs,
+    chmod: (...args: Parameters<typeof fs.chmod>) =>
+      failChmod.on
+        ? Promise.reject(new Error("chmod failed"))
+        : fs.chmod(...args),
+  };
+});
 import { csrfHeader } from "../src/csrf";
-import { createCodexPlanRoutes } from "../src/codex-plan";
+import {
+  createCodexPlanRoutes,
+  readPlanConnectionSummary,
+} from "../src/codex-plan";
 import { readProviderStatusForEnv } from "../src/provider-status";
 
 const config = localWebConfig({ FOUNDEROS_WEB_PORT: "3107" });
@@ -75,7 +94,13 @@ function harness() {
     alg: "RS256",
     use: "sig",
   };
-  const seen = { tokenBody: "", revoked: false };
+  const seen = {
+    tokenBody: "",
+    revoked: false,
+    revokedTokens: [] as string[],
+    revokeStatus: 200,
+    idToken: true,
+  };
   let expectedNonce = "";
   const fetchImpl = (input: string | URL, init?: RequestInit) => {
     const url = String(input);
@@ -93,7 +118,10 @@ function harness() {
     if (url.endsWith("/revoke")) {
       seen.revoked = true;
       seen.tokenBody = bodyText(init);
-      return Promise.resolve(new Response(null, { status: 200 }));
+      seen.revokedTokens.push(
+        new URLSearchParams(seen.tokenBody).get("token") ?? "",
+      );
+      return Promise.resolve(new Response(null, { status: seen.revokeStatus }));
     }
     if (url.endsWith("/oauth/token")) {
       seen.tokenBody = bodyText(init);
@@ -101,13 +129,15 @@ function harness() {
         Response.json({
           access_token: "access-live",
           refresh_token: "refresh-live",
-          id_token: signIdToken(privateKey, {
-            iss: "https://auth.openai.com",
-            aud: "oaiapp_issued",
-            sub: "subject-live",
-            exp: Math.floor(Date.now() / 1000) + 600,
-            nonce: expectedNonce,
-          }),
+          id_token: !seen.idToken
+            ? undefined
+            : signIdToken(privateKey, {
+                iss: "https://auth.openai.com",
+                aud: "oaiapp_issued",
+                sub: "subject-live",
+                exp: Math.floor(Date.now() / 1000) + 600,
+                nonce: expectedNonce,
+              }),
           expires_in: 3600,
           scope: `openid profile email offline_access resource.invoke ${PLAN_USAGE_SCOPE}`,
         }),
@@ -724,4 +754,168 @@ it("forwards same-origin from the landing page with a validated outcome", async 
   const body = await forged.text();
   expect(body).toContain("codexPlan=error");
   expect(body).not.toContain("evil.example");
+});
+
+it("treats a plan folder inside the checkout as not configured", async () => {
+  const checkout = fileURLToPath(new URL("../../../", import.meta.url));
+  vi.stubEnv(PLAN_STORE_ENV, join(checkout, "plan"));
+  try {
+    const health = await codexHealth();
+    expect(health?.billing.status).toBe("not_configured");
+    expect(await readPlanConnectionSummary()).toEqual({ configured: false });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+const earlierConnection = {
+  clientId: "oaiapp_issued",
+  subject: "subject-earlier",
+  issuer: "https://auth.openai.com",
+  idToken: "id-earlier",
+  accessToken: "access-earlier",
+  refreshToken: "refresh-earlier",
+  scopes: [PLAN_USAGE_SCOPE],
+  expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+  savedAt: new Date().toISOString(),
+};
+
+/** Runs one sign-in against the local fake server, after `prepare`. */
+async function failedSignIn(
+  prepare: (fake: ReturnType<typeof harness>, dir: string) => Promise<void>,
+  stored?: PlanProfile,
+  intercept?: (url: string) => Promise<Response> | null,
+) {
+  const dir = await planDir();
+  if (stored) await savePlanProfile(dir, stored);
+  const fake = harness();
+  const routes = routesFor(
+    dir,
+    (input, init) => intercept?.(String(input)) ?? fake.fetchImpl(input, init),
+  );
+  const start = await routes.signIn(
+    localRequest("/api/codex-plan/sign-in", { cookie }),
+  );
+  const authorize = new URL(start.headers.get("location") ?? "").searchParams;
+  fake.setExpectedNonce(authorize.get("nonce") ?? "");
+  await prepare(fake, dir);
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const callback = await routes.callback(
+      localRequest(
+        `/api/codex-plan/callback?code=code-1&state=${authorize.get("state")}&client_id=oaiapp_issued`,
+      ),
+    );
+    const log = logged.mock.calls.flat().join("\n");
+    expect(log).not.toMatch(/refresh-|access-|id-/);
+    return {
+      dir,
+      fake,
+      outcome: new URL(callback.headers.get("location") ?? "").searchParams.get(
+        "outcome",
+      ),
+    };
+  } finally {
+    logged.mockRestore();
+  }
+}
+
+it.each([
+  [
+    "a missing ID token",
+    (fake: ReturnType<typeof harness>) => {
+      fake.seen.idToken = false;
+    },
+  ],
+  [
+    "a failed identity check",
+    (fake: ReturnType<typeof harness>) => {
+      fake.setExpectedNonce("another-nonce");
+    },
+  ],
+])("revokes the new session after %s", async (_name, change) => {
+  const { dir, fake, outcome } = await failedSignIn((fake) => {
+    change(fake);
+    return Promise.resolve();
+  });
+  expect(outcome).toBe("error");
+  expect(fake.seen.revokedTokens).toEqual(["refresh-live"]);
+  expect(await loadPlanProfiles(dir)).toEqual([]);
+});
+
+it("revokes the new session of another account and keeps the earlier connection", async () => {
+  // The sign-in reuses the stored client, so the identity must match it.
+  const { dir, fake, outcome } = await failedSignIn(
+    () => Promise.resolve(),
+    earlierConnection,
+  );
+  expect(outcome).toBe("error");
+  expect(fake.seen.revokedTokens).toEqual(["refresh-live"]);
+  expect(await loadPlanProfiles(dir)).toEqual([earlierConnection]);
+});
+
+it("revokes the new session when the store cannot be written", async () => {
+  const { fake, outcome } = await failedSignIn(async (_fake, dir) => {
+    await mkdir(join(dir, "profiles"), { recursive: true });
+    await chmod(join(dir, "profiles"), 0o500);
+  });
+  expect(outcome).toBe("error");
+  expect(fake.seen.revokedTokens).toEqual(["refresh-live"]);
+});
+
+it("revokes the new session when the store stays busy", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let holding: Promise<void> = Promise.resolve();
+  try {
+    const { fake, outcome } = await failedSignIn(async (_fake, dir) => {
+      let locked = () => {};
+      const acquired = new Promise<void>((resolve) => (locked = resolve));
+      holding = withPlanConnectionLock(dir, () => {
+        locked();
+        return held;
+      });
+      await acquired;
+    });
+    expect(outcome).toBe("error");
+    expect(fake.seen.revokedTokens).toEqual(["refresh-live"]);
+  } finally {
+    release();
+    await holding;
+  }
+}, 40_000);
+
+it("says so truthfully when the new session could not be revoked", async () => {
+  const { fake, outcome } = await failedSignIn((fake) => {
+    fake.setExpectedNonce("another-nonce");
+    fake.seen.revokeStatus = 503;
+    return Promise.resolve();
+  });
+  expect(fake.seen.revokedTokens).toEqual(["refresh-live"]);
+  expect(outcome).toBe("error_unrevoked");
+});
+
+it("revokes the new session when the network fails after the exchange", async () => {
+  const { dir, fake, outcome } = await failedSignIn(
+    () => Promise.resolve(),
+    undefined,
+    (url) =>
+      url.endsWith("/jwks.json")
+        ? Promise.reject(new Error("network down"))
+        : null,
+  );
+  expect(outcome).toBe("error");
+  expect(fake.seen.revokedTokens).toEqual(["refresh-live"]);
+  expect(await loadPlanProfiles(dir)).toEqual([]);
+});
+
+it("keeps a saved connection when a step after the write fails", async () => {
+  const { dir, fake, outcome } = await failedSignIn(() => {
+    failChmod.on = true;
+    return Promise.resolve();
+  });
+  failChmod.on = false;
+  expect(outcome).toBe("connected");
+  expect(fake.seen.revokedTokens).toEqual([]);
+  expect((await loadPlanProfiles(dir))[0]?.refreshToken).toBe("refresh-live");
 });

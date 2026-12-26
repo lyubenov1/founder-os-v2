@@ -398,6 +398,8 @@ export function decisionErrorText(code: string) {
       return "This approval is no longer open.";
     case "no_preview":
       return "There is no preview of this action, so it cannot be approved.";
+    case "incomplete_preview":
+      return "This action cannot be shown completely, so it can only be denied.";
     case "run_stopping":
       return "The run is stopping, so it cannot be approved.";
     case "action_hash_mismatch":

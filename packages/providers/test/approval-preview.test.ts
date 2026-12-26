@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  approvalDenyOnlyReason,
   buildApprovalPreview,
   captureFileChanges,
   type CapturedAction,
+  type CapturedFile,
 } from "../src/index.js";
 
 const home = "/srv/accounts/some one";
@@ -241,5 +243,190 @@ describe("approval preview", () => {
       [{ ...change, kind: { type: "add", move_path: "b" } }],
     ])
       expect(captureFileChanges(bad)).toBeNull();
+  });
+});
+
+describe("file changes that cannot be shown completely", () => {
+  const change = (
+    diff: string,
+    kind: CapturedFile["change"] = "add",
+  ): CapturedFile => ({
+    path: "a",
+    change: kind,
+    movePath: kind === "move" ? "b" : null,
+    diff,
+  });
+  const reason = (...list: CapturedFile[]) =>
+    approvalDenyOnlyReason(files(list as ReturnType<typeof file>[]));
+
+  it.each(["add", "update", "delete"] as const)(
+    "allows %s only up to the excerpt limit, escapes included",
+    (kind) => {
+      expect(reason(change("x".repeat(2000), kind))).toBeNull();
+      expect(reason(change("x".repeat(2001), kind))).toBe("cut");
+      // Escaping a hidden character makes the shown text longer than the limit.
+      expect(reason(change(`${"x".repeat(1999)}\u200B`, kind))).toBe("cut");
+      expect(reason(change(`${"x".repeat(1990)}\u200B`, kind))).toBeNull();
+    },
+  );
+
+  it("keeps the excerpt of a cut change", () => {
+    expect(files([file("a", "y".repeat(3000))])).toMatchObject({
+      truncated: true,
+      files: [{ excerpt: "y".repeat(2000), incomplete: "cut" }],
+    });
+  });
+
+  it("denies the whole request when only the last of several files is cut", () => {
+    const list = [file("a"), file("b"), file("c", "z".repeat(2001))];
+    expect(files(list)).toMatchObject({
+      files: [
+        { incomplete: null },
+        { incomplete: null },
+        { incomplete: "cut" },
+      ],
+    });
+    expect(reason(...list)).toBe("cut");
+    expect(reason(...list.slice(0, 2))).toBeNull();
+  });
+
+  it.each(["add", "update", "delete"] as const)(
+    "denies %s with an empty content field",
+    (kind) => expect(reason(change("", kind))).toBe("empty"),
+  );
+
+  it.each([
+    "Binary files a/a and b/a differ\n",
+    "diff --git a/a b/a\nGIT binary patch\nliteral 4\n",
+    "text\0more",
+  ])("denies a binary file: %j", (diff) => {
+    expect(reason(change(diff))).toBe("binary");
+    expect(reason(change(diff, "update"))).toBe("binary");
+  });
+
+  it("denies a change of file mode, which is not shown", () => {
+    for (const header of [
+      "old mode 100644\nnew mode 100755\n",
+      "new file mode 100755\n",
+      "deleted file mode 100644\n",
+    ])
+      expect(reason(change(header, "update"))).toBe("mode");
+    // A line that only says so inside the content is content.
+    expect(reason(change("+old mode 100644\n", "update"))).toBeNull();
+  });
+
+  it("keeps a field beside path, kind and diff, so the change is bound and denied", () => {
+    const base = { path: "a", kind: { type: "add" }, diff: "x" };
+    const captured = captureFileChanges([{ ...base, overwrite: true }]);
+    expect(captured).toEqual([
+      expect.objectContaining({ unknownFields: { overwrite: true } }),
+    ]);
+    expect(captureFileChanges([base])![0]).not.toHaveProperty("unknownFields");
+    expect(reason(...captured!)).toBe("unknown_field");
+    expect(reason(...captureFileChanges([base])!)).toBeNull();
+  });
+
+  it("denies every move, with or without new content", () => {
+    for (const diff of ["", "--- a\n+++ b\n", "@@ -1 +1 @@\n-a\n+b\n"])
+      expect(reason(change(diff, "move"))).toBe("move");
+  });
+
+  it("allows a change whose hidden characters are shown as codes", () => {
+    expect(reason(change("a\u202Eb\u200Bc\n"))).toBeNull();
+  });
+
+  it("denies previews it cannot judge, and only those", () => {
+    expect(approvalDenyOnlyReason(null)).toBe("no_preview");
+    expect(
+      approvalDenyOnlyReason({ kind: "command", command: "ls", cwd: "/w" }),
+    ).toBeNull();
+    const stored = {
+      path: "a",
+      change: "add",
+      movePath: null,
+      addedLines: 1,
+      removedLines: 0,
+      excerpt: "x",
+    } as const;
+    // Stored before completeness was recorded.
+    expect(
+      approvalDenyOnlyReason({
+        kind: "file_change",
+        files: [stored],
+        truncated: false,
+      }),
+    ).toBe("unjudged");
+    expect(
+      approvalDenyOnlyReason({
+        kind: "file_change",
+        files: [{ ...stored, incomplete: null }],
+        truncated: true,
+      }),
+    ).toBe("cut");
+  });
+});
+
+describe("look-alike letters", () => {
+  // Cyrillic letters that look like Latin ones.
+  const [a, p, y] = ["\u0430", "\u0440", "\u0443"];
+
+  it("marks letters outside ASCII in a word that mixes scripts", () => {
+    expect(files([file(`src/p${a}y.ts`)])).toMatchObject({
+      files: [{ path: "src/p\\u{430}y.ts", incomplete: null }],
+    });
+    expect(command(`c${a}t caf\u00E9${a}.txt`, `/w/b${a}d`)).toEqual({
+      kind: "command",
+      command: "c\\u{430}t caf\\u{E9}\\u{430}.txt",
+      cwd: "/w/b\\u{430}d",
+    });
+  });
+
+  it("marks a whole word of look-alikes beside Latin text", () => {
+    expect(files([file(`src/${p}${a}${y}.ts`)])).toMatchObject({
+      files: [{ path: "src/\\u{440}\\u{430}\\u{443}.ts" }],
+    });
+    // Without Latin letters around it, the same word is just Cyrillic.
+    expect(command(`${p}${a}${y}`, "/")).toMatchObject({
+      command: `${p}${a}${y}`,
+    });
+  });
+
+  it.each([
+    "/home/\u0431\u043E\u0440\u0438\u0441/\u043E\u0442\u0447\u0451\u0442.md",
+    "caf\u00E9/r\u00E9sum\u00E9.txt",
+    "\u03B2\u03B9\u03B2\u03BB\u03AF\u03B1/notes.md",
+    "\u8CC7\u6599/\u30D5\u30A1\u30A4\u30EB\u306E\u4E00\u89A7.txt",
+    "\u05E7\u05D5\u05D1\u05E5.txt",
+  ])("keeps a name in one script readable: %s", (name) => {
+    expect(files([file(name)])).toMatchObject({ files: [{ path: name }] });
+    expect(command(`cat ${name}`)).toMatchObject({ command: `cat ${name}` });
+  });
+
+  it("leaves file text as it is", () => {
+    expect(files([file("a", `p${a}y\n`)])).toMatchObject({
+      files: [{ excerpt: `p${a}y\n`, incomplete: null }],
+    });
+  });
+
+  it("builds no preview when marks exceed the total size, so it can only be denied", () => {
+    // Within the command limit, but every marked letter takes seven characters.
+    const mixed = `echo x${"\u0430".repeat(8000)}`;
+    expect(mixed.length).toBeLessThanOrEqual(8192);
+    const shown = command(mixed);
+    expect(shown).toBeNull();
+    expect(approvalDenyOnlyReason(shown)).toBe("no_preview");
+  });
+
+  it("judges size limits before marking", () => {
+    const path = `p${a}${"y".repeat(1022)}`;
+    const shown = files([file(path)]);
+    expect(shown).toMatchObject({ files: [{ incomplete: null }] });
+    if (shown?.kind !== "file_change") throw new Error("no preview");
+    expect(shown.files[0]!.path.length).toBeGreaterThan(1024);
+    expect(files([file(`${path}y`)])).toBeNull();
+    const long = `c${a}t ${"x".repeat(8188)}`;
+    expect(long).toHaveLength(8192);
+    expect(command(long)).not.toBeNull();
+    expect(command(`${long}x`)).toBeNull();
   });
 });

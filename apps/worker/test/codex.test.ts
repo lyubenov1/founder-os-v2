@@ -1412,6 +1412,42 @@ it("refuses an approved file change that was altered before delivery", async () 
   expect(await run.replies()).toEqual([]);
 });
 
+it.each([
+  ["cut", "x".repeat(2001)],
+  ["empty", ""],
+  ["binary", "Binary files a/a and b/a differ\n"],
+])(
+  "never accepts a file change that is %s, and denies it",
+  async (reason, diff) => {
+    const run = await askingRun([
+      fileItem(diff),
+      fileRequest,
+      "approval",
+      { method: "serverRequest/resolved", params: { ...thread, requestId: 2 } },
+      turnDone("completed"),
+    ]);
+    expect(run.record.preview).toMatchObject({
+      files: [{ incomplete: reason }],
+    });
+    // Even a record that says approved is not answered with "accept".
+    expect(await run.deliver(run.decide("approved"))).toMatchObject({
+      status: "rejected",
+    });
+    expect(run.record.state).toBe("approved");
+    expect(await run.replies()).toEqual([]);
+    expect(await run.deliver(run.decide("denied"))).toMatchObject({
+      status: "delivered",
+    });
+    expect(await run.rest()).toMatchObject([
+      { type: "approval.resolved", payload: { outcome: "denied" } },
+      { type: "run.completed" },
+    ]);
+    expect(await run.replies()).toEqual([
+      expect.stringContaining('"decision":"decline"'),
+    ]);
+  },
+);
+
 it.each(["before", "after"])(
   "sends no approval when the run is cancelled %s it is used up",
   async (moment) => {

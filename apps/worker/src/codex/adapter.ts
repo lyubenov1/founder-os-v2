@@ -13,6 +13,7 @@ import {
   agentRequestSchema,
   approvalDecisionSchema,
   billingStatusAfterError,
+  approvalDenyOnlyReason,
   buildApprovalPreview,
   captureFileChanges,
   checkApprovalBinding,
@@ -731,6 +732,7 @@ export function createCodexAdapter(config: Config): AgentProvider {
           }
           if (decision.decision === "approve_once") {
             if (
+              approvalDenyOnlyReason(entry.event.payload.preview) !== null ||
               record?.state !== "approved" ||
               (await config.approvals.consume(binding(entry.event))).status !==
                 "consumed"

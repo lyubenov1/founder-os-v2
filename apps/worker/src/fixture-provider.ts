@@ -162,7 +162,10 @@ export const fixtureScripts: Readonly<Record<string, FixtureScript>> = {
   },
   /** An approval without a preview: it can only be denied. */
   "fixture:approval-no-preview": approvalScript("no-preview"),
-  /** A file change long enough to scroll, with text that looks like markup. */
+  /**
+   * A file change long enough to scroll, with text that looks like markup.
+   * Only its last file is cut, so it can only be denied.
+   */
   "fixture:approval-files": approvalScript("files", {
     kind: "file_change",
     files: Array.from({ length: 12 }, (_, index) => ({
@@ -172,8 +175,25 @@ export const fixtureScripts: Readonly<Record<string, FixtureScript>> = {
       addedLines: 3,
       removedLines: 0,
       excerpt: `<img src=x onerror=alert(1)>\n${"long ".repeat(40)}\nend`,
+      incomplete: index === 11 ? ("cut" as const) : null,
     })),
     truncated: true,
+  }),
+  /** A file change shown completely, so it can be approved. */
+  "fixture:approval-file": approvalScript("file", {
+    kind: "file_change",
+    files: [
+      {
+        path: "notes/plan.md",
+        change: "add",
+        movePath: null,
+        addedLines: 2,
+        removedLines: 0,
+        excerpt: "# Plan\nShip it\n",
+        incomplete: null,
+      },
+    ],
+    truncated: false,
   }),
   /** Asks for an approval that expires after a moment, and waits. */
   "fixture:approval-expiry": {

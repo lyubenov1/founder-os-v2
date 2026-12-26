@@ -8,6 +8,10 @@ import {
   ShieldCheck,
   Wrench,
 } from "lucide-react";
+import {
+  approvalDenyOnlyReason,
+  type ApprovalDenyOnlyReason,
+} from "@founderos/providers/approval-preview";
 import { useEffect, useRef, useState } from "react";
 import { Markdown } from "../markdown";
 import { approvalsChanged } from "../pending-count";
@@ -211,6 +215,19 @@ export function ActionPreview({
   );
 }
 
+/** Why Approve is unavailable, in words. */
+const denyOnlyText: Record<ApprovalDenyOnlyReason, string> = {
+  no_preview: "the action cannot be shown in full and safely.",
+  cut: "a change is longer than shown here.",
+  empty:
+    "a change has no content, and an empty file looks the same as missing content.",
+  binary: "a change is to a binary file, which cannot be shown.",
+  mode: "a change sets a file mode, which is not shown.",
+  unknown_field: "the provider sent details of a change that are not shown.",
+  move: "a file is moved, and it is not known whether that replaces an existing file.",
+  unjudged: "this request was recorded before complete previews were checked.",
+};
+
 export function ApprovalPrompt({
   approval,
   runId,
@@ -267,6 +284,7 @@ export function ApprovalPrompt({
   }
 
   const disabled = pending !== null || recorded !== null || expired;
+  const denyOnly = approvalDenyOnlyReason(approval.preview);
   return (
     <section className="approval-prompt" aria-labelledby={headingId}>
       <div className="approval-heading">
@@ -300,9 +318,9 @@ export function ApprovalPrompt({
         </div>
       </dl>
       <p className="approval-note" id={`${headingId}-note`}>
-        {approval.preview
-          ? "Approving runs this exact action once. Anything else needs a new approval."
-          : "Approve is unavailable: the action cannot be shown in full and safely. You can only deny it."}
+        {denyOnly
+          ? `Approve is unavailable: ${denyOnlyText[denyOnly]} You can only deny it.`
+          : "Approving runs this exact action once. Anything else needs a new approval."}
       </p>
       <div className="approval-actions">
         <button
@@ -316,7 +334,7 @@ export function ApprovalPrompt({
         <button
           type="button"
           className="primary-button"
-          disabled={disabled || !approval.preview}
+          disabled={disabled || denyOnly !== null}
           aria-describedby={`${headingId}-note`}
           onClick={() => void decide("approve_once")}
         >

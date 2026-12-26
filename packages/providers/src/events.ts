@@ -135,17 +135,39 @@ export const toolFailedEventSchema = event(
 );
 
 const count = z.int().nonnegative();
-const path = z.string().min(1).max(1_024);
+// A path or command is limited before look-alike letters are marked, so the
+// marks may make the shown text longer; the whole preview stays bounded.
+const path = z.string().min(1).max(32_000);
+
+/**
+ * Why a file change cannot be shown completely. Such a change can only be
+ * denied, though its excerpt may still be shown.
+ */
+export const incompleteFileReasonSchema = z.enum([
+  /** The text is longer than its excerpt. */
+  "cut",
+  /** No content: an empty file and missing content look the same. */
+  "empty",
+  "binary",
+  /** A change of file mode, which the preview does not name. */
+  "mode",
+  /** The provider sent a field the preview does not show. */
+  "unknown_field",
+  /** A move, with or without new content: whether it replaces an existing file is not known. */
+  "move",
+]);
+export type IncompleteFileReason = z.infer<typeof incompleteFileReasonSchema>;
 
 /**
  * What the owner sees before deciding an approval. The producer redacts every
  * string. A preview that does not fit is null, never silently cut; only
- * excerpts may be shortened, which `truncated` marks.
+ * excerpts may be shortened, which `truncated` and the file's `incomplete`
+ * mark. Previews stored before `incomplete` existed lack it.
  */
 export const approvalPreviewSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("command"),
-    command: z.string().min(1).max(8_192),
+    command: z.string().min(1).max(32_000),
     cwd: path,
   }),
   z.strictObject({
@@ -159,6 +181,7 @@ export const approvalPreviewSchema = z.discriminatedUnion("kind", [
           addedLines: count,
           removedLines: count,
           excerpt: z.string().max(2_000).nullable(),
+          incomplete: incompleteFileReasonSchema.nullable().optional(),
         }),
       )
       .min(1)

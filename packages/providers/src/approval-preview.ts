@@ -1,4 +1,4 @@
-import type { ApprovalPreview } from "./events.js";
+import type { ApprovalPreview, IncompleteFileReason } from "./events.js";
 
 /*
  * The exact action an approval is bound to, and the preview the owner reads.
@@ -8,7 +8,8 @@ import type { ApprovalPreview } from "./events.js";
  *
  * A preview changes the captured text in two reversible ways only: a known
  * folder at the start of a path becomes a fixed marker, and misleading
- * characters are escaped. Nothing that is run or written is dropped.
+ * characters, and in paths and commands look-alike letters, are escaped.
+ * Nothing that is run or written is dropped.
  */
 
 export type CapturedFile = {
@@ -17,6 +18,8 @@ export type CapturedFile = {
   readonly movePath: string | null;
   /** The whole change: new or removed content, or a unified diff. */
   readonly diff: string;
+  /** Fields the provider sent beside `path`, `kind` and `diff`; absent when none. */
+  readonly unknownFields?: Readonly<Record<string, unknown>>;
 };
 
 export type CapturedAction =
@@ -55,17 +58,16 @@ function record(value: unknown): Record<string, unknown> | null {
 
 /**
  * Native file changes (`path`, `kind`, `diff`) as captured files. Null when
- * anything is missing, unknown or contradictory.
+ * anything is missing, unknown or contradictory. Other fields are kept, so
+ * the action hash covers them and the change can only be denied.
  */
 export function captureFileChanges(changes: unknown): CapturedFile[] | null {
   if (!Array.isArray(changes) || changes.length === 0) return null;
   const files: CapturedFile[] = [];
   const paths = new Set<string>();
   for (const raw of changes) {
-    const change = record(raw);
-    const kind = record(change?.kind);
-    const path = change?.path;
-    const diff = change?.diff;
+    const { path, kind: rawKind, diff, ...unknownFields } = record(raw) ?? {};
+    const kind = record(rawKind);
     if (!kind || typeof path !== "string" || !path || paths.has(path))
       return null;
     if (typeof diff !== "string") return null;
@@ -83,6 +85,7 @@ export function captureFileChanges(changes: unknown): CapturedFile[] | null {
       change: movePath === null ? type : "move",
       movePath,
       diff,
+      ...(Object.keys(unknownFields).length > 0 ? { unknownFields } : {}),
     });
   }
   return files;
@@ -102,6 +105,49 @@ export function visible(text: string) {
     misleading,
     (char) => `\\u{${char.codePointAt(0)!.toString(16).toUpperCase()}}`,
   );
+}
+
+/** Letter scripts told apart; any other script counts as one more. */
+const scripts = [
+  /\p{Script=Latin}/u,
+  /\p{Script=Greek}/u,
+  /\p{Script=Cyrillic}/u,
+  /\p{Script=Armenian}/u,
+  /\p{Script=Cherokee}/u,
+  // Written together in Chinese, Japanese and Korean names.
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}]/u,
+];
+/** Letters of other scripts that pass for Latin ones. Not a complete list. */
+const latinLookAlikes = new Set(
+  "АВЕКМНОРСТХЅІЈавекмнорстухѕіјһԁԛԝӏүΑΒΕΖΗΙΚΜΝΟΡΤΥΧαικνορτυօսցհո",
+);
+const word = /[\p{L}\p{M}\p{N}]+/gu;
+
+/**
+ * Marks look-alike letters in a path or command, in the style of `visible`:
+ * every letter outside ASCII in a word that mixes scripts, and a whole word
+ * of look-alikes where the text also holds an ASCII letter elsewhere. Words
+ * in one script, accented ones included, stay readable.
+ */
+function markLookAlikes(text: string) {
+  return text.replace(word, (part, offset: number) => {
+    const letters = [...part].filter((char) => /\p{L}/u.test(char));
+    const found = new Set(
+      letters.map((char) => {
+        const index = scripts.findIndex((script) => script.test(char));
+        return index === -1 ? scripts.length : index;
+      }),
+    );
+    const disguised =
+      letters.length > 0 &&
+      letters.every((char) => latinLookAlikes.has(char)) &&
+      /[A-Za-z]/.test(text.slice(0, offset) + text.slice(offset + part.length));
+    if (found.size < 2 && !disguised) return part;
+    return part.replace(
+      /[^\p{ASCII}]/gu,
+      (char) => `\\u{${char.codePointAt(0)!.toString(16).toUpperCase()}}`,
+    );
+  });
 }
 
 /**
@@ -167,7 +213,12 @@ function pathField(path: string, mark: Mark): string | null {
   const text = visible(shown)
     .replaceAll("\n", "\\u{A}")
     .replaceAll("\t", "\\u{9}");
-  return text.length > 0 && text.length <= MAX_PREVIEW_PATH ? text : null;
+  // Limited before marking, so a mark never pushes a field over its limit.
+  // Marks still count toward the total byte limit: a preview that then does
+  // not fit is no preview, and can only be denied.
+  return text.length > 0 && text.length <= MAX_PREVIEW_PATH
+    ? markLookAlikes(text)
+    : null;
 }
 
 function changedLines(file: CapturedFile) {
@@ -187,6 +238,51 @@ function changedLines(file: CapturedFile) {
     else if (line.startsWith("-")) removedLines++;
   }
   return { addedLines, removedLines };
+}
+
+/** Why an action may only be denied, or null when it may also be approved. */
+export type ApprovalDenyOnlyReason =
+  | IncompleteFileReason
+  | "no_preview"
+  /** Stored before completeness was recorded, so it cannot be judged. */
+  | "unjudged";
+
+/**
+ * The one rule for whether the owner was shown the whole action. Server and
+ * page follow it, and migration 0017 repeats it in the database.
+ */
+export function approvalDenyOnlyReason(
+  preview: ApprovalPreview | null,
+): ApprovalDenyOnlyReason | null {
+  if (preview === null) return "no_preview";
+  if (preview.kind === "command") return null;
+  for (const file of preview.files) {
+    if (file.incomplete === undefined) return "unjudged";
+    if (file.incomplete !== null) return file.incomplete;
+  }
+  return preview.truncated ? "cut" : null;
+}
+
+/** Why a file cannot be shown completely, judged on the captured change. */
+function incompleteReason(
+  file: CapturedFile,
+  shown: string,
+): IncompleteFileReason | null {
+  if (file.unknownFields) return "unknown_field";
+  if (
+    file.diff.includes("\0") ||
+    /^(?:Binary files .* differ|GIT binary patch)$/m.test(file.diff)
+  )
+    return "binary";
+  // A move can replace an existing file at its target, which is not shown.
+  if (file.change === "move") return "move";
+  if (file.diff === "") return "empty";
+  if (
+    file.change === "update" &&
+    /^(?:old mode|new mode|new file mode|deleted file mode) /m.test(file.diff)
+  )
+    return "mode";
+  return shown.length > MAX_PREVIEW_EXCERPT ? "cut" : null;
 }
 
 /** The preview of a captured action, or null when no safe one can be shown. */
@@ -210,7 +306,7 @@ function buildPreview(
     const cwd = pathField(action.cwd, mark);
     // A command is shown whole or not at all.
     return command.trim() && command.length <= MAX_PREVIEW_COMMAND && cwd
-      ? { kind: "command", command, cwd }
+      ? { kind: "command", command: markLookAlikes(command), cwd }
       : null;
   }
   if (action.files.length === 0 || action.files.length > MAX_PREVIEW_FILES)
@@ -245,6 +341,7 @@ function buildPreview(
       movePath,
       ...changedLines(file),
       excerpt: excerpt || null,
+      incomplete: incompleteReason(file, text),
     });
   }
   return { kind: "file_change", files, truncated };

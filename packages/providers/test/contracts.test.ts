@@ -684,7 +684,8 @@ describe("approval previews", () => {
   it("accepts a command preview and refuses one that does not fit", () => {
     const preview = { kind: "command", command: "ls", cwd: "/tmp" };
     expect(parse(preview).ok).toBe(true);
-    expect(parse({ ...preview, command: "x".repeat(8_193) }).ok).toBe(false);
+    // The producer limits a command to 8,192 characters before look-alike marks.
+    expect(parse({ ...preview, command: "x".repeat(32_001) }).ok).toBe(false);
     expect(parse({ ...preview, extra: true }).ok).toBe(false);
   });
 });

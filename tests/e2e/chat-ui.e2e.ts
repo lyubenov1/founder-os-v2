@@ -373,7 +373,7 @@ test("a hostile reply renders inert and makes no outside request", async ({
   expect(dialogs).toEqual([]);
 });
 
-test("approval prompt shows the action, and only denies one without a preview", async ({
+test("approval prompt shows the action, and only denies one it cannot show completely", async ({
   page,
   slot,
 }, info) => {
@@ -414,7 +414,13 @@ test("approval prompt shows the action, and only denies one without a preview", 
       path: info.outputPath(`preview-${theme}-${info.project.name}.png`),
     });
   }
-  // Keyboard: the preview scrolls, then Deny and Approve follow it.
+  // Only the last of its files is cut, and that makes the whole change deny only.
+  const cut = prompt.getByRole("button", { name: "Approve once" });
+  await expect(cut).toBeDisabled();
+  await expect(cut).toHaveAccessibleDescription(
+    /a change is longer than shown here\. You can only deny it/,
+  );
+  // Keyboard: the preview scrolls, then Deny follows it.
   await preview.focus();
   await page.keyboard.press("End");
   await expect
@@ -422,12 +428,10 @@ test("approval prompt shows the action, and only denies one without a preview", 
     .toBeGreaterThan(0);
   await page.keyboard.press("Tab");
   await expect(prompt.getByRole("button", { name: "Deny" })).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(
-    prompt.getByRole("button", { name: "Approve once" }),
-  ).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(first).toContainText("The action ran.", { timeout: 30_000 });
+  await expect(first).toContainText("The action was not run.", {
+    timeout: 30_000,
+  });
 
   await send(page, "fixture:approval-no-preview");
   const second = replies(page).nth(1);
@@ -461,6 +465,15 @@ test("approval prompt shows the action, and only denies one without a preview", 
   await fourth.getByRole("button", { name: "Show activity" }).click();
   await expect(fourth.locator(".approval-resolved")).toBeVisible();
   await expect(waiting).toHaveCount(0);
+
+  // A file change shown completely can still be approved.
+  await send(page, "fixture:approval-file");
+  const fifth = replies(page).nth(4);
+  const whole = fifth.getByRole("region", { name: /Approval needed/ });
+  await expect(whole).toContainText("notes/plan.md", { timeout: 30_000 });
+  await expect(whole).toContainText("Approving runs this exact action once.");
+  await whole.getByRole("button", { name: "Approve once" }).click();
+  await expect(fifth).toContainText("The action ran.", { timeout: 30_000 });
   expect(dialogs).toEqual([]);
 });
 

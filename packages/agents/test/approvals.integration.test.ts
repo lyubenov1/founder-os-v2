@@ -417,6 +417,84 @@ describe("no preview", () => {
   });
 });
 
+describe("incomplete preview", () => {
+  const cut = () =>
+    buildApprovalPreview(
+      {
+        kind: "file_change",
+        files: [
+          { path: "a", change: "add", movePath: null, diff: "a\n" },
+          { path: "b", change: "add", movePath: null, diff: "b".repeat(2001) },
+        ],
+      },
+      { home: [], providerHome: [] },
+    );
+
+  it("can be denied, and the run goes on, but never approved", async () => {
+    const approval = await pending({ kind: "file_change", preview: cut() });
+    expect(await store.decide(decisionFor(approval), owner)).toMatchObject({
+      status: "rejected",
+      reason: "incomplete_preview",
+    });
+    expect((await store.get(approval.id))?.storedState).toBe("pending");
+    expect(
+      await store.decide(decisionFor(approval, { decision: "deny" }), owner),
+    ).toMatchObject({ status: "recorded" });
+    const { rows } = await pool.query<{ state: string }>(
+      "SELECT state FROM runs WHERE id = $1",
+      [approval.runId],
+    );
+    expect(rows[0]?.state).toBe("running");
+  });
+
+  it.each([
+    ["cut", () => cut()],
+    [
+      "stored without completeness",
+      () => ({
+        kind: "file_change" as const,
+        files: [
+          {
+            path: "a",
+            change: "add" as const,
+            movePath: null,
+            addedLines: 1,
+            removedLines: 0,
+            excerpt: "a",
+          },
+        ],
+        truncated: false,
+      }),
+    ],
+  ])("is refused by the database when %s", async (_name, preview) => {
+    const approval = await pending({ kind: "file_change", preview: preview() });
+    await expect(
+      pool.query(
+        "UPDATE approval_requests SET state = 'approved' WHERE id = $1",
+        [approval.id],
+      ),
+    ).rejects.toMatchObject({ code: "FOE03" });
+    await pool.query(
+      "UPDATE approval_requests SET state = 'denied' WHERE id = $1",
+      [approval.id],
+    );
+  });
+
+  it("does not stop a complete file change from being approved", async () => {
+    const preview = buildApprovalPreview(
+      {
+        kind: "file_change",
+        files: [{ path: "a", change: "add", movePath: null, diff: "a\n" }],
+      },
+      { home: [], providerHome: [] },
+    );
+    const approval = await pending({ kind: "file_change", preview });
+    expect(await store.decide(decisionFor(approval), owner)).toMatchObject({
+      status: "recorded",
+    });
+  });
+});
+
 describe("settling expiry", () => {
   it("expires only what is past due, and leaves a consumed approval alone", async () => {
     const used = await approved({ expiresInMs: 300 });

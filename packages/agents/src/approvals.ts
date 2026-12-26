@@ -12,6 +12,7 @@ import {
   type ApprovalDecision,
   type ApprovalRejectionReason,
   type ApprovalRequestedEvent,
+  approvalDenyOnlyReason,
 } from "@founderos/providers";
 import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
@@ -166,6 +167,8 @@ export type ApprovalStoreRejection =
   | "not_approved"
   /** The owner was shown no preview of the action, so it cannot be approved. */
   | "no_preview"
+  /** The preview does not show the whole action, so it can only be denied. */
+  | "incomplete_preview"
   | "revoked"
   | "consumed"
   /** The run is not running: approvals are requested and used only while it runs. */
@@ -299,6 +302,16 @@ export const APPROVAL_EXPIRED_SQLSTATE = "FOE01";
 
 /** Raised by the database when an approval without a preview is approved. */
 export const APPROVAL_NO_PREVIEW_SQLSTATE = "FOE02";
+
+/** Raised by the migration 0017 trigger when an incomplete preview is approved or used. */
+export const APPROVAL_INCOMPLETE_PREVIEW_SQLSTATE = "FOE03";
+
+/** `no_preview` or `incomplete_preview` when the action may only be denied. */
+function denyOnly(preview: ApprovalRecord["preview"]) {
+  const reason = approvalDenyOnlyReason(preview);
+  if (reason === null) return null;
+  return reason === "no_preview" ? "no_preview" : "incomplete_preview";
+}
 
 function defaultRejectionSink(entry: ApprovalRejectionLog) {
   console.warn(JSON.stringify(entry));
@@ -453,6 +466,9 @@ export function createApprovalStore(
       }
       if (sqlStateOf(error) === APPROVAL_NO_PREVIEW_SQLSTATE) {
         return reject(operation, "no_preview", context);
+      }
+      if (sqlStateOf(error) === APPROVAL_INCOMPLETE_PREVIEW_SQLSTATE) {
+        return reject(operation, "incomplete_preview", context);
       }
       throw error;
     }
@@ -711,8 +727,9 @@ export function createApprovalStore(
               state: record.state,
             });
           }
-          if (value.decision === "approve_once" && record.preview === null) {
-            return reject("decide", "no_preview", {
+          const refused = denyOnly(record.preview);
+          if (value.decision === "approve_once" && refused) {
+            return reject("decide", refused, {
               ...context,
               state: record.state,
             });
@@ -809,9 +826,10 @@ export function createApprovalStore(
               state: record.state,
             });
           }
-          // An approval recorded before previews existed is not used either.
-          if (record.preview === null) {
-            return reject("consume", "no_preview", {
+          // An approval recorded before previews, or completeness, existed is not used either.
+          const refused = denyOnly(record.preview);
+          if (refused) {
+            return reject("consume", refused, {
               ...context,
               state: record.state,
             });

@@ -69,7 +69,7 @@ A killed command needs no manual repair. Once nothing it started is still runnin
 
 ## Backup and restore
 
-There is no backup command. The database and folder steps for backup, restore and removal were run on Linux with a small synthetic installation in which the app had never been started. Not tried: macOS, real data, and a restore into a newer commit or an update. Test your own restore before you rely on it.
+There is no backup command. The steps for backup, restore and removal were run on Linux with a small synthetic installation. On macOS, scripts did the same with a small installation in use: a backup, and a restore into a new checkout with every table and file compared. An update with a new migration was then run on that copy and on the installation. Not tried: the manual steps on macOS, where the scripts copied the workspace folder with `tar` options instead of `cp -R`; a large installation; and a restore straight into a newer commit. Test your own restore before you rely on it.
 
 An installation is its **database and its workspace folder**, and they belong together: copy both while the web app and worker are stopped and the database runs. Both hold private data, so keep the copy on an encrypted disk; on macOS an APFS one, because other formats can change accented file names. Use `docker` directly only as described in this section.
 

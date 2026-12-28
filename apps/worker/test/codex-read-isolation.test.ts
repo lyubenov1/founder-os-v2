@@ -418,7 +418,7 @@ it("allows a turn only for the verified version, platform and rules", () => {
   // What the published state allows: this Codex, on this platform, with a plan.
   expect(codexReadIsolation).toMatchObject({
     status: "verified",
-    runtimeVersion: "codex-cli 0.179.0",
+    runtimeVersion: "codex-cli 0.180.0",
     platform: "darwin-arm64",
     withoutPlanToken: "unverified",
   });

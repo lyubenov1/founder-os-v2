@@ -320,7 +320,11 @@ export function loadCodexProcessConfig(env: NodeJS.ProcessEnv):
     );
   }
   return {
-    executable,
+    // Codex's sandbox runs itself again by this path, and the read rules deny
+    // a symbolic link to it, as Homebrew installs one.
+    executable: existsSync(executable)
+      ? realpathSync.native(executable)
+      : executable,
     codexHome: isolatedCodexHome,
     home: isolatedHome,
     billingMode,

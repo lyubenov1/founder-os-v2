@@ -1,12 +1,14 @@
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import {
   mkdir,
   mkdtemp,
-  readdir,
   readFile,
+  readdir,
+  realpath,
   rm,
+  symlink,
   utimes,
   writeFile,
 } from "node:fs/promises";
@@ -112,6 +114,19 @@ it("refuses the default Codex home, also under another spelling", async (context
   if (!existsSync(join(home, ".CODEX"))) return context.skip();
   for (const name of [".CODEX", ".Codex/INNER"])
     expect(() => load(name), name).toThrow(refusal);
+});
+
+it("runs a linked executable by its real path", async () => {
+  home = await realpath(await mkdtemp(join(tmpdir(), "founderos-process-")));
+  const link = join(home, "codex");
+  await symlink(executable, link);
+  const config = loadCodexProcessConfig({
+    FOUNDEROS_CODEX_BIN: link,
+    FOUNDEROS_CODEX_HOME: home,
+    FOUNDEROS_CODEX_ISOLATED_HOME: home,
+    FOUNDEROS_CODEX_BILLING_MODE: "plan",
+  });
+  expect(config?.executable).toBe(realpathSync(executable));
 });
 
 it("refuses a ChatGPT plan folder inside the checkout", async () => {

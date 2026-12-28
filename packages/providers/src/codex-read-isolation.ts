@@ -41,7 +41,7 @@ export type CodexReadIsolation = {
 
 export const codexReadIsolation: CodexReadIsolation = {
   status: "verified",
-  runtimeVersion: "codex-cli 0.179.0",
+  runtimeVersion: "codex-cli 0.180.0",
   platform: "darwin-arm64",
   configuration: CODEX_READ_RULES,
   withoutPlanToken: "unverified",
@@ -49,9 +49,10 @@ export const codexReadIsolation: CodexReadIsolation = {
     "Sandboxed commands cannot read outside the run directory and the platform paths",
     "A new thread reports the requested profile and workspace root",
     "Scripted tool calls of a new and of a resumed thread obey the profile: shell, JavaScript tool, image viewer, patch reading and sub-agents",
-    "With a plan token, the shell commands and image viewer of a real model obey the profile, in new and resumed threads",
+    "With a plan token, the shell commands of a real model obey the profile in a new thread",
   ],
   notShown: [
+    "On this version, a real model's image viewer calls and resumed threads (shown on 0.179.0)",
     "Tools that no live turn used, such as patch reading by a real model",
     "Whether --disable apps stops the apps server under a native ChatGPT sign-in",
   ],

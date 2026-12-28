@@ -1139,7 +1139,8 @@ try {
     blocked(`platform is ${platform}, not ${codexReadIsolation.platform}`);
   root = realpathSync(mkdtempSync(join(tmpdir(), "codex-isolation-")));
   shared = realpathSync(mkdtempSync("/tmp/codex-isolation-shared-"));
-  await main(executable);
+  // As the worker does: the read rules deny a symbolic link to the executable.
+  await main(existsSync(executable) ? realpathSync(executable) : executable);
   process.exitCode = failures === 0 ? 0 : 1;
 } catch (error) {
   reportBlocked(error);

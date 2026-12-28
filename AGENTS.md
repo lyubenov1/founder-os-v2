@@ -34,6 +34,7 @@ Local-first app: loopback web app and worker, PostgreSQL in Docker, external Mar
 - Never automatically repeat an action whose outcome is unknown, and never disable a safeguard to make something pass.
 - Never show fixture or demo data as real. Do not invent endpoints, flags, events or model IDs.
 - Agree on the safety rules with the owner before you write code that adds outbound fetching, file writes, unattended runs or external effects.
+- If your user-level instructions explicitly authorize this session to maintain external project records, correcting records made stale by your changes is part of the task. Follow their own rules and confidentiality requirements. Otherwise, do not discover or access external project records.
 
 ## Review focus
 

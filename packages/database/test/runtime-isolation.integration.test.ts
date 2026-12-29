@@ -1,5 +1,6 @@
 /** Two checkouts side by side, another listener, and another daemon. */
 import { once } from "node:events";
+import { existsSync } from "node:fs";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { connect, createServer } from "node:net";
 import { join } from "node:path";
@@ -11,6 +12,7 @@ import {
   addCheckout,
   cli,
   containers,
+  createdVolume,
   docker,
   id,
   running,
@@ -28,6 +30,7 @@ async function receipt() {
     path: join(state, file),
     ...(JSON.parse(await readFile(join(state, file), "utf8")) as {
       port: { dev: number };
+      lock: { dev: number };
     }),
   };
 }
@@ -86,6 +89,85 @@ it("keeps its database when a restart changed the device number", async () => {
   expect(await containers()).toEqual(before);
   expect(await sql("SELECT to_regclass('kept') IS NOT NULL")).toBe("t");
   expect(await readFile(path, "utf8")).toBe(changed);
+  await cli("db:down");
+}, 180_000);
+
+it("releases the receipt with the test database when nothing else needs it", async () => {
+  const state = join(root, ".founderos");
+  await cli("db:test:up");
+  const { path, lock } = await receipt();
+  // A development command that is active still relies on the receipt.
+  const active = createServer().listen(lock.dev, "127.0.0.1");
+  await once(active, "listening");
+  await cli("db:test:down");
+  expect(existsSync(path)).toBe(true);
+  active.close();
+  await once(active, "close");
+  // Another daemon's receipt is not touched.
+  const other = join(root, ".founderos", "runtime", "another-daemon-id.json");
+  await writeFile(other, "{}", { mode: 0o600 });
+  await cli("db:test:down");
+  expect(existsSync(path)).toBe(false);
+  expect(existsSync(other)).toBe(true);
+  await rm(other);
+
+  await cli("db:test:up");
+  await cli("db:test:down");
+  expect(existsSync(state)).toBe(false);
+  // Nothing to stop, and nothing is created for it.
+  await cli("db:test:down");
+  expect(existsSync(state)).toBe(false);
+}, 180_000);
+
+it("keeps the receipt when Docker fails, a create is unfinished or only a data volume is left", async () => {
+  await cli("db:test:up");
+  const { path } = await receipt();
+  const dev = `founderos-local-${await id()}-dev`;
+  // Only the search for development objects fails; the stop itself succeeds.
+  await writeFile(join(shim, "fail"), `name=^${dev}[_-]`);
+  await cli("db:test:down");
+  expect(existsSync(path)).toBe(true);
+  await rm(join(shim, "fail"));
+
+  await createdVolume(`${dev}_db-data`, "left-behind");
+  await cli("db:test:down");
+  expect(existsSync(path)).toBe(true);
+  await docker("volume", "rm", `${dev}_db-data`);
+
+  await writeFile(join(shim, "exit"), "");
+  await writeFile(join(shim, "unknown"), "network create");
+  await expect(cli("db:test:up")).rejects.toThrow(/failed/);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    expect((await cli("db:test:down")).stderr).toMatch(/abandoned/);
+    expect(existsSync(path)).toBe(true);
+  }
+}, 180_000);
+
+it("keeps the receipt of a development database, also when stopped or without its journal", async () => {
+  await cli("db:up");
+  await sql("CREATE TABLE kept (n int)");
+  await cli("db:down");
+  const { path } = await receipt();
+  const saved = await readFile(path, "utf8");
+  const journal = join(
+    root,
+    ".founderos",
+    "runtime",
+    `${await id()}.dev.resources`,
+  );
+  await cli("db:test:down");
+  await cli("db:test:up");
+  await cli("db:test:down");
+  expect(await readFile(path, "utf8")).toBe(saved);
+
+  const recorded = await readFile(journal, "utf8");
+  await rm(journal);
+  await cli("db:test:down");
+  expect(await readFile(path, "utf8")).toBe(saved);
+  await writeFile(journal, recorded, { mode: 0o600 });
+
+  await cli("db:up");
+  expect(await sql("SELECT to_regclass('kept') IS NOT NULL")).toBe("t");
   await cli("db:down");
 }, 180_000);
 

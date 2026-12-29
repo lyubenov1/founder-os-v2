@@ -92,7 +92,7 @@ it.each(["rm", "network rm"])(
   "finishes removing the test database when '%s' was killed",
   async (request) => {
     await cli("db:test:up");
-    const named = `name=founderos-local-${await id()}-test`;
+    let named = `name=founderos-local-${await id()}-test`;
     const left = async () => [
       await docker("ps", "-aq", "--filter", named),
       await docker("network", "ls", "-q", "--filter", named),
@@ -101,6 +101,8 @@ it.each(["rm", "network rm"])(
     await cli("db:test:down");
     expect(await left()).toEqual(["", ""]);
     await cli("db:test:up");
+    // The first receipt was released, so this one has another ID.
+    named = `name=founderos-local-${await id()}-test`;
     await cli("db:test:down");
     expect(await left()).toEqual(["", ""]);
   },

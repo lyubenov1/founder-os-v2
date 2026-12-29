@@ -10,6 +10,7 @@ import {
   realpath,
   rename,
   rm,
+  rmdir,
   stat,
 } from "node:fs/promises";
 import { connect, createServer, type Server } from "node:net";
@@ -593,6 +594,37 @@ export async function openRuntime({
   }
 
   /**
+   * Removes the receipt of a checkout that has no database left. One with
+   * development data always has its journal, so its receipt stays: it holds the
+   * only password. Any doubt keeps the receipt too.
+   */
+  async function release() {
+    // Development data: do not make its commands wait for the checks below.
+    if (fixture || (await text(journal("dev"))) !== undefined) return;
+    const lock = await bind(receipt.lock.dev).catch(() => undefined);
+    // A development command is active and relies on the receipt.
+    if (!lock) return;
+    try {
+      // Without a journal, any object under this receipt's names refuses.
+      for (const kind of ["test", "dev"] as const)
+        if ((await inventory(kind)).state) return;
+      await rm(path);
+      await syncDirectory(directory);
+      // Another daemon's receipt keeps the folders.
+      await rmdir(directory);
+      await rmdir(dirname(directory));
+    } catch (error) {
+      if (
+        !(error instanceof RuntimeError) &&
+        (error as NodeJS.ErrnoException).code !== "ENOTEMPTY"
+      )
+        throw error;
+    } finally {
+      await promisify(lock.close.bind(lock))();
+    }
+  }
+
+  /**
    * Only objects whose identity was recorded from a successful create of ours
    * are returned. Anything else under this receipt's names is either abandoned,
    * and left alone, or a reason to refuse.
@@ -1125,7 +1157,10 @@ export async function openRuntime({
     async stop(kind: Kind) {
       return exclusive(kind, async () => {
         const { container, state } = await inventory(kind);
-        if (!state) return [];
+        if (!state) {
+          if (kind === "test") await release();
+          return [];
+        }
         // While creating, nothing has been asked to start.
         if (!["network", "volume", "container"].includes(state.phase)) {
           if (unsettled(state, container)) {
@@ -1156,6 +1191,7 @@ export async function openRuntime({
             `A Docker create request's outcome is unknown: ${abandoned.join(", ")} may exist or still appear. The receipt is kept.`,
           );
         await clear(kind);
+        await release();
         return [];
       });
     },

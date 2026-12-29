@@ -132,6 +132,15 @@ async function main() {
     case "web:dev":
     case "web:start":
     case "auth:code": {
+      // Starting a database here would make a second, empty installation, whose
+      // code the open page refuses.
+      if (
+        command === "auth:code" &&
+        !(await (await openRuntime())?.recorded("dev"))
+      )
+        throw new RuntimeError(
+          "This folder has no running installation. Run pnpm auth:code in the folder of the app that is open.",
+        );
       const env = await verified(await requireRuntime(), "dev");
       return run(
         process.execPath,

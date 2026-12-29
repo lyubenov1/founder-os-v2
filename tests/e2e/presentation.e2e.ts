@@ -141,6 +141,36 @@ test("chat fits a phone and says when a conversation is missing", async ({
   ).toBeVisible();
 });
 
+test("a link on another site is refused and says how to open the page", async ({
+  page,
+  slot,
+}) => {
+  await signIn(page, slot);
+  const elsewhere = "http://elsewhere.invalid/";
+  await page.context().route(elsewhere, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<a href="${slot.origin}/documents">Open</a>`,
+    }),
+  );
+  await page.goto(elsewhere);
+  const opened = page.waitForResponse(`${slot.origin}/documents`);
+  await page.getByRole("link", { name: "Open" }).click();
+  expect((await opened).status()).toBe(404);
+  await expect(
+    page.getByRole("heading", { name: "Link from another site refused" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("enter its address in the browser"),
+  ).toBeVisible();
+  await expect(page.getByRole("navigation")).toHaveCount(0);
+
+  await page.goto(`${slot.origin}/documents`);
+  await expect(
+    page.getByRole("navigation", { name: "Workspace" }),
+  ).toBeVisible();
+});
+
 test("an unchosen document is not called added", async ({ page, slot }) => {
   await signIn(page, slot);
   await page.goto(`${slot.origin}/documents`);

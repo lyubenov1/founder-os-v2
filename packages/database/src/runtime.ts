@@ -1149,6 +1149,10 @@ export async function openRuntime({
       await connection(kind);
       return { id: (await inventory(kind)).container!.Id, host: socket };
     },
+    /** Whether this checkout ever made the database. Reads only. */
+    async recorded(kind: Kind) {
+      return (await inventory(kind)).state !== undefined;
+    },
     /** Names given up after an unfinished create, to warn about. Reads only. */
     async abandoned(kind: Kind) {
       return (await inventory(kind)).state?.abandoned ?? [];

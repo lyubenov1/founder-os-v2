@@ -26,7 +26,7 @@ For an existing folder or database, stop web and worker first and run `pnpm loca
 
 ### Sign-in
 
-Run `pnpm auth:code` in a second terminal and paste the code into the page within 10 minutes. A new code replaces the previous one. A session lasts up to 12 hours.
+Run `pnpm auth:code` in a second terminal and paste the code into the page within 10 minutes. A new code replaces the previous one. A session lasts up to 12 hours. Run the command in the folder of the app that is open; a folder without an installation refuses and creates nothing. A page opened through a link on another site is refused; enter its address in the browser instead.
 
 Browsers send cookies to every port of a host. Run other loopback services in the same browser profile only if you trust them.
 

@@ -96,6 +96,9 @@ it("creates nothing on stop, health or doctor, then sets up and restarts", async
   await cli("db:down");
   await cli("db:test:down");
   await expect(cli("worker:health")).rejects.toThrow(/No local runtime/);
+  await expect(cli("auth:code")).rejects.toThrow(
+    /no running installation.*folder of the app that is open/,
+  );
   await expect(ops("doctor", "--json")).rejects.toThrow();
   expect(await readdir(root)).toEqual(bare);
   expect(existsSync(join(shim, "made"))).toBe(false);

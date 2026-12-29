@@ -61,6 +61,9 @@ it("serializes fixture lifecycle, refuses network residue, and verifies Docker's
       );
       await runtime.start("test");
     });
+    // A test database alone is no installation.
+    expect(await runtime.recorded("test")).toBe(true);
+    expect(await runtime.recorded("dev")).toBe(false);
     const initial = await runtime.connection("test");
     expect(initial.host).toBe("127.0.0.1");
     expect(initial.port).toBeGreaterThan(1023);

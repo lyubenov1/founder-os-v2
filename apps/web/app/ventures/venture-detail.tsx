@@ -15,6 +15,7 @@ import type { Act } from "../opportunities/opportunity-detail";
 import { FieldList, RecordPanel } from "../opportunities/record-panel";
 import { Tabs } from "../tabs";
 import { DecisionsPanel } from "./decisions-panel";
+import { MetricsPanel } from "./metrics-panel";
 import { OriginPanel } from "./origin-panel";
 import { PlanPanel } from "./plan-panel";
 
@@ -22,6 +23,7 @@ const TABS = {
   record: "Record",
   plan: "Tasks and milestones",
   decisions: "Decisions",
+  metrics: "Metrics",
   origin: "Origin",
   history: "History",
 };
@@ -125,6 +127,17 @@ export function VentureDetailView({
             <PlanPanel found={found} act={act} />
           ) : name === "decisions" ? (
             <DecisionsPanel found={found} act={act} />
+          ) : name === "metrics" ? (
+            <MetricsPanel
+              found={found}
+              act={act}
+              path={path}
+              query={query}
+              onImported={async (added) => {
+                await load();
+                setMessage(`Values imported: ${added}.`);
+              }}
+            />
           ) : name === "origin" ? (
             <OriginPanel opportunityId={found.opportunityId} query={query} />
           ) : (

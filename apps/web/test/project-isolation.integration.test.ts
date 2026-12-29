@@ -385,6 +385,8 @@ const recordCalls: Calls = {
       params({ opportunityId }),
     ),
   "read venture": (p) => ventures.get(get(p), params({ ventureId })),
+  "export venture values": (p) =>
+    ventures.export(get(p), params({ ventureId })),
   "edit venture": (p) =>
     ventures.edit(
       send(

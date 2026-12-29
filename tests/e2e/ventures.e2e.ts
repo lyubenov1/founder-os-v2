@@ -217,6 +217,104 @@ test("owner turns a validated opportunity into a venture and plans it", async ({
   await page.getByText("Interview: Pay. (completed, Met)").click();
   await expect(page.getByText("Four said yes.")).toBeVisible();
   await accessible(page);
+
+  await page.getByRole("tab", { name: "Metrics" }).click();
+  const metrics = page.getByRole("tabpanel", { name: "Metrics" });
+  await metrics.getByText("New metric").click();
+  await metrics.getByLabel("Metric name").fill("Revenue");
+  await metrics.getByLabel("Currency (three letters").fill("eur");
+  await metrics.getByRole("button", { name: "Add metric" }).click();
+  const card = metrics.getByRole("article", { name: "Revenue" });
+  await expect(card).toContainText("No values recorded yet.");
+  await card.getByText("Add a value").click();
+  const record = async (kind: string, amount: string) => {
+    await card.getByLabel("Period start").fill("2026-01-01");
+    await card.getByLabel("Period end").fill("2026-01-31");
+    await card.getByLabel("Actual or forecast").selectOption(kind);
+    await card.getByLabel("Amount in EUR").last().fill(amount);
+    await card.getByLabel("Source").last().fill("Bank");
+    await card.getByRole("button", { name: "Record value" }).click();
+  };
+  const cell = (index: number) => card.getByRole("cell").nth(index);
+  await record("actual", "1200.50");
+  await expect(cell(0)).toContainText("1,200.50 EUR");
+  await expect(cell(1)).toHaveText("Not recorded");
+  await expect(cell(2)).toHaveText("Needs both values");
+  await record("forecast", "1000");
+  await expect(cell(2)).toHaveText("200.50 EUR");
+  await cell(0).getByText("Correct", { exact: true }).click();
+  const correctInOther = async (amount: string, source: string) => {
+    await other.reload();
+    await other.getByRole("tab", { name: "Metrics" }).click();
+    const theirs = other.getByRole("cell").first();
+    await theirs.getByText("Correct", { exact: true }).click();
+    await theirs.getByLabel("Amount in EUR").fill(amount);
+    await theirs.getByLabel("Source").fill(source);
+    await theirs.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(theirs).toContainText(`Source: ${source}.`);
+  };
+  // An untouched form follows a correction from another tab.
+  const amount = cell(0).getByLabel("Amount in EUR");
+  await expect(amount).toHaveValue("1200.5");
+  await correctInOther("1300", "Invoice");
+  await record("forecast", "1");
+  await expect(cell(0)).toContainText("1,300.00 EUR");
+  await expect(amount).toHaveValue("1300");
+  await expect(cell(0).getByLabel("Source")).toHaveValue("Invoice");
+  // Typed text is kept, and saving it over a newer value says so.
+  await amount.fill("");
+  await correctInOther("1400", "Audit");
+  await cell(0).getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    cell(0).getByText("This changed since you started"),
+  ).toBeVisible();
+  await expect(cell(0)).toContainText("1,400.00 EUR");
+  await expect(amount).toHaveValue("");
+  await cell(0).getByRole("button", { name: "Save mine instead" }).click();
+  await expect(cell(0)).toContainText("Unknown");
+  await expect(cell(2)).toHaveText("Needs both values");
+  await cell(0).getByText("Earlier values (3)").click();
+  await expect(cell(0)).toContainText("1,200.50 EUR");
+  await accessible(page);
+
+  const download = page.waitForEvent("download");
+  await metrics.getByRole("link", { name: "Export current values" }).click();
+  const chunks: Buffer[] = [];
+  for await (const chunk of await (await download).createReadStream()) {
+    chunks.push(chunk as Buffer);
+  }
+  const exported = Buffer.concat(chunks);
+  const choose = (buffer: Buffer) =>
+    metrics
+      .getByLabel("Import values from a CSV file")
+      .setInputFiles({ name: "values.csv", mimeType: "text/csv", buffer });
+  const importButton = metrics.getByRole("button", {
+    name: "Import values",
+    exact: true,
+  });
+  await choose(exported);
+  // Emptied, so that the browser reports the same file when chosen again.
+  await expect(metrics.getByLabel("Import values from a CSV file")).toHaveValue(
+    "",
+  );
+  await expect(metrics.getByText("Every row is recorded")).toBeVisible();
+  await expect(importButton).toBeDisabled();
+  const added = "Revenue,EUR,2026-02-01,2026-02-28,actual,3,Bank\r\n";
+  // The export has one more column, the time of recording.
+  const otherUnit = added.replace("EUR", "USD").replace("Bank", "Bank,");
+  await choose(Buffer.concat([exported, Buffer.from(otherUnit)]));
+  await expect(metrics.getByText("Line 4:")).toContainText("The unit is not");
+  await expect(importButton).toBeDisabled();
+  await accessible(page);
+  await choose(Buffer.from([0xff, 0xfe, 0x41]));
+  await expect(metrics.getByText("could not be read as UTF-8")).toBeVisible();
+  const header = "metric,unit,period_start,period_end,kind,amount,source\r\n";
+  await choose(Buffer.from(header + added));
+  await importButton.click();
+  await expect(page.getByText("Values imported: 1.")).toBeVisible();
+  await expect(card.getByRole("row", { name: /2026-02-01/ })).toContainText(
+    "3.00 EUR",
+  );
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await overflow(page)).toBe(0);
 });

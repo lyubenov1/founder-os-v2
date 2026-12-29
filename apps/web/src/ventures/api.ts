@@ -21,6 +21,7 @@ export type VentureApiOptions = {
   readonly workspace: () => Promise<{ id: string } | null>;
 };
 
+/** Room for the largest import, with escaping. */
 const MAX_BODY_BYTES = 512 * 1024;
 
 /** What a POST to one venture can do, by name. */
@@ -30,6 +31,11 @@ const ACTIONS = {
   edit_task: "editTask",
   add_milestone: "addMilestone",
   edit_milestone: "editMilestone",
+  add_metric: "addMetric",
+  edit_metric: "editMetric",
+  record_value: "recordValue",
+  preview_import: "previewImport",
+  apply_import: "applyImport",
 } as const;
 
 export function createVentureApi(options: VentureApiOptions) {
@@ -65,6 +71,22 @@ export function createVentureApi(options: VentureApiOptions) {
       async (projectId, _request, { ventureId }) => {
         const found = await options.store().get(projectId, ventureId);
         return found ? json(200, found) : failure(404, "not_found");
+      },
+    ),
+
+    export: scoped<{ ventureId: string }>(
+      false,
+      async (projectId, _request, { ventureId }) => {
+        const csv = await options.store().exportValues(projectId, ventureId);
+        if (csv === null) return failure(404, "not_found");
+        return new Response(csv, {
+          headers: {
+            "Cache-Control": "no-store",
+            "Content-Type": "text/csv; charset=utf-8",
+            "Content-Disposition": `attachment; filename="metrics-${ventureId}.csv"`,
+            "X-Content-Type-Options": "nosniff",
+          },
+        });
       },
     ),
 

@@ -1,6 +1,7 @@
 import { schema, type Database } from "@founderos/database/connection";
 import { and, eq } from "drizzle-orm";
 import { isUuid } from "./project-scope.js";
+import type { ImportFileProblem } from "./venture-csv.js";
 
 /* Helpers shared by the opportunity stores. */
 
@@ -28,7 +29,15 @@ export type OpportunityRejection =
   | "hypothesis_fixed"
   | "reason_required"
   | "observation_required"
-  | "outcome_required";
+  | "outcome_required"
+  /** Another metric of the venture has this name. */
+  | "name_taken"
+  | "unit_fixed"
+  | "invalid_amount"
+  /** The period has a value already; it can only be corrected. */
+  | "already_recorded"
+  | "import_refused"
+  | ImportFileProblem;
 
 export const rejected = (reason: OpportunityRejection) => ({
   status: "rejected" as const,

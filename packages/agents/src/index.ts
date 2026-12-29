@@ -30,4 +30,9 @@ export type {
   VentureStore,
   VentureSummary,
 } from "./ventures.js";
+export type {
+  ImportFileProblem,
+  ImportRow,
+  ImportRowProblem,
+} from "./venture-csv.js";
 export type { VentureFields } from "./venture-inputs.js";

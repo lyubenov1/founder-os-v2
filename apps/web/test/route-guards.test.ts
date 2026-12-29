@@ -168,6 +168,7 @@ const cases: Case[] = [
   ["ventures/id", "GET", v.get],
   ["ventures/id", "PUT", v.edit, true],
   ["ventures/id/actions", "POST", v.act, true],
+  ["ventures/id/export", "GET", v.export],
   ["context", "GET", c.get],
   ["context", "POST", c.change, true],
   ["knowledge", "GET", k.list],

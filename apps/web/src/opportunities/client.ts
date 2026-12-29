@@ -119,6 +119,20 @@ const ERRORS: Record<string, string> = {
   reason_required: "Changing the success threshold needs a reason.",
   observation_required: "Record at least one observation before completing.",
   outcome_required: "Choose an outcome.",
+  name_taken: "Another metric has this name. Nothing was saved.",
+  unit_fixed:
+    "The currency or unit cannot change, because recorded amounts are in it.",
+  invalid_amount:
+    "Enter the amount as a plain number with a point, such as 1200.50, with no more decimals than its currency has. Nothing was saved.",
+  already_recorded:
+    "A value is already recorded for this period. Use Correct in the table; nothing was saved.",
+  import_refused: "Some rows are refused, so nothing was imported.",
+  file_too_large: "The file is larger than 256 KiB. Split it.",
+  not_csv: "This is not a readable CSV file: check its quotes.",
+  wrong_columns:
+    "The first line must name these columns, separated by commas: metric, unit, period_start, period_end, kind, amount, source.",
+  no_rows: "The file has no rows.",
+  too_many_rows: "The file has more than 1000 rows. Split it.",
   sign_in_required:
     "Your session ended. Sign in again in another tab, then try again here.",
 };

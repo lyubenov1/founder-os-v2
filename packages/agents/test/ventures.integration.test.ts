@@ -253,6 +253,23 @@ const decision = {
   alternatives: "",
 };
 
+const metric = { name: "Revenue", meaning: "", currency: "EUR", unit: "" };
+const value = {
+  periodStart: "2026-01-01",
+  periodEnd: "2026-01-31",
+  kind: "actual",
+  amount: "1",
+  source: "Bank",
+};
+
+async function newMetric(ventureId: string) {
+  const id = randomUUID();
+  expect(
+    await store.addMetric(project, ventureId, { id, fields: metric }),
+  ).toEqual(ok);
+  return id;
+}
+
 describe("venture store", () => {
   it("adds versions and refuses an outdated edit with the current text", async () => {
     const { id } = await newVenture();
@@ -327,9 +344,140 @@ describe("venture store", () => {
     expect(decisions.map((d) => d.id)).toEqual([sent.id, later.id]);
   });
 
+  it("names a metric once and keeps its currency", async () => {
+    const { id } = await newVenture();
+    const revenue = await newMetric(id);
+    const fields = { ...metric, name: "revenue" };
+    expect(
+      await store.addMetric(project, id, { id: randomUUID(), fields }),
+    ).toEqual(refused("name_taken"));
+    const edit = (changed: object) =>
+      store.editMetric(project, id, {
+        id: revenue,
+        expectedRevision: 1,
+        fields: { ...metric, ...changed },
+      });
+    expect(await edit({ currency: "USD" })).toEqual(refused("unit_fixed"));
+    expect(await edit({ unit: "%" })).toEqual(refused("invalid_input"));
+    expect(await edit({ name: "Net revenue" })).toEqual({ status: "ok" });
+  });
+
+  it("corrects a value by adding a version, and only the current one", async () => {
+    const { id } = await newVenture();
+    const metricId = await newMetric(id);
+    const record = (amount: string | null, expectedVersion: number) =>
+      store.recordValue(project, id, {
+        ...value,
+        metricId,
+        amount,
+        expectedVersion,
+      });
+    expect(await Promise.all([record("10.50", 0), record("10.50", 0)])).toEqual(
+      [{ status: "ok" }, { status: "ok" }],
+    );
+    expect(await record("11", 0)).toEqual(refused("already_recorded"));
+    expect(await record("1.234", 1)).toEqual(refused("invalid_amount"));
+    const corrected = await Promise.all([record("11", 1), record("12", 1)]);
+    expect(corrected).toContainEqual({ status: "ok" });
+    expect(corrected).toContainEqual(refused("stale"));
+    expect(await record(null, 2)).toEqual({ status: "ok" });
+    const [period] = (await store.get(project, id))!.metrics[0]!.periods;
+    expect(period!.actual.map((v) => v.amount)).toEqual([
+      null,
+      expect.stringMatching(/^1[12]$/),
+      "10.5",
+    ]);
+    expect(period!.forecast).toEqual([]);
+    expect(
+      await store.recordValue(other, otherVenture, {
+        ...value,
+        metricId,
+        expectedVersion: 0,
+      }),
+    ).toEqual(refused("not_found"));
+  });
+
+  it("imports a previewed file completely, once, or not at all", async () => {
+    const { id } = await newVenture();
+    await newMetric(id);
+    const header = "metric,unit,period_start,period_end,kind,amount,source\n";
+    const row = (month: string, amount: string) =>
+      `Revenue,EUR,2026-${month}-01,2026-${month}-28,actual,${amount},Bank\n`;
+    const amounts = async () =>
+      (await store.get(project, id))!.metrics[0]!.periods.map(
+        (period) => period.actual[0]!.amount,
+      );
+    const preview = async (csv: string) => {
+      const result = await store.previewImport(project, id, { csv });
+      if (result.status !== "ok") throw new Error(result.reason);
+      return result;
+    };
+
+    const bad = header + row("01", "1") + row("02", "x");
+    const { plan: badPlan } = await preview(bad);
+    expect(
+      await store.applyImport(project, id, { csv: bad, plan: badPlan }),
+    ).toEqual(refused("import_refused"));
+    expect(await amounts()).toEqual([]);
+
+    const csv = header + row("01", "1") + row("02", "2.5");
+    const { plan } = await preview(csv);
+    expect(await amounts()).toEqual([]);
+    const twice = await Promise.all([
+      store.applyImport(project, id, { csv, plan }),
+      store.applyImport(project, id, { csv, plan }),
+    ]);
+    expect(twice).toContainEqual({ status: "ok", added: 2 });
+    // The second would no longer do what its preview showed.
+    expect(twice).toContainEqual(refused("stale"));
+    const again = await preview(csv);
+    expect(
+      await store.applyImport(project, id, { csv, plan: again.plan }),
+    ).toEqual({ status: "ok", added: 0 });
+    const exported = (await store.exportValues(project, id))!;
+    expect((await preview(exported)).rows.map((r) => r.status)).toEqual([
+      "known",
+      "known",
+    ]);
+    expect(await amounts()).toEqual(["2.5", "1"]);
+  });
+
+  it("keeps recorded values and rejects impossible ones in the database", async () => {
+    const { id } = await newVenture();
+    const metricId = await newMetric(id);
+    const insert = (amount: string, start = "2026-01-01") =>
+      pool.query(
+        `INSERT INTO venture_metric_values (metric_id, period_start, period_end, kind, version, amount, source)
+         VALUES ($1, $2, '2026-01-31', 'actual', 1, $3, 'x')`,
+        [metricId, start, amount],
+      );
+    for (const amount of ["NaN", "Infinity", "1e15", "0.0000001"]) {
+      await expect(insert(amount), amount).rejects.toMatchObject({
+        code: "23514",
+      });
+    }
+    await expect(insert("1", "2026-02-01")).rejects.toMatchObject({
+      code: "23514",
+    });
+    await insert("1");
+    for (const statement of [
+      "UPDATE venture_metric_values SET amount = 2",
+      "DELETE FROM venture_metric_values",
+      "UPDATE venture_metrics SET currency = 'USD'",
+      "DELETE FROM venture_metrics",
+      "TRUNCATE venture_metric_values",
+      "TRUNCATE venture_metrics CASCADE",
+    ]) {
+      await expect(pool.query(statement), statement).rejects.toMatchObject({
+        code: "23001",
+      });
+    }
+  });
+
   it("answers not found for another project's venture", async () => {
     const { id } = await newVenture();
     expect(await store.get(other, id)).toBeNull();
+    expect(await store.exportValues(other, id)).toBeNull();
     expect((await store.list(other)).map((v) => v.id)).toEqual([otherVenture]);
     const attempts = [
       store.edit(other, id, {
@@ -339,6 +487,9 @@ describe("venture store", () => {
       store.addTask(other, id, { id: randomUUID(), fields: task }),
       store.addMilestone(other, id, { id: randomUUID(), fields: milestone }),
       store.decide(other, id, { ...decision, id: randomUUID() }),
+      store.addMetric(other, id, { id: randomUUID(), fields: metric }),
+      store.previewImport(other, id, { csv: "" }),
+      store.applyImport(other, id, { csv: "", plan: "" }),
     ];
     for (const result of await Promise.all(attempts)) {
       expect(result).toEqual(refused("not_found"));

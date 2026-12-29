@@ -10,7 +10,7 @@ FounderOS is a local-first application that runs on your own machine. Today it p
 - chat with branches, background runs, cancellation, single-use approvals and a record of the documents each run was given;
 - signals: outside text you paste, with claims, evidence and your own assessment;
 - an opportunity pipeline with stage decisions, scoring, hypotheses and experiments;
-- one venture per project, started from a validated opportunity, with tasks, milestones and decisions;
+- one venture per project, started from a validated opportunity, with tasks, milestones, decisions and metrics you enter or import as CSV;
 - proposed changes to documents, written only after you approve them;
 - run and approval history, an overview, and a read-only doctor command.
 

@@ -1830,6 +1830,15 @@ html:has(.documents > .form-message:not(:empty)) {
   border: 0;
 }
 
+/* Room for an amount and its form; the table scrolls instead. */
+.metric-values td {
+  min-width: 11rem;
+}
+
+.metric-values tbody th {
+  white-space: nowrap;
+}
+
 /* Runs and Approvals pages */
 .history-page {
   display: grid;

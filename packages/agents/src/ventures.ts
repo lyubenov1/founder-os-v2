@@ -7,12 +7,18 @@ import { isUuid } from "./project-scope.js";
 import {
   itemAddSchema,
   itemEditSchema,
+  metricSchema,
   milestoneSchema,
   taskSchema,
   ventureDecisionSchema,
   ventureEditSchema,
   type VentureFields,
 } from "./venture-inputs.js";
+import {
+  checkMetric,
+  createMetricValueStore,
+  metricsOf,
+} from "./venture-metrics.js";
 import { changeVenture, holds } from "./venture-shared.js";
 
 /*
@@ -27,6 +33,7 @@ const {
   ventureTasks: tasks,
   ventureMilestones: milestones,
   ventureDecisions: decisions,
+  ventureMetrics: metrics,
 } = schema;
 
 /** Makes the project's venture, or answers false when it already has one. */
@@ -75,8 +82,10 @@ function toSummary(row: typeof ventures.$inferSelect, fields: unknown) {
 export function createVentureStore(db: Database) {
   /** Records added with the sender's ID and edited by version. */
   function itemStore(
-    table: typeof tasks | typeof milestones,
+    table: typeof tasks | typeof milestones | typeof metrics,
     fieldsSchema: z.ZodObject,
+    /** What else can refuse the fields. */
+    check?: typeof checkMetric,
   ) {
     // Only columns that every such table has are named below.
     const items = table as typeof tasks;
@@ -88,6 +97,8 @@ export function createVentureStore(db: Database) {
         if (!parsed.success) return rejected("invalid_input");
         const { id, fields } = parsed.data;
         return changeVenture(db, projectId, ventureId, async (tx, venture) => {
+          const refusal = await check?.(tx, venture.id, id, fields);
+          if (refusal) return refusal;
           const [added] = await tx
             .insert(items)
             .values({
@@ -117,6 +128,8 @@ export function createVentureStore(db: Database) {
           const [row] = await tx.select().from(items).where(own);
           if (!row) return rejected("not_found");
           if (row.revision !== expectedRevision) return rejected("stale");
+          const refusal = await check?.(tx, venture.id, id, fields);
+          if (refusal) return refusal;
           await tx
             .update(items)
             .set({
@@ -132,12 +145,16 @@ export function createVentureStore(db: Database) {
   }
   const taskStore = itemStore(tasks, taskSchema);
   const milestoneStore = itemStore(milestones, milestoneSchema);
+  const metricStore = itemStore(metrics, metricSchema, checkMetric);
 
   return {
     addTask: taskStore.add,
     editTask: taskStore.edit,
     addMilestone: milestoneStore.add,
     editMilestone: milestoneStore.edit,
+    addMetric: metricStore.add,
+    editMetric: metricStore.edit,
+    ...createMetricValueStore(db),
 
     /** The project's venture, in a list that has one entry at most. */
     async list(projectId: string) {
@@ -216,6 +233,7 @@ export function createVentureStore(db: Database) {
               alternatives: row.alternatives,
               createdAt: row.createdAt.toISOString(),
             })),
+            metrics: await metricsOf(tx, id),
           };
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },

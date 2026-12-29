@@ -129,6 +129,8 @@ A venture is what a validated opportunity becomes, by a decision of the owner wi
 - A project has at most one venture, which the database enforces. It starts with the opportunity's name and business model, and its page shows that opportunity's decisions and experiments. New experiments are not recorded on a venture.
 - An edit of the record adds a version. Tasks and milestones replace the earlier text, and are cancelled or dropped instead of deleted. An outdated edit is refused.
 - Decisions on the venture carry their date and never change.
+- A metric is money in one currency or a number with a unit, fixed once defined. A value belongs to a metric, a period and either actual or forecast, and has a source. Amounts are exact decimals, with at most 6 decimals and never more than the currency has. A correction adds a version. Unknown is shown as unknown, and a difference only when both amounts are known for exactly the same period.
+- The CSV export holds the current values. Text that a spreadsheet could run as a formula gets an apostrophe before its sign, which an import removes. An import (at most 256 KiB and 1000 rows, UTF-8, commas) is previewed first and adds exactly what the preview showed or nothing: one refused row refuses the file. A value that is or was recorded is skipped, and another value for a recorded period is refused, so an import never corrects.
 
 ## Knowledge review
 

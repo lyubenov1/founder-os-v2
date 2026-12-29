@@ -11,6 +11,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgEnum,
   pgTable,
   pgSchema,
@@ -1663,6 +1664,84 @@ export const ventureDecisions = pgTable(
     check(
       "venture_decisions_content",
       sql`char_length(${table.decision}) >= 1 AND char_length(${table.rationale}) >= 1`,
+    ),
+  ],
+);
+
+/** What is measured: money in a currency, or a number with a unit. */
+export const ventureMetrics = pgTable(
+  "venture_metrics",
+  {
+    id: uuid().primaryKey(),
+    ventureId: ventureId(),
+    name: text().notNull(),
+    meaning: text().notNull(),
+    /** Fixed, like the unit: recorded amounts are in it. */
+    currency: char({ length: 3 }),
+    unit: text().notNull(),
+    revision: integer().notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("venture_metrics_name_idx").on(
+      table.ventureId,
+      sql`lower(${table.name})`,
+    ),
+    check("venture_metrics_name", sql`char_length(${table.name}) >= 1`),
+    check(
+      "venture_metrics_unit",
+      sql`(${table.currency} IS NULL) = (${table.unit} <> '')`,
+    ),
+  ],
+);
+
+/**
+ * The amounts of a metric. A correction is the next version for the same
+ * period and kind, so the earlier amount stays.
+ */
+export const ventureMetricValues = pgTable(
+  "venture_metric_values",
+  {
+    metricId: uuid("metric_id")
+      .notNull()
+      .references(() => ventureMetrics.id, { onDelete: "restrict" }),
+    periodStart: date("period_start").notNull(),
+    periodEnd: date("period_end").notNull(),
+    kind: text().$type<"actual" | "forecast">().notNull(),
+    version: integer().notNull(),
+    /** Null is unknown, never zero. */
+    amount: numeric(),
+    source: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({
+      name: "venture_metric_values_pk",
+      columns: [
+        table.metricId,
+        table.periodStart,
+        table.periodEnd,
+        table.kind,
+        table.version,
+      ],
+    }),
+    check("venture_metric_values_version", sql`${table.version} >= 1`),
+    check(
+      "venture_metric_values_period",
+      sql`${table.periodStart} <= ${table.periodEnd}`,
+    ),
+    check(
+      "venture_metric_values_kind",
+      sql`${table.kind} IN ('actual', 'forecast')`,
+    ),
+    check(
+      "venture_metric_values_amount",
+      sql`${table.amount} IS NULL OR (abs(${table.amount}) < 1e15 AND scale(${table.amount}) <= 6)`,
+    ),
+    check(
+      "venture_metric_values_source",
+      sql`char_length(${table.source}) >= 1`,
     ),
   ],
 );

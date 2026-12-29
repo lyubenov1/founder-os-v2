@@ -46,3 +46,46 @@ export const ventureDecisionSchema = z.strictObject({
   rationale: required,
   alternatives: optional,
 });
+
+const line = (max: number) =>
+  clean(max).refine((value) => !/\p{Cc}/u.test(value));
+
+/** A metric is money in a currency, or a number with a unit. */
+export const metricSchema = z
+  .strictObject({
+    name: line(200).min(1),
+    meaning: optional,
+    currency: z
+      .string()
+      .regex(/^[A-Z]{3}$/)
+      .nullable(),
+    unit: line(50),
+  })
+  .refine((metric) => (metric.currency === null) === (metric.unit !== ""));
+
+const valueFields = z.strictObject({
+  metricId: id,
+  periodStart: date,
+  periodEnd: date,
+  kind: z.enum(["actual", "forecast"]),
+  /** Decimal text, checked against the metric's currency. Null is unknown. */
+  amount: z.string().max(40).nullable(),
+  source: clean(1000).min(1),
+});
+const ordered = (value: { periodStart: string; periodEnd: string }) =>
+  value.periodStart <= value.periodEnd;
+
+export const valueSchema = valueFields.refine(ordered);
+export const valueRecordSchema = valueFields
+  .extend({
+    /** The version this one corrects, or 0 for the first value. */
+    expectedVersion: z.number().int().min(0),
+  })
+  .refine(ordered);
+
+export const importPreviewSchema = z.strictObject({ csv: z.string() });
+export const importApplySchema = z.strictObject({
+  csv: z.string(),
+  /** Names the preview the owner saw. */
+  plan: z.string().max(64),
+});

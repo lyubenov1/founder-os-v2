@@ -409,6 +409,17 @@ it("reads the version from the server's user agent", () => {
   expect(codexRuntimeVersion("fake")).toBeNull();
 });
 
+it("pins the Codex dependency to the verified version", async () => {
+  const manifest = JSON.parse(
+    await readFile(new URL("../package.json", import.meta.url), "utf8"),
+  ) as { optionalDependencies: Record<string, string> };
+  const { platform, runtimeVersion } = codexReadIsolation;
+  const version = runtimeVersion.replace("codex-cli ", "");
+  expect(manifest.optionalDependencies[`@openai/codex-${platform}`]).toBe(
+    `npm:@openai/codex@${version}-${platform}`,
+  );
+});
+
 it("allows a turn only for the verified version, platform and rules", () => {
   const declared = verified("codex-cli 1.0.0");
   const running = {

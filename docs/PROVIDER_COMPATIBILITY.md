@@ -55,6 +55,10 @@ The adapter starts Codex with a dedicated Codex home, because the default one ca
 | Sub-agents                                     | Live, 0.179.0 | OpenAI's plan service refused them, so they are turned off with a plan.                                                                                                  |
 | Usage limit, change of account                 | Fixture       | **Live unverified.**                                                                                                                                                     |
 
+## Codex runtime
+
+`apps/worker` pins the macOS arm64 Codex package to the exact version that `codexReadIsolation` names, with its hash in `pnpm-lock.yaml`. It puts no command on `PATH` and shares nothing with a Codex installed on the machine, so either can be upgraded alone. To upgrade the app's Codex, change the version in both places (a unit test compares them), run `pnpm install` to update the lockfile, [retest](#read-isolation), repeat the live checks and update this page, all in the same change.
+
 ## Read isolation
 
 **Verified for codex-cli 0.180.0 on macOS arm64 with a plan token.** The web app and worker refuse a live turn unless `codexReadIsolation` in [`codex-read-isolation.ts`](../packages/providers/src/codex-read-isolation.ts) is `verified` for the running version, platform and rules. The version is checked after Codex starts and before a thread does. A turn without a plan token, with Codex's own sign-in or an API key, is refused before Codex starts: no live turn covered it. With a plan connection set up, the worker's health checks still start the App Server, without a prompt.
@@ -108,7 +112,7 @@ Remaining limits:
 
 You accept these limits when you turn live chat on.
 
-**Retest** after any change of Codex version, platform or rules: `pnpm build`, then `pnpm verify:codex-read-isolation <native codex executable>`. It calls no provider, and exits 2 (blocked, not passed) for another version or platform. Marking isolation `verified` for another version or platform also needs authorized live turns, recorded separately.
+**Retest** after any change of Codex version, platform or rules: `pnpm build`, then `pnpm verify:codex-read-isolation <native codex executable>`. Keep the `TMPDIR` that macOS sets: under `/tmp`, which the rules deny, one control fails. The check calls no provider, and exits 2 (blocked, not passed) for another version or platform. Marking isolation `verified` for another version or platform also needs authorized live turns, recorded separately.
 
 ## Reproduce
 

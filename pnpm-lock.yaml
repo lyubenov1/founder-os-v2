@@ -147,6 +147,10 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+    optionalDependencies:
+      '@openai/codex-darwin-arm64':
+        specifier: npm:@openai/codex@0.180.0-darwin-arm64
+        version: '@openai/codex@0.180.0-darwin-arm64'
 
   packages/agents:
     dependencies:
@@ -912,6 +916,12 @@ packages:
     engines: {node: '>= 10'}
     cpu: [x64]
     os: [win32]
+
+  '@openai/codex@0.180.0-darwin-arm64':
+    resolution: {integrity: sha512-19IG8fNGmwNPqdkP9EusfDJKCP1iexr+WqpgUMSBD5fSstK25p4G+g4w43G1Mlu286PI+nFEDWyA1bjVSTxAJA==}
+    engines: {node: '>=16'}
+    cpu: [arm64]
+    os: [darwin]
 
   '@opentelemetry/api@1.10.0':
     resolution: {integrity: sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ==}
@@ -2420,6 +2430,9 @@ snapshots:
     optional: true
 
   '@next/swc-win32-x64-msvc@16.5.1':
+    optional: true
+
+  '@openai/codex@0.180.0-darwin-arm64':
     optional: true
 
   '@opentelemetry/api@1.10.0': {}

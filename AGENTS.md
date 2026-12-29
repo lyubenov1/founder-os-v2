@@ -6,7 +6,7 @@ Local-first app: loopback web app and worker, PostgreSQL in Docker, external Mar
 ## Toolchain and checks
 
 - Node and pnpm are pinned (`.node-version`, `package.json`); `pnpm install` refuses another Node version.
-- Never install or upgrade Codex, Claude Code or another agent CLI with `npm -g`, its own updater or an installer script, least of all into the pinned Node. Homebrew installs them for the whole machine.
+- Never install or upgrade Codex, Claude Code or another agent CLI with `npm -g`, its own updater or an installer script, least of all into the pinned Node. Homebrew installs them for the whole machine. The app's own Codex is a separate, exactly pinned dependency of `apps/worker`; upgrade it only as described in [provider compatibility](docs/PROVIDER_COMPATIBILITY.md#codex-runtime).
 - `pnpm build` comes before lint and typecheck.
 - Before review: `pnpm format:check`, `pnpm build`, `pnpm lint`, `pnpm typecheck`, `pnpm test`.
 - Integration (after `pnpm build`): `pnpm db:test:up`, `pnpm test:integration`, `pnpm db:test:down`. Browser: `pnpm test:e2e`.

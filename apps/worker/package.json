@@ -33,5 +33,8 @@
     "drizzle-orm": "0.45.4",
     "pg-boss": "12.41.0",
     "zod": "4.6.7"
+  },
+  "optionalDependencies": {
+    "@openai/codex-darwin-arm64": "npm:@openai/codex@0.180.0-darwin-arm64"
   }
 }

@@ -1,0 +1,4 @@
+ALTER TABLE "knowledge_proposals" DROP CONSTRAINT "knowledge_proposals_record";--> statement-breakpoint
+ALTER TABLE "knowledge_proposals" ADD CONSTRAINT "knowledge_proposals_record" CHECK (("knowledge_proposals"."source_record_id" IS NULL) = ("knowledge_proposals"."source_kind" IS NULL)
+        AND ("knowledge_proposals"."source_kind" IS NULL OR "knowledge_proposals"."source_kind" IN ('insight', 'decision', 'experiment', 'claim'))
+        AND ("knowledge_proposals"."source_kind" IS NOT NULL AND "knowledge_proposals"."source_kind" IN ('decision', 'claim')) = ("knowledge_proposals"."source_record_seq" IS NOT NULL));

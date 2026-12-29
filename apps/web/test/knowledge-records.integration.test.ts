@@ -147,6 +147,43 @@ async function decision() {
   return { ref: { record: "decision", id, seq: 1 } as const };
 }
 
+async function correctedClaim(
+  status: "supported" | "unverified" = "supported",
+) {
+  const signals = createSignalStore(db);
+  const scope = { workspaceId: workspace.id, projectId: first };
+  const captured = await signals.capture(scope, {
+    content: `We doubled revenue. ${randomUUID()}`,
+    title: "Post",
+  });
+  if (captured.status === "rejected") throw new Error(captured.reason);
+  const id = randomUUID();
+  await signals.addClaim(scope, captured.id, {
+    id,
+    statement: "Revenue doubled",
+    kind: "fact",
+  });
+  let version = 1;
+  const correct = async (next: "supported" | "unverified" | "contradicted") => {
+    const saved = await signals.correctClaim(scope, captured.id, id, {
+      expectedVersion: version,
+      statement: HOSTILE,
+      kind: "fact",
+      status: next,
+      evidence: [{ note: "Read the accounts." }],
+      reason: `Accounts, ${version}`,
+    });
+    if (saved.status !== "saved") throw new Error(saved.status);
+    version += 1;
+  };
+  await correct(status);
+  return {
+    ref: { record: "claim", id, seq: 2 } as const,
+    signalId: captured.id,
+    correct,
+  };
+}
+
 async function source(ref: Parameters<KnowledgeService["source"]>[1]) {
   const found = await knowledge.source(first, ref);
   if (!found || !("sha256" in found) || !found.sha256)
@@ -208,6 +245,7 @@ describe("knowledge from records", () => {
   it.each([
     ["insight", () => insight()],
     ["decision", decision],
+    ["claim", correctedClaim],
   ] as const)("proposes a %s within its project", async (_kind, make) => {
     const { ref } = await make();
     const found = await source(ref);
@@ -241,12 +279,12 @@ describe("knowledge from records", () => {
           found.sha256,
         ],
       ),
-    ).rejects.toThrow(/not of this project/);
+    ).rejects.toThrow(/not (a correction )?of this project/);
 
     const id = await propose({ ...ref, sha256: found.sha256 });
     expect((await approve(id)).ok).toBe(true);
     expect(await written(id)).toContain(found.text);
-    // Only a decision has a number.
+    // An insight has no number.
     if (ref.record === "insight")
       expect(await knowledge.source(first, { ...ref, seq: 1 })).toBeNull();
     expect((await knowledge.detail(first, id))!.source.record).toMatchObject({
@@ -366,6 +404,57 @@ describe("knowledge from records", () => {
     expect((await knowledge.detail(first, id))!.outside).toBe(true);
     expect((await approve(id)).ok).toBe(true);
     expect(await written(id)).toContain(OUTSIDE_LABEL);
+  });
+
+  it("proposes a corrected claim with both texts and the reason", async () => {
+    const made = await correctedClaim();
+    const found = await source(made.ref);
+    expect(found).toMatchObject({
+      author: "owner",
+      outside: false,
+      label: "Claim, version 2, from Post",
+    });
+    for (const part of ["Revenue doubled", HOSTILE, "Accounts, 1"])
+      expect(found.text).toContain(part);
+    // The first version corrected nothing, and there is no third.
+    for (const seq of [1, 3])
+      expect(await knowledge.source(first, { ...made.ref, seq })).toBeNull();
+    const { record, id: claimId } = made.ref;
+    expect(await knowledge.source(first, { record, id: claimId })).toBeNull();
+    for (const [project, seq] of [
+      [first, 1],
+      [first, 3],
+      [second, 2],
+    ] as const)
+      await expect(
+        pool.query(
+          `INSERT INTO knowledge_proposals (id, project_id, source_kind, source_record_id, source_record_seq, source_sha256, state, version)
+           VALUES ($1, $2, 'claim', $3, $4, $5, 'proposed', 1)`,
+          [randomUUID(), project, claimId, seq, found.sha256],
+        ),
+      ).rejects.toThrow(/not a correction of this project/);
+
+    const id = await propose({ ...made.ref, sha256: found.sha256 });
+    expect((await knowledge.detail(first, id))!.source.record).toMatchObject({
+      changed: false,
+      href: `/signals/${made.signalId}`,
+    });
+    // A later correction is seen, and its status asks for the label.
+    await made.correct("contradicted");
+    expect((await knowledge.detail(first, id))!.source.record).toMatchObject({
+      changed: true,
+    });
+    expect(await approve(id)).toEqual({ ok: false, code: "review_outdated" });
+    expect((await knowledge.detail(first, id))!.outside).toBe(true);
+    // Supported again, the label stays.
+    await made.correct("supported");
+    expect((await approve(id)).ok).toBe(true);
+    expect(await written(id)).toContain(OUTSIDE_LABEL);
+  });
+
+  it("labels a corrected claim that is not supported", async () => {
+    const made = await correctedClaim("unverified");
+    expect((await source(made.ref)).outside).toBe(true);
   });
 
   it("keeps the label through two documents and into the profile", async () => {

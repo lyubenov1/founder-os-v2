@@ -18,7 +18,15 @@ import { InsightForm } from "./insight-form";
 import { InsightItem } from "./insight-item";
 import { LinkedOpportunities, useLinks } from "./linked-opportunities";
 
-function ClaimText({ version }: { version: Claim["versions"][number] }) {
+function ClaimText({
+  claimId,
+  projectId,
+  version,
+}: {
+  claimId: string;
+  projectId: string;
+  version: Claim["versions"][number];
+}) {
   return (
     <>
       <p className="signal-text">{version.statement}</p>
@@ -51,7 +59,18 @@ function ClaimText({ version }: { version: Claim["versions"][number] }) {
           ))}
         </ul>
       )}
-      {version.reason && <p>Corrected because: {version.reason}</p>}
+      {version.reason && (
+        <p>
+          Corrected because: {version.reason}{" "}
+          <a
+            className="provider-link"
+            href={`/memory?project=${projectId}&record=claim&id=${claimId}&seq=${version.version}`}
+            aria-label={`Propose as knowledge: version ${version.version} of ${version.statement}`}
+          >
+            Propose as knowledge
+          </a>
+        </p>
+      )}
     </>
   );
 }
@@ -254,14 +273,22 @@ export function SignalDetailView({
         <ul className="document-list">
           {claims.map((claim) => (
             <li key={claim.id}>
-              <ClaimText version={claim.versions[0]!} />
+              <ClaimText
+                claimId={claim.id}
+                projectId={detail.projectId}
+                version={claim.versions[0]!}
+              />
               {claim.versions.length > 1 && (
                 <details>
                   <summary>Earlier versions</summary>
                   {claim.versions.slice(1).map((version) => (
                     <div key={version.version}>
                       <h3>Version {version.version}</h3>
-                      <ClaimText version={version} />
+                      <ClaimText
+                        claimId={claim.id}
+                        projectId={detail.projectId}
+                        version={version}
+                      />
                     </div>
                   ))}
                 </details>

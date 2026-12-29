@@ -20,6 +20,7 @@ const tables = [
   "signal_claim_versions",
   "signal_assessments",
   "signal_insights",
+  "knowledge_proposals",
 ];
 
 beforeAll(async () => {
@@ -63,6 +64,11 @@ beforeAll(async () => {
     [insight, signal],
   );
   await pool.query(
+    `INSERT INTO knowledge_proposals (id, project_id, source_kind, source_record_id, source_sha256, state, version)
+     VALUES ($1, $2, 'insight', $3, repeat('a', 64), 'proposed', 1)`,
+    [randomUUID(), project, insight],
+  );
+  await pool.query(
     "INSERT INTO conversations (id, title, project_id) VALUES ($1, 'Old', $2)",
     [conversation, project],
   );
@@ -93,7 +99,12 @@ describe("upgrading to recorded sources", () => {
     const after = await read();
     for (const table of tables) {
       const column = table === "conversations" ? "signal_id" : "source_run_id";
-      expect(after[table]).toEqual({ ...before[table], [column]: null });
+      // A proposal keeps its own columns; they are the same as before.
+      expect(after[table]).toEqual(
+        table === "knowledge_proposals"
+          ? before[table]
+          : { ...before[table], [column]: null },
+      );
     }
     await runMigrations(pool);
     expect(await read()).toEqual(after);

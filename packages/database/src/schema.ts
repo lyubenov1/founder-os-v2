@@ -1372,9 +1372,12 @@ export const knowledgeProposals = pgTable(
       () => documents.id,
       { onDelete: "restrict" },
     ),
-    /** A saved insight, stage decision or completed experiment. */
+    /** A saved insight, stage decision, completed experiment or corrected claim. */
     sourceKind: varchar("source_kind", { length: 12 }),
-    /** For a decision this is the opportunity, and the number names it. */
+    /**
+     * For a decision this is the opportunity, and the number names it. For a
+     * claim the number is its version.
+     */
     sourceRecordId: uuid("source_record_id"),
     sourceRecordSeq: integer("source_record_seq"),
     /** Of the document revision, or of the text built from the record. */
@@ -1395,8 +1398,8 @@ export const knowledgeProposals = pgTable(
     check(
       "knowledge_proposals_record",
       sql`(${table.sourceRecordId} IS NULL) = (${table.sourceKind} IS NULL)
-        AND (${table.sourceKind} IS NULL OR ${table.sourceKind} IN ('insight', 'decision', 'experiment'))
-        AND (${table.sourceKind} IS NOT DISTINCT FROM 'decision') = (${table.sourceRecordSeq} IS NOT NULL)`,
+        AND (${table.sourceKind} IS NULL OR ${table.sourceKind} IN ('insight', 'decision', 'experiment', 'claim'))
+        AND (${table.sourceKind} IS NOT NULL AND ${table.sourceKind} IN ('decision', 'claim')) = (${table.sourceRecordSeq} IS NOT NULL)`,
     ),
     check(
       "knowledge_proposals_state",

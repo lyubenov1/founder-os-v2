@@ -1,4 +1,5 @@
 import {
+  isNumbered,
   PROPOSAL_KINDS,
   PROPOSAL_STATES,
   RECORD_KINDS,
@@ -76,9 +77,8 @@ const recordRef = {
   id: uuid,
   seq: z.int().positive().optional(),
 };
-/** Only a decision has a number. */
 const numbered = (ref: { record: string; seq?: number | undefined }) =>
-  (ref.seq !== undefined) === (ref.record === "decision");
+  (ref.seq !== undefined) === isNumbered(ref.record);
 const source = z.union([
   z.strictObject({ ...recordRef, sha256: hash }).refine(numbered),
   z.strictObject({ messageId: uuid }),

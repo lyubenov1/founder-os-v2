@@ -47,5 +47,30 @@ test("owner proposes a saved insight into a document", async ({
 
   await page.getByRole("button", { name: "Approve and apply" }).click();
   await expect(page.getByText("Approved and applied.")).toBeVisible();
-  await expect(page.getByRole("link", { name: /Insight from/ })).toBeVisible();
+  await page.getByRole("link", { name: /Insight from/ }).click();
+
+  // A corrected claim is proposed with what it replaced.
+  await page.getByLabel("Statement").fill("Buyers want CSV");
+  await page.getByRole("button", { name: "Add claim" }).click();
+  const claim = page
+    .getByRole("region", { name: "Claims" })
+    .getByRole("listitem")
+    .first();
+  await expect(
+    claim.getByRole("link", { name: /^Propose as knowledge/ }),
+  ).toHaveCount(0);
+  await claim.getByRole("button", { name: "Correct", exact: true }).click();
+  await claim.getByLabel("Statement").fill("Buyers want any export");
+  await claim.getByLabel("Reason for the correction").fill("Asked three");
+  await claim.getByRole("button", { name: "Save correction" }).click();
+  await claim.getByRole("link", { name: /^Propose as knowledge/ }).click();
+  const text = page.getByLabel("Exact text to write");
+  await expect(text).toHaveValue(
+    /Buyers want CSV[^]*any export[^]*Asked three/,
+  );
+  await expect(
+    page.getByRole("heading", {
+      name: "New proposal from: Claim, version 2, from Forum post",
+    }),
+  ).toBeVisible();
 });

@@ -141,6 +141,20 @@
       "when": 1798567246358,
       "tag": "0019_guard_signal_sources",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798572387591,
+      "tag": "0020_add_knowledge_claim_source",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798572388330,
+      "tag": "0021_check_knowledge_claim_source",
+      "breakpoints": true
     }
   ]
 }

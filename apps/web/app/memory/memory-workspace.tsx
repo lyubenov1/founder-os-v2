@@ -19,7 +19,7 @@ type Source =
   | { messageId: string }
   | { documentId: string; sha256: string }
   | {
-      record: "insight" | "decision" | "experiment";
+      record: "insight" | "decision" | "experiment" | "claim";
       id: string;
       seq?: number;
     }
@@ -316,8 +316,9 @@ export function MemoryWorkspace({
       <div className="page-heading">
         <h1>Knowledge review</h1>
         <p>
-          Nothing from a chat, a shared excerpt, an insight, a decision or an
-          experiment reaches your documents until you approve it here.
+          Nothing from a chat, a shared excerpt, an insight, a decision, an
+          experiment or a corrected claim reaches your documents until you
+          approve it here.
         </p>
       </div>
 
@@ -503,7 +504,7 @@ export function MemoryWorkspace({
           <p>
             {state || kind
               ? "No proposals match."
-              : "No proposals yet. Start one from a chat message, a document, an insight, a decision or an experiment."}
+              : "No proposals yet. Start one from a chat message, a document, an insight, a decision, an experiment or a corrected claim."}
           </p>
         ) : (
           <ul className="document-list">

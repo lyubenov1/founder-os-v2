@@ -720,6 +720,27 @@ describe("accepting from a draft", () => {
     ).toMatchObject({ author: "model", runId: null });
   });
 
+  it("labels a corrected claim by the run of it or an earlier version", async () => {
+    const { signalId, runId } = await analysed();
+    const id = randomUUID();
+    await store.addClaim(scope(), signalId, { ...claim, id });
+    const correct = (expectedVersion: number, sourceRunId: string | null) =>
+      store.correctClaim(scope(), signalId, id, {
+        ...claim,
+        reason: "Clearer",
+        expectedVersion,
+        sourceRunId,
+      });
+    await correct(1, null);
+    await correct(2, runId);
+    await correct(3, null);
+    const read = (seq: number) =>
+      knowledge.source(first, { record: "claim", id, seq });
+    expect(await read(2)).toMatchObject({ author: "owner", runId: null });
+    expect(await read(3)).toMatchObject({ author: "model", runId });
+    expect(await read(4)).toMatchObject({ author: "model", runId: null });
+  });
+
   it("labels the messages of an analysis as outside text", async () => {
     const { runId } = await analysed();
     const run = (await createRunStore(db).get(runId))!;

@@ -11,7 +11,8 @@ async function sourceOf(
   if (
     (record === "insight" ||
       record === "decision" ||
-      record === "experiment") &&
+      record === "experiment" ||
+      record === "claim") &&
     typeof id === "string"
   )
     return {

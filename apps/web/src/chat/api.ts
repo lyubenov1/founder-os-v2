@@ -42,6 +42,7 @@ import {
   turnRefusal,
 } from "./refusals";
 import { chatRunSpec, chooseProvider } from "./run-spec";
+import { sessionAfter, sessionChoice } from "./session";
 
 /*
  * The chat API. Every route checks the Host,
@@ -182,26 +183,20 @@ function sleep(ms: number, signal: AbortSignal) {
   });
 }
 
-/**
- * Whether the run continued the session of the turn before it on its branch, as
- * recorded on the runs. Null until the run has a session.
- */
-function sessionChoice(
-  run: RunRecord,
+/** What `sessionChoice` says of each run of a branch, by run ID. */
+function sessionChoices(
   runs: RunRecord[],
   messages: { id: string; position: number }[],
 ) {
-  if (run.providerSessionId === null) return null;
   const position = new Map(messages.map((m) => [m.id, m.position]));
-  const at = (candidate: RunRecord) =>
-    position.get(candidate.userMessageId ?? "") ?? 0;
-  const previous = runs
-    .filter((candidate) => at(candidate) < at(run))
-    .sort((a, b) => at(a) - at(b))
-    .at(-1);
-  return previous?.providerSessionId === run.providerSessionId
-    ? "resumed"
-    : "new";
+  const at = (run: RunRecord) => position.get(run.userMessageId ?? "") ?? 0;
+  const choices = new Map<string, ReturnType<typeof sessionChoice>>();
+  let before: string | null = null;
+  for (const run of [...runs].sort((a, b) => at(a) - at(b))) {
+    choices.set(run.id, sessionChoice(run, before));
+    before = sessionAfter(run, before);
+  }
+  return choices;
 }
 
 const unregistered = () =>
@@ -388,6 +383,7 @@ export function createChatApi(options: ChatApiOptions) {
         );
         const liveBlocked =
           projects.filter((project) => project.archivedAt === null).length > 1;
+        const sessions = sessionChoices(runs, messages ?? []);
         return json(200, {
           branch: browserBranch(branch),
           messages: (messages ?? []).map((message) =>
@@ -396,7 +392,7 @@ export function createChatApi(options: ChatApiOptions) {
           runs: runs.map((run) => ({
             ...browserRun(run, redact),
             context: browserRunContext(contexts.get(run.id), redact),
-            session: sessionChoice(run, runs, messages ?? []),
+            session: sessions.get(run.id) ?? null,
             blockedReason:
               liveBlocked &&
               run.state === "queued" &&

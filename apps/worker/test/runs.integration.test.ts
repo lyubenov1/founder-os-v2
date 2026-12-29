@@ -1207,10 +1207,12 @@ describe("run supervisor with the fixture provider", () => {
       await runIn(["succeeded"], a.runId);
       stallResume = true;
       const b = await startTurn("reply", a.branchId);
-      await waitFor(async () => {
-        const run = await runs.get(b.runId);
-        return run?.state === "running" ? run : undefined;
-      }, "the resumed turn to start");
+      // The run is recorded as running before the provider is called.
+      await waitFor(
+        () =>
+          Promise.resolve(calls.includes("resume:thr_stalled") || undefined),
+        "the provider to be asked to resume",
+      );
       await runs.requestTermination(b.runId, "owner_cancel");
       expect(await runIn(["cancelled", "interrupted"], b.runId)).toMatchObject({
         state: "cancelled",

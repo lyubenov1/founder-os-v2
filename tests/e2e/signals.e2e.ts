@@ -163,7 +163,32 @@ test("the list keeps its view in the address and typed text asks before leaving"
   await page.getByLabel("Search text").fill("fees");
   await page.getByRole("button", { name: "Search" }).click();
   await expect(page).toHaveURL(/[?&]state=inbox&q=fees(&|$)/);
-  await page.getByRole("link", { name: "Untitled signal" }).click();
+
+  // A quick capture joins the list; the view and the typed text stay.
+  await text.fill("Still typing.");
+  await page.getByRole("button", { name: /^Capture a signal/ }).click();
+  const quick = page.getByRole("dialog", { name: "Capture a signal" });
+  const other = quick.getByRole("textbox", { name: "Text", exact: true });
+  await other.fill("Late fees, second report.");
+  await quick.getByRole("button", { name: "Capture", exact: true }).click();
+  await expect(quick).toContainText("Captured in the project");
+  await quick.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByText("1–2 of 2 signals")).toBeVisible();
+  await expect(page.getByText("Late fees, second report.")).toBeVisible();
+  await expect(page).toHaveURL(/[?&]state=inbox&q=fees(&|$)/);
+  await expect(page.getByLabel("State")).toHaveValue("inbox");
+  await expect(page.getByLabel("Search text")).toHaveValue("fees");
+  await expect(text).toHaveValue("Still typing.");
+  await text.fill("");
+
+  await page
+    .getByRole("listitem")
+    .filter({ hasText: "Fees rose again." })
+    .getByRole("link")
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Untitled signal" }),
+  ).toBeVisible();
   await page.goBack();
   await expect(page.getByLabel("State")).toHaveValue("inbox");
   await expect(page.getByLabel("Search text")).toHaveValue("fees");
@@ -191,6 +216,22 @@ test("the list keeps its view in the address and typed text asks before leaving"
   await page.goto(`${page.url()}&state=deleted&offset=-5`);
   await expect(page.getByLabel("State")).toHaveValue("");
   expect(asked).toEqual(["beforeunload"]);
+
+  await page.getByRole("button", { name: "Insights", exact: true }).click();
+  await expect(page.getByText(/^No insights saved/)).toBeVisible();
+  // A quick capture does not read the insights again: none can be new.
+  let reads = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("/api/signals/insights")) reads += 1;
+  });
+  await page.getByRole("button", { name: /^Capture a signal/ }).click();
+  await other.fill("Third report.");
+  await quick.getByRole("button", { name: "Capture", exact: true }).click();
+  await expect(quick).toContainText("Captured in the project");
+  await quick.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Signals", exact: true }).click();
+  await expect(page.getByText("Third report.")).toBeVisible();
+  expect(reads).toBe(0);
 });
 
 test("text and clicks wait until the page script is ready", async ({

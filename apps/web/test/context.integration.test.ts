@@ -537,6 +537,21 @@ describe("recorded run context", () => {
       "owner_cancel",
     );
     await agrees(branch, "resumed");
+    // The page then says the same of the run.
+    const shown = await api.getBranch(
+      new Request(`${config.origin}/api/branches/${branch}?project=${first}`, {
+        headers: { host: config.host, cookie },
+      }),
+      { params: Promise.resolve({ branchId: branch }) },
+    );
+    const { runs } = (await shown.json()) as {
+      runs: { id: string; session: string | null }[];
+    };
+    const at = runs.findIndex(({ id }) => id === unclaimed.runId);
+    expect(runs.slice(at).map(({ session }) => session)).toEqual([
+      null,
+      "resumed",
+    ]);
 
     // Failed before a session existed: nothing to continue.
     const sessionless = await turn(branch, {}, "fixture-other");

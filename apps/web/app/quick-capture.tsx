@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { createContext, useEffect, useRef, useState } from "react";
 import { signalErrorText } from "../src/signals/client";
 import { CaptureForm, useSignalCapture } from "./signals/capture-form";
 import { useModal } from "./use-modal";
 import { useProjects } from "./use-projects";
+
+/** Grows with each quick capture, so that a page can read its list again. */
+export const CapturedCount = createContext(0);
 
 type Saved = { id: string; projectId: string; name: string; before: boolean };
 
@@ -41,6 +44,7 @@ export function useQuickCapture() {
   const [chosen, setChosen] = useState("");
   const [message, setMessage] = useState("");
   const [saved, setSaved] = useState<Saved | null>(null);
+  const [count, setCount] = useState(0);
 
   const { form, unsaved, restore } = capture;
   useEffect(() => {
@@ -71,6 +75,7 @@ export function useQuickCapture() {
     setChosen,
     message,
     saved,
+    count,
     /** What the button beside its name says while the dialog is closed. */
     badge: capture.busy
       ? "Saving…"
@@ -100,6 +105,7 @@ export function useQuickCapture() {
       }
       capture.clear();
       setChosen("");
+      setCount((current) => current + 1);
       setSaved({
         id: answer.data.id,
         projectId: project.id,

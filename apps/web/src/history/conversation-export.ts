@@ -12,6 +12,7 @@ import {
   browserRunContext,
   type Redact,
 } from "../chat/projection";
+import { sessionAfter, sessionChoice } from "../chat/session";
 import { createExportBudget, redactStrings } from "./export";
 import { versionText } from "./view";
 
@@ -38,7 +39,7 @@ type Source = {
 function exportedTurn(
   run: RunRecord,
   reportedModelId: string | null,
-  /** The session of the turn before it on its branch. */
+  /** From `sessionAfter` the turns before it on its branch. */
   previousSession: string | null,
   context: ReturnType<typeof browserRunContext>,
   redact: Redact,
@@ -64,12 +65,7 @@ function exportedTurn(
     sideEffects: seen.sideEffects,
     usage: seen.usage,
     /** Null: not known. Only a new session is sent the selected messages. */
-    session:
-      run.providerSessionId === null
-        ? null
-        : run.providerSessionId === previousSession
-          ? "resumed"
-          : "new",
+    session: sessionChoice(run, previousSession),
     selectedEarlierMessageIds: seen.includedMessageIds,
     /** Null: not recorded. */
     context,
@@ -147,9 +143,7 @@ export async function readConversationExport(source: Source) {
         );
         if (!budget.take(exported, 10)) break read;
         messages.push(exported);
-        // A turn that never started is passed over, as when a session is chosen.
-        if (run && run.startedAt !== null)
-          previousSession = run.providerSessionId;
+        if (run) previousSession = sessionAfter(run, previousSession);
       }
     }
     const omitted = branch.messageCount - messages.length;

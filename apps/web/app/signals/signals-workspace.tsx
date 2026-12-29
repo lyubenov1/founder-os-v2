@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { documentRequest } from "../../src/documents/client";
 import {
   label,
@@ -16,6 +16,7 @@ import {
 import { CaptureForm, useSignalCapture } from "./capture-form";
 import { InsightItem } from "./insight-item";
 import { useLinks } from "./linked-opportunities";
+import { CapturedCount } from "../quick-capture";
 import { useProjects } from "../use-projects";
 
 type Tab = ListView["tab"];
@@ -36,6 +37,9 @@ export function SignalsWorkspace({
     setReady(true);
   }, []);
   const [tab, setTab] = useState<Tab>(initial.tab);
+  const captures = useContext(CapturedCount);
+  /** Quick captures that may belong in the list shown. */
+  const captured = tab === "signals" ? captures : 0;
   const signal = useSignalCapture();
   const [state, setState] = useState<StateFilter>(initial.state);
   const [query, setQuery] = useState(initial.query);
@@ -78,7 +82,7 @@ export function SignalsWorkspace({
   useEffect(() => {
     // Loading sets state only after the request answers.
     void Promise.resolve().then(load);
-  }, [load]);
+  }, [load, captured]);
 
   function reset() {
     latest.current += 1;

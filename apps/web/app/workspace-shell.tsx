@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { CommandPalette, isMac, opensPalette } from "./command-palette";
 import { PendingCount } from "./pending-count";
-import { QuickCapture, useQuickCapture } from "./quick-capture";
+import { CapturedCount, QuickCapture, useQuickCapture } from "./quick-capture";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { csrfHeader } from "../src/csrf";
@@ -240,7 +240,7 @@ export function WorkspaceShell({
           {topbarControl}
         </header>
         <main className="workspace-main" id="main-content" tabIndex={-1}>
-          {children}
+          <CapturedCount value={capture.count}>{children}</CapturedCount>
         </main>
       </div>
       {open === "palette" && (

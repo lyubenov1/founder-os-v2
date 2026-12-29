@@ -100,7 +100,10 @@ it("ends the tree of a worker killed with SIGKILL before the next start", async 
   // returns only once the server and its commands are gone.
   await endLeftoverTrees(dir);
   for (const pid of pids) expect(alive(pid), String(pid)).toBe(false);
-  expect(await readdir(dir)).toEqual([]);
+  // Killed between the write and the rename of a save, the worker leaves a
+  // fresh temporary file, which a later start removes once it is stale.
+  const left = await readdir(dir);
+  expect(left.filter((name) => !name.endsWith(".json.tmp"))).toEqual([]);
 });
 
 it("ends the tree of a worker paused past its lease, which then continues", async () => {

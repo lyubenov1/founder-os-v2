@@ -145,7 +145,8 @@ test("search lists matching records apart and comes back with Back", async ({
     .getByRole("textbox", { name: "What it implies", exact: true })
     .fill("Watch them.");
   await page.getByRole("button", { name: "Save insight" }).click();
-  await expect(page.getByText("Narwhals churn").first()).toBeVisible();
+  // The text alone is also in the field, before anything is saved.
+  await expect(page.getByText("Insight saved.")).toBeVisible();
 
   await page.getByRole("link", { name: "Opportunities" }).click();
   await page

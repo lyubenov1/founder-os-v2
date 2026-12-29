@@ -192,3 +192,40 @@ test("the list keeps its view in the address and typed text asks before leaving"
   await expect(page.getByLabel("State")).toHaveValue("");
   expect(asked).toEqual(["beforeunload"]);
 });
+
+test("text and clicks wait until the page script is ready", async ({
+  page,
+  slot,
+}) => {
+  await page.goto(`${slot.origin}/onboarding`);
+  const input = page.getByLabel("One-time code");
+  const { tracing } = page.context();
+  // Keep the one-time code out of the trace.
+  await tracing.stopChunk();
+  try {
+    await input.fill(await slot.issueOwnerCode());
+  } finally {
+    await tracing.startChunk();
+  }
+  await input.press("Enter");
+  await page.getByRole("button", { name: "Skip for now" }).click();
+  await page.getByRole("link", { name: "Signals", exact: true }).click();
+  await expect(page).toHaveURL(/project=/);
+  await page.route("**/_next/static/**", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    await route.continue();
+  });
+  await page.goto(page.url(), { waitUntil: "commit" });
+  const text = page.getByRole("textbox", { name: "Text", exact: true });
+  const insights = page.getByRole("button", { name: "Insights", exact: true });
+  await expect(text).toBeDisabled();
+  await expect(insights).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Search", exact: true }),
+  ).toBeDisabled();
+  await text.fill("Typed early");
+  await expect(page.getByText("Loading…")).toHaveCount(0);
+  await expect(text).toHaveValue("Typed early");
+  await insights.click();
+  await expect(insights).toHaveAttribute("aria-pressed", "true");
+});

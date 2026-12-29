@@ -30,6 +30,11 @@ export function SignalsWorkspace({
 }) {
   const { projects, projectId, setProjectId, projectsFailed, loadProjects } =
     useProjects(initialProjectId);
+  // Text or a click before the page script is ready would be lost.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    setReady(true);
+  }, []);
   const [tab, setTab] = useState<Tab>(initial.tab);
   const signal = useSignalCapture();
   const [state, setState] = useState<StateFilter>(initial.state);
@@ -161,6 +166,7 @@ export function SignalsWorkspace({
             type="button"
             className="secondary-button"
             aria-pressed={tab === entry}
+            disabled={!ready}
             onClick={() => show(entry)}
           >
             {entry === "signals" ? "Signals" : "Insights"}
@@ -180,7 +186,7 @@ export function SignalsWorkspace({
           <h2 id="capture-heading">Capture</h2>
           <CaptureForm
             capture={signal}
-            ready={Boolean(projectId)}
+            ready={ready && Boolean(projectId)}
             onSubmit={() => void capture()}
           />
         </section>
@@ -203,6 +209,7 @@ export function SignalsWorkspace({
               type="search"
               maxLength={200}
               value={query}
+              disabled={!ready}
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>{" "}
@@ -211,6 +218,7 @@ export function SignalsWorkspace({
               State{" "}
               <select
                 value={state}
+                disabled={!ready}
                 onChange={(event) => {
                   setState(event.target.value as StateFilter);
                   setApplied({ query: applied.query, offset: 0 });
@@ -224,7 +232,7 @@ export function SignalsWorkspace({
               </select>
             </label>
           )}{" "}
-          <button type="submit" className="secondary-button">
+          <button type="submit" className="secondary-button" disabled={!ready}>
             Search
           </button>
         </form>

@@ -11,6 +11,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 
@@ -68,6 +69,13 @@ export const workspacePages = [
     label: "Ventures",
     href: "/ventures",
     icon: Rocket,
+    scoped: true,
+  },
+  {
+    id: "growth",
+    label: "Leads and outreach",
+    href: "/growth",
+    icon: Users,
     scoped: true,
   },
   { id: "runs", label: "Runs", href: "/runs", icon: History, scoped: true },

@@ -14,3 +14,8 @@ export const required = clean(5000).min(1);
 export const revision = z.number().int().min(1);
 // PostgreSQL has no year 0.
 export const date = z.iso.date().refine((value) => !value.startsWith("0000"));
+/** Made by the sender, so a repeated request adds one record. */
+export const id = z.uuid().transform((value) => value.toLowerCase());
+/** Text in one line. */
+export const line = (max: number) =>
+  clean(max).refine((value) => !/\p{Cc}/u.test(value));

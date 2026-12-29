@@ -4,17 +4,17 @@ FounderOS is a local-first application: a web app and a worker on your own machi
 
 ## Modules
 
-| Path                 | Owns                                                                                                                        |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `apps/web`           | Next.js App Router UI, owner sign-in, authenticated HTTP routes, event streams (SSE)                                        |
-| `apps/worker`        | Queue consumers, run supervisor, provider subprocesses, approval delivery                                                   |
-| `apps/ops`           | `local:setup`, `local:dev`, `local:doctor`; creates the workspace folders                                                   |
-| `packages/core`      | Workspace location rules and manifest                                                                                       |
-| `packages/knowledge` | Scoped Markdown files: safe paths, revisions, atomic edits, private history, scans                                          |
-| `packages/security`  | Local request checks, session cookie, owner sign-in store                                                                   |
-| `packages/database`  | Drizzle schema, migrations and their runner, local runtime ownership                                                        |
-| `packages/providers` | Versioned provider contract, capability declarations, plan sign-in                                                          |
-| `packages/agents`    | Stores and rules for projects, chat, runs, approvals, documents, search, signals, opportunities, ventures, knowledge review |
+| Path                 | Owns                                                                                                                               |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web`           | Next.js App Router UI, owner sign-in, authenticated HTTP routes, event streams (SSE)                                               |
+| `apps/worker`        | Queue consumers, run supervisor, provider subprocesses, approval delivery                                                          |
+| `apps/ops`           | `local:setup`, `local:dev`, `local:doctor`; creates the workspace folders                                                          |
+| `packages/core`      | Workspace location rules and manifest                                                                                              |
+| `packages/knowledge` | Scoped Markdown files: safe paths, revisions, atomic edits, private history, scans                                                 |
+| `packages/security`  | Local request checks, session cookie, owner sign-in store                                                                          |
+| `packages/database`  | Drizzle schema, migrations and their runner, local runtime ownership                                                               |
+| `packages/providers` | Versioned provider contract, capability declarations, plan sign-in                                                                 |
+| `packages/agents`    | Stores and rules for projects, chat, runs, approvals, documents, search, signals, opportunities, ventures, leads, knowledge review |
 
 A chat turn goes through all of them: the web app stores the turn and queues a job; the worker claims it, runs the provider and stores its events; the browser reads the stored events as a stream.
 
@@ -22,14 +22,14 @@ The browser receives only named, sanitized fields. Business writes go through th
 
 ## Storage
 
-- **PostgreSQL 18 with pgvector** holds everything except document text: owner and sessions, chat, runs and their events, approvals, the job queue (pg-boss), document records, signals, opportunities, ventures and proposals. It also holds text chunks of active documents, and optional embeddings, for search. Its ports bind to loopback.
+- **PostgreSQL 18 with pgvector** holds everything except document text: owner and sessions, chat, runs and their events, approvals, the job queue (pg-boss), document records, signals, opportunities, ventures, leads and proposals. It also holds text chunks of active documents, and optional embeddings, for search. Its ports bind to loopback.
 - **Markdown workspace**: a dedicated private folder outside the checkout, identified by `.founderos/workspace.json`. Its files are the source of truth for documents. Setup never overwrites an existing file.
 - **Branch sandboxes**: `sandboxes/<workspace name>/branches/<branch ID>` beside the workspace. The worker creates a branch's folder, owner-only, before its provider starts, and never removes it.
 - **Credentials**: the optional ChatGPT plan connection keeps its tokens in owner-only files in a directory you configure. It must be outside the source tree and any Git checkout; web app and worker refuse it otherwise, also through a link or another letter case. A sign-in that fails after the provider issued tokens revokes that new session and says so if revocation is not confirmed. Codex's own sign-in or API key stays in the dedicated Codex home. Local database passwords are in `.founderos/` in the checkout, which Git ignores. None of these uses an OS keychain.
 
 ## Workspaces and projects
 
-A **workspace** is one Markdown root. A **project** is a scope inside it, with its own documents, chat, signals, opportunities and venture. Setup registers the workspace with one initial project.
+A **workspace** is one Markdown root. A **project** is a scope inside it, with its own documents, chat, signals, opportunities, venture and leads. Setup registers the workspace with one initial project.
 
 - A request for project records names the project. Where none is named, some routes use the initial project and the others refuse. There are two exceptions: the sidebar's count of waiting approvals then counts every open project of the workspace, and the Approvals page then opens the project whose approval expires first. An empty or malformed name is refused. The server checks that the project is open and in the current workspace, and answers not found for another project's records.
 - A conversation and its runs get their project once, and it cannot be changed. The app does not show records that have none.
@@ -143,6 +143,20 @@ A venture is what a validated opportunity becomes, by a decision of the owner wi
 - Decisions on the venture carry their date and never change.
 - A metric is money in one currency or a number with a unit, fixed once defined. A value belongs to a metric, a period and either actual or forecast, and has a source. Amounts are exact decimals, with at most 6 decimals and never more than the currency has. A correction adds a version. Unknown is shown as unknown, and a difference only when both amounts are known for exactly the same period.
 - The CSV export holds the current values. Text that a spreadsheet could run as a formula gets an apostrophe before its sign, which an import removes. An import (at most 256 KiB and 1000 rows, UTF-8, commas) is previewed first and adds exactly what the preview showed or nothing: one refused row refuses the file. A value that is or was recorded is skipped, and another value for a recorded period is refused, so an import never corrects.
+
+## Leads and outreach
+
+The owner enters and decides everything on `/growth`; no AI or network is involved, and the app never sends a message. The records live only in the database and are never deleted.
+
+- A company has a web domain, a public profile page or both; a contact belongs to one company and has a professional email address, a profile page or both. These identifiers are stored normalised, are unique in the project without regard to letter case and cannot change once saved, so a mark cannot be avoided by entering someone again under the same one. A duplicate is refused with a link to the existing record. Only professional, publicly available details belong here, and there is no field for others.
+- A lead names a company, optionally one contact of it, and a validated opportunity. When that becomes a venture, its leads and counts go with it. If the opportunity later leaves the validated stage, its leads stay usable but no new ones can be added. An edit of what was observed adds a version. A missing contact can be filled in once.
+- Only the owner moves a stage, and every move is kept with its time: one step forward along new, qualified, draft ready, contacted, replied and converted; from draft ready back to qualified; from any stage but converted to closed; and from closed to qualified. Draft ready needs an approved draft; contacted, replied and converted need a sent message, a reply or a conversion on record.
+- **Do-not-contact** is marked on a company, which covers its contacts, or on a contact, with a reason and a date. Lifting it is a decision of its own, and both are kept. A future day is refused. While it holds, at any stage, no draft can be approved, no message recorded as sent and no lead moved to draft ready. For the first two, store and database check this while they hold the company and contact, so a mark set at the same moment either comes first and is obeyed, or stops everything after it. Replies can still be recorded.
+- A draft is written by the owner for the lead's recorded buying signal. An approval covers one version, its channel and the recipient on record; an edit adds a version without approval. The owner copies the text, sends it elsewhere and records that by hand, once for an approved version and only for the current one. A closed or converted lead gets no approval and no sent message.
+- Interactions are kept as recorded, and a future day is refused. An opt-out marks the contact do-not-contact in the same transaction, or the company if the lead names no contact.
+- Counts are per opportunity or venture over everything recorded. Each lead counts once; what followed counts from the day of its first sent message, as a part of the contacted leads. Without contacted leads they show N/A.
+
+Limits: identifiers are compared as text, and only common tracking parts of a link are ignored. So one person entered once by email and once by profile page or by two different links is two contacts, and a mark on one does not cover the other. A mark holds only in its project. A wrong interaction or identifier cannot be corrected.
 
 ## Knowledge review
 

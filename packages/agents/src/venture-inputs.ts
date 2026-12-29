@@ -1,10 +1,16 @@
 import { z } from "zod";
-import { clean, date, optional, required, revision } from "./text-inputs.js";
+import {
+  clean,
+  date,
+  id,
+  line,
+  optional,
+  required,
+  revision,
+} from "./text-inputs.js";
 
 /* Validation of what the owner enters about a venture. */
 
-/** Made by the sender, so a repeated request adds one record. */
-const id = z.uuid().transform((value) => value.toLowerCase());
 const title = clean(200).min(1);
 
 const ventureFieldsSchema = z.strictObject({
@@ -46,9 +52,6 @@ export const ventureDecisionSchema = z.strictObject({
   rationale: required,
   alternatives: optional,
 });
-
-const line = (max: number) =>
-  clean(max).refine((value) => !/\p{Cc}/u.test(value));
 
 /** A metric is money in a currency, or a number with a unit. */
 export const metricSchema = z

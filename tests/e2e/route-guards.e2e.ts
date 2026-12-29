@@ -37,6 +37,7 @@ const bodyless =
 /** The largest body each group of routes accepts; all others take 1 MiB. */
 const bodyLimits: Record<string, number> = {
   documents: 7 * 1024 * 1024,
+  growth: 512 * 1024,
   knowledge: 7 * 1024 * 1024,
   opportunities: 512 * 1024,
   signals: 8 * 200 * 1024,
@@ -273,6 +274,8 @@ test("every API route refuses foreign requests over HTTP", async ({
     `/opportunities/${opportunities[0]!.id}`,
     "/ventures",
     `/ventures/${randomUUID()}`,
+    "/growth",
+    `/growth/${randomUUID()}`,
     "/memory",
     "/documents",
     "/runs",

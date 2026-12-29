@@ -1745,3 +1745,326 @@ export const ventureMetricValues = pgTable(
     ),
   ],
 );
+
+/*
+ * Leads and outreach, entered by the owner. A lead names a company and maybe
+ * one of its contacts, and the opportunity it is for; all are in one project
+ * (composite keys). Nothing is deleted. Triggers (end of the migration) keep
+ * recorded text and history unchanged and refuse outgoing contact with anyone
+ * marked do-not-contact.
+ */
+export const growthCompanies = pgTable(
+  "growth_companies",
+  {
+    id: uuid().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "restrict" }),
+    name: text().notNull(),
+    /** Identifiers are normalised, and fixed once known. */
+    domain: text(),
+    profile: text(),
+    source: text().notNull(),
+    revision: integer().notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique("growth_companies_id_project_id_key").on(table.id, table.projectId),
+    unique("growth_companies_domain_key").on(table.projectId, table.domain),
+    // An address keeps its letter case, which does not tell two pages apart.
+    uniqueIndex("growth_companies_profile_key").on(
+      table.projectId,
+      sql`lower(${table.profile})`,
+    ),
+    check(
+      "growth_companies_content",
+      sql`char_length(${table.name}) >= 1 AND char_length(${table.source}) >= 1`,
+    ),
+    check(
+      "growth_companies_identifier",
+      sql`num_nonnulls(${table.domain}, ${table.profile}) >= 1 AND ${table.domain} <> '' AND ${table.profile} <> ''`,
+    ),
+  ],
+);
+
+export const growthContacts = pgTable(
+  "growth_contacts",
+  {
+    id: uuid().primaryKey(),
+    projectId: uuid("project_id").notNull(),
+    companyId: uuid("company_id").notNull(),
+    name: text().notNull(),
+    /** Empty means unknown. */
+    role: text().notNull(),
+    email: text(),
+    profile: text(),
+    source: text().notNull(),
+    revision: integer().notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "growth_contacts_company_fk",
+      columns: [table.companyId, table.projectId],
+      foreignColumns: [growthCompanies.id, growthCompanies.projectId],
+    }).onDelete("restrict"),
+    unique("growth_contacts_id_company_id_key").on(table.id, table.companyId),
+    unique("growth_contacts_email_key").on(table.projectId, table.email),
+    uniqueIndex("growth_contacts_profile_key").on(
+      table.projectId,
+      sql`lower(${table.profile})`,
+    ),
+    index("growth_contacts_company_id_idx").on(table.companyId),
+    check(
+      "growth_contacts_content",
+      sql`char_length(${table.name}) >= 1 AND char_length(${table.source}) >= 1`,
+    ),
+    check(
+      "growth_contacts_identifier",
+      sql`num_nonnulls(${table.email}, ${table.profile}) >= 1 AND ${table.email} <> '' AND ${table.profile} <> ''`,
+    ),
+  ],
+);
+
+/**
+ * Do-not-contact decisions about a company or a contact. The one with the
+ * highest number holds.
+ */
+export const growthMarks = pgTable(
+  "growth_marks",
+  {
+    id: uuid().primaryKey(),
+    companyId: uuid("company_id").references(() => growthCompanies.id, {
+      onDelete: "restrict",
+    }),
+    contactId: uuid("contact_id").references(() => growthContacts.id, {
+      onDelete: "restrict",
+    }),
+    seq: integer().notNull(),
+    action: text().$type<"marked" | "lifted">().notNull(),
+    reason: text().notNull(),
+    decidedOn: date("decided_on").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique("growth_marks_company_seq_key").on(table.companyId, table.seq),
+    unique("growth_marks_contact_seq_key").on(table.contactId, table.seq),
+    check(
+      "growth_marks_target",
+      sql`num_nonnulls(${table.companyId}, ${table.contactId}) = 1`,
+    ),
+    // Marks and lifts take turns, starting with a mark.
+    check(
+      "growth_marks_action",
+      sql`${table.seq} >= 1 AND ${table.action} = CASE WHEN ${table.seq} % 2 = 1 THEN 'marked' ELSE 'lifted' END`,
+    ),
+    check("growth_marks_reason", sql`char_length(${table.reason}) >= 1`),
+  ],
+);
+
+export const growthLeads = pgTable(
+  "growth_leads",
+  {
+    id: uuid().primaryKey(),
+    projectId: uuid("project_id").notNull(),
+    companyId: uuid("company_id").notNull(),
+    contactId: uuid("contact_id"),
+    /** Also when it became a venture: a venture has one opportunity. */
+    opportunityId: uuid("opportunity_id").notNull(),
+    stage: text().notNull().default("new"),
+    /** Number of stage moves so far. */
+    moveSeq: integer("move_seq").notNull().default(0),
+    revision: integer().notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "growth_leads_company_fk",
+      columns: [table.companyId, table.projectId],
+      foreignColumns: [growthCompanies.id, growthCompanies.projectId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "growth_leads_contact_fk",
+      columns: [table.contactId, table.companyId],
+      foreignColumns: [growthContacts.id, growthContacts.companyId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "growth_leads_opportunity_fk",
+      columns: [table.opportunityId, table.projectId],
+      foreignColumns: [opportunities.id, opportunities.projectId],
+    }).onDelete("restrict"),
+    index("growth_leads_project_id_idx").on(table.projectId),
+    check(
+      "growth_leads_stage",
+      sql`${table.stage} IN ('new', 'qualified', 'draft_ready', 'contacted', 'replied', 'converted', 'closed')`,
+    ),
+  ],
+);
+
+const leadId = () =>
+  uuid("lead_id")
+    .notNull()
+    .references(() => growthLeads.id, { onDelete: "restrict" });
+
+/** Every version of what the owner observed and judged about a lead. */
+export const growthLeadRevisions = pgTable(
+  "growth_lead_revisions",
+  {
+    leadId: leadId(),
+    seq: integer().notNull(),
+    fields: jsonb().notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.leadId, table.seq] }),
+    check("growth_lead_revisions_seq", sql`${table.seq} >= 1`),
+  ],
+);
+
+export const growthLeadMoves = pgTable(
+  "growth_lead_moves",
+  {
+    leadId: leadId(),
+    seq: integer().notNull(),
+    fromStage: text("from_stage").notNull(),
+    toStage: text("to_stage").notNull(),
+    note: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.leadId, table.seq] }),
+    check(
+      "growth_lead_moves_allowed",
+      sql`${table.seq} >= 1 AND (${table.fromStage}, ${table.toStage}) IN (
+        ('new', 'qualified'), ('qualified', 'draft_ready'),
+        ('draft_ready', 'qualified'), ('draft_ready', 'contacted'),
+        ('contacted', 'replied'), ('replied', 'converted'),
+        ('new', 'closed'), ('qualified', 'closed'), ('draft_ready', 'closed'),
+        ('contacted', 'closed'), ('replied', 'closed'), ('closed', 'qualified'))`,
+    ),
+  ],
+);
+
+export const growthDrafts = pgTable(
+  "growth_drafts",
+  {
+    id: uuid().primaryKey(),
+    leadId: leadId(),
+    version: integer().notNull().default(1),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique("growth_drafts_id_lead_id_key").on(table.id, table.leadId),
+    index("growth_drafts_lead_id_idx").on(table.leadId),
+  ],
+);
+
+export const growthDraftVersions = pgTable(
+  "growth_draft_versions",
+  {
+    draftId: uuid("draft_id").notNull(),
+    version: integer().notNull(),
+    leadId: uuid("lead_id").notNull(),
+    /** The version of the lead, and so the signal, it was written for. */
+    leadRevision: integer("lead_revision").notNull(),
+    channel: text().$type<"email" | "profile" | "web_form">().notNull(),
+    subject: text().notNull(),
+    body: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.draftId, table.version] }),
+    foreignKey({
+      name: "growth_draft_versions_draft_fk",
+      columns: [table.draftId, table.leadId],
+      foreignColumns: [growthDrafts.id, growthDrafts.leadId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "growth_draft_versions_lead_revision_fk",
+      columns: [table.leadId, table.leadRevision],
+      foreignColumns: [growthLeadRevisions.leadId, growthLeadRevisions.seq],
+    }).onDelete("restrict"),
+    check("growth_draft_versions_version", sql`${table.version} >= 1`),
+    check(
+      "growth_draft_versions_channel",
+      sql`${table.channel} IN ('email', 'profile', 'web_form')`,
+    ),
+    check("growth_draft_versions_body", sql`char_length(${table.body}) >= 1`),
+  ],
+);
+
+/** The owner's approval of one version, for one recipient and channel. */
+export const growthApprovals = pgTable(
+  "growth_approvals",
+  {
+    draftId: uuid("draft_id").notNull(),
+    version: integer().notNull(),
+    channel: text().notNull(),
+    recipient: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.draftId, table.version] }),
+    foreignKey({
+      name: "growth_approvals_version_fk",
+      columns: [table.draftId, table.version],
+      foreignColumns: [
+        growthDraftVersions.draftId,
+        growthDraftVersions.version,
+      ],
+    }).onDelete("restrict"),
+  ],
+);
+
+/** What happened, recorded by hand. Only a sent message names a draft. */
+export const growthInteractions = pgTable(
+  "growth_interactions",
+  {
+    id: uuid().primaryKey(),
+    leadId: leadId(),
+    type: text()
+      .$type<
+        | "sent"
+        | "reply"
+        | "positive_reply"
+        | "meeting"
+        | "conversion"
+        | "opt_out"
+      >()
+      .notNull(),
+    occurredOn: date("occurred_on").notNull(),
+    note: text().notNull(),
+    draftId: uuid("draft_id"),
+    draftVersion: integer("draft_version"),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "growth_interactions_approval_fk",
+      columns: [table.draftId, table.draftVersion],
+      foreignColumns: [growthApprovals.draftId, growthApprovals.version],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "growth_interactions_draft_fk",
+      columns: [table.draftId, table.leadId],
+      foreignColumns: [growthDrafts.id, growthDrafts.leadId],
+    }).onDelete("restrict"),
+    // An approval covers one message.
+    unique("growth_interactions_approval_key").on(
+      table.draftId,
+      table.draftVersion,
+    ),
+    index("growth_interactions_lead_id_idx").on(table.leadId),
+    check(
+      "growth_interactions_type",
+      sql`${table.type} IN ('sent', 'reply', 'positive_reply', 'meeting', 'conversion', 'opt_out')`,
+    ),
+    check(
+      "growth_interactions_draft",
+      sql`num_nonnulls(${table.draftId}, ${table.draftVersion}) = CASE WHEN ${table.type} = 'sent' THEN 2 ELSE 0 END`,
+    ),
+  ],
+);

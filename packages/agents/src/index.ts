@@ -37,3 +37,6 @@ export type {
   ImportRowProblem,
 } from "./venture-csv.js";
 export type { VentureFields } from "./venture-inputs.js";
+export { createGrowthStore } from "./growth.js";
+export type { GrowthLead, GrowthOverview, GrowthStore } from "./growth.js";
+export type { LeadFields } from "./growth-inputs.js";

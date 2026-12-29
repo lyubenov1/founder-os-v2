@@ -8,6 +8,7 @@ import { createContextApi } from "../src/context/api";
 import { csrfHeader } from "../src/csrf";
 import { createDocumentApi } from "../src/documents/api";
 import { createHistoryApi } from "../src/history/api";
+import { createGrowthApi } from "../src/growth/api";
 import { createKnowledgeApi } from "../src/knowledge/api";
 import { createOpportunityApi } from "../src/opportunities/api";
 import { createSignalApi } from "../src/signals/api";
@@ -74,6 +75,10 @@ const fixtures = {
     ...scoped,
     store: () => ({ edit: rejectInvalid }),
   } as unknown as Parameters<typeof createVentureApi>[0]),
+  growth: createGrowthApi({
+    ...scoped,
+    store: () => ({}),
+  } as unknown as Parameters<typeof createGrowthApi>[0]),
   knowledge: createKnowledgeApi({
     ...scoped,
     knowledge: () => ({}),
@@ -112,6 +117,7 @@ vi.doMock("../src/opportunities/live", () => ({
   opportunityApi: fixtures.opportunities,
 }));
 vi.doMock("../src/signals/live", () => ({ signalApi: fixtures.signals }));
+vi.doMock("../src/growth/live", () => ({ growthApi: fixtures.growth }));
 vi.doMock("../src/ventures/live", () => ({ ventureApi: fixtures.ventures }));
 declare global {
   interface ImportMeta {
@@ -138,6 +144,7 @@ const {
   signals: s,
   opportunities: o,
   ventures: v,
+  growth: g,
   context: c,
   knowledge: k,
   history: h,
@@ -170,6 +177,10 @@ const cases: Case[] = [
   ["ventures/id", "PUT", v.edit, true],
   ["ventures/id/actions", "POST", v.act, true],
   ["ventures/id/export", "GET", v.export],
+  ["growth", "GET", g.overview],
+  ["growth/actions", "POST", g.act, true],
+  ["growth/id", "GET", g.getLead],
+  ["growth/id/actions", "POST", g.actOnLead, true],
   ["context", "GET", c.get],
   ["context", "POST", c.change, true],
   ["knowledge", "GET", k.list],
@@ -226,6 +237,7 @@ const params = {
     claimId: id,
     opportunityId: id,
     ventureId: id,
+    leadId: id,
     proposalId: id,
     runId: id,
     approvalId: id,

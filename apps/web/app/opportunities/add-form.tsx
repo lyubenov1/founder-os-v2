@@ -54,6 +54,7 @@ export function useAddForm(
     clear: () => {
       id.current = null;
       setRefused("");
+      setProblem("");
       setTyped(false);
     },
     onSubmit: (event: FormEvent<HTMLFormElement>) => {

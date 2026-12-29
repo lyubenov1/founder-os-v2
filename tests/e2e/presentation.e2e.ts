@@ -200,6 +200,7 @@ test("each page names itself in the browser tab", async ({ page, slot }) => {
     ["/signals", "Signals"],
     ["/opportunities", "Opportunities"],
     ["/ventures", "Ventures"],
+    ["/growth", "Leads and outreach"],
     ["/memory", "Knowledge review"],
     ["/onboarding", "Onboarding"],
     ["/chat", "AI Chat"],

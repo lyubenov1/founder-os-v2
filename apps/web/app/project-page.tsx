@@ -6,7 +6,7 @@ import { WorkspaceShell } from "./workspace-shell";
 
 /** The sign-in, project check and shell of a page whose content loads itself. */
 export async function projectPage(
-  page: "documents" | "search" | "signals" | "ventures" | "memory",
+  page: "documents" | "search" | "signals" | "ventures" | "growth" | "memory",
   title: string,
   requested: string | string[] | undefined,
   children: (projectId: string | undefined) => ReactNode,

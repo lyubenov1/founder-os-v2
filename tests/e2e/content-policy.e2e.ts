@@ -22,6 +22,7 @@ test("pages run under their policy and refuse injected scripts", async ({
     "/signals",
     "/opportunities",
     "/ventures",
+    "/growth",
     "/memory",
     "/search",
     "/runs",

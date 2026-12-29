@@ -9,6 +9,7 @@ import {
   createDocumentService,
   createDocumentStore,
   createEmbeddingStore,
+  createGrowthStore,
   createSemanticSearch,
   createKnowledgeService,
   createOpportunityStore,
@@ -33,6 +34,7 @@ import { chatRunSpec } from "../src/chat/run-spec";
 import { createContextApi } from "../src/context/api";
 import { csrfHeader } from "../src/csrf";
 import { createDocumentApi } from "../src/documents/api";
+import { createGrowthApi } from "../src/growth/api";
 import { createHistoryApi } from "../src/history/api";
 import { createKnowledgeApi } from "../src/knowledge/api";
 import { createOpportunityApi } from "../src/opportunities/api";
@@ -59,6 +61,9 @@ let claimId: string;
 let insightId: string;
 let opportunityId: string;
 const ventureId = randomUUID();
+const companyId = randomUUID();
+const contactId = randomUUID();
+const leadId = randomUUID();
 let proposalId: string;
 let documentId: string;
 let documentRevision: string;
@@ -90,6 +95,7 @@ let cookie: string;
 let signals: ReturnType<typeof createSignalApi>;
 let opportunities: ReturnType<typeof createOpportunityApi>;
 let ventures: ReturnType<typeof createVentureApi>;
+let growth: ReturnType<typeof createGrowthApi>;
 let knowledge: ReturnType<typeof createKnowledgeApi>;
 let context: ReturnType<typeof createContextApi>;
 let documents: ReturnType<typeof createDocumentApi>;
@@ -204,6 +210,8 @@ beforeAll(async () => {
   });
   const ventureStore = createVentureStore(db);
   ventures = createVentureApi({ ...base, store: () => ventureStore });
+  const growthStore = createGrowthStore(db);
+  growth = createGrowthApi({ ...base, store: () => growthStore });
   knowledge = createKnowledgeApi({ ...base, knowledge: () => reviewed });
   context = createContextApi({ ...base, context: () => contexts });
   documents = createDocumentApi({
@@ -318,6 +326,27 @@ beforeAll(async () => {
     `INSERT INTO venture_revisions (venture_id, seq, fields) VALUES ($1, 1, '{"name":"x"}')`,
     [ventureId],
   );
+  await pool.query(
+    "INSERT INTO growth_companies (id, project_id, name, domain, source) VALUES ($1, $2, 'x', 'example.com', 'x')",
+    [companyId, sibling],
+  );
+  await pool.query(
+    "INSERT INTO growth_contacts (id, project_id, company_id, name, role, email, source) VALUES ($1, $2, $3, 'x', '', 'a@example.com', 'x')",
+    [contactId, sibling, companyId],
+  );
+  // A lead needs an opportunity that is validated.
+  await pool.query(
+    "UPDATE opportunities SET stage = 'validated' WHERE id = $1",
+    [opportunityId],
+  );
+  await pool.query(
+    "INSERT INTO growth_leads (id, project_id, company_id, contact_id, opportunity_id) VALUES ($1, $2, $3, $4, $5)",
+    [leadId, sibling, companyId, contactId, opportunityId],
+  );
+  await pool.query(
+    "INSERT INTO growth_lead_revisions (lead_id, seq, fields) VALUES ($1, 1, '{}')",
+    [leadId],
+  );
   ownOpportunityId = await idOf(opportunities.create(send(own, opportunity())));
   proposalId = await idOf(
     knowledge.create(
@@ -417,6 +446,54 @@ const recordCalls: Calls = {
       }),
       params({ ventureId }),
     ),
+  "read lead": (p) => growth.getLead(get(p), params({ leadId })),
+  "move lead": (p) =>
+    growth.actOnLead(
+      send(p, { action: "move", to: "closed", expectedMove: 0, note: "" }),
+      params({ leadId }),
+    ),
+  "record opt-out": (p) =>
+    growth.actOnLead(
+      send(p, {
+        action: "record",
+        id: randomUUID(),
+        type: "opt_out",
+        occurredOn: "2026-01-02",
+        note: "",
+        draftId: null,
+        draftVersion: null,
+        contactId: null,
+      }),
+      params({ leadId }),
+    ),
+  "mark contact": (p) =>
+    growth.act(
+      send(p, {
+        action: "mark",
+        id: randomUUID(),
+        companyId: null,
+        contactId,
+        decision: "marked",
+        expectedSeq: 0,
+        decidedOn: "2026-01-02",
+        reason: "x",
+      }),
+    ),
+  "add contact": (p) =>
+    growth.act(
+      send(p, {
+        action: "add_contact",
+        id: randomUUID(),
+        companyId,
+        fields: {
+          name: "x",
+          role: "",
+          email: "b@example.com",
+          profile: "",
+          source: "x",
+        },
+      }),
+    ),
   "link insight": (p) =>
     opportunities.act(
       send(p, {
@@ -497,6 +574,7 @@ const listCalls: Calls = {
   insights: (p) => signals.insights(get(p)),
   opportunities: (p) => opportunities.list(get(p)),
   ventures: (p) => ventures.list(get(p)),
+  growth: (p) => growth.overview(get(p)),
   "opportunity links": (p) => opportunities.links(get(p)),
   context: (p) => context.get(get(p)),
   documents: (p) => documents.list(get(p)),
@@ -510,6 +588,14 @@ const listCalls: Calls = {
 const writeCalls: Calls = {
   "capture signal": (p) => signals.capture(send(p, { content: "x" })),
   "create opportunity": (p) => opportunities.create(send(p, opportunity())),
+  "add company": (p) =>
+    growth.act(
+      send(p, {
+        action: "add_company",
+        id: randomUUID(),
+        fields: { name: "x", domain: "example.org", profile: "", source: "x" },
+      }),
+    ),
   "set weights": (p) => opportunities.setWeights(send(p, {}, "PUT")),
   "change context": (p) => context.change(send(p, { ownerProfile: false })),
   "propose change": (p) =>
@@ -555,6 +641,9 @@ describe("another project's records", () => {
       insightId,
       opportunityId,
       ventureId,
+      companyId,
+      contactId,
+      leadId,
       proposalId,
       documentId,
       runId,
@@ -654,6 +743,7 @@ it.each(["x", "\0", "'; --", "%"])(
       ),
       await opportunities.get(get(own), params({ opportunityId: id })),
       await ventures.get(get(own), params({ ventureId: id })),
+      await growth.getLead(get(own), params({ leadId: id })),
       await knowledge.get(get(own), params({ proposalId: id })),
       await documents.get(get(own), params({ documentId: id })),
       await history.getRun(get(own), params({ runId: id })),

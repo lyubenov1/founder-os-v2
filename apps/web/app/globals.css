@@ -1941,6 +1941,22 @@ html:has(.documents > .form-message:not(:empty)) {
   }
 }
 
+/* The contacts of a company, one step in. */
+.company-contacts {
+  margin-top: 12px;
+  border-inline-start: 2px solid var(--line);
+  padding-inline-start: 16px;
+}
+
+.outreach-text {
+  margin-block: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* Runs and Approvals pages */
 .history-page {
   display: grid;

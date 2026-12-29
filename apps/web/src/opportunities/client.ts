@@ -133,6 +133,21 @@ const ERRORS: Record<string, string> = {
     "The first line must name these columns, separated by commas: metric, unit, period_start, period_end, kind, amount, source.",
   no_rows: "The file has no rows.",
   too_many_rows: "The file has more than 1000 rows. Split it.",
+  duplicate:
+    "Another record has this web address, email or profile page already. Nothing was saved.",
+  identifier_fixed:
+    "A saved web address, email or profile page cannot change. Nothing was saved.",
+  do_not_contact:
+    "This company or contact is marked do-not-contact. Nothing was saved.",
+  recipient_missing:
+    "No address is recorded for this channel. Nothing was approved.",
+  signal_required:
+    "Record the lead’s buying signal first; a draft is written for it.",
+  approval_required: "This needs an approved draft first.",
+  already_sent: "This version is recorded as sent already.",
+  future_date: "The day is in the future. Nothing was recorded.",
+  record_required:
+    "This stage needs a recorded interaction first: a sent message, a reply or a conversion.",
   sign_in_required:
     "Your session ended. Sign in again in another tab, then try again here.",
 };

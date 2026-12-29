@@ -37,6 +37,19 @@ export type OpportunityRejection =
   /** The period has a value already; it can only be corrected. */
   | "already_recorded"
   | "import_refused"
+  /** Another company or contact has this identifier. */
+  | "duplicate"
+  | "identifier_fixed"
+  | "do_not_contact"
+  /** The lead has no address for the draft's channel. */
+  | "recipient_missing"
+  | "signal_required"
+  | "approval_required"
+  /** The approved version was recorded as sent before. */
+  | "already_sent"
+  /** The stage needs an interaction that is not recorded. */
+  | "record_required"
+  | "future_date"
   | ImportFileProblem;
 
 export const rejected = (reason: OpportunityRejection) => ({

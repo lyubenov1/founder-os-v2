@@ -10,6 +10,11 @@ const config: NextConfig = {
   // fresh checkout dirty, and checks for upgrade advisories on each start.
   agentRules: false,
   experimental: { agentUpgrade: false },
+  // The development server does not log the address of the sign-in callback. Its
+  // `code` parameter is matched too: the path can be spelled in other ways.
+  logging: {
+    incomingRequests: { ignore: [/codex-plan\/callback/i, /[?&]code=/i] },
+  },
   // Pages get their policy in proxy.ts. Nothing under these paths is a page, but
   // Next answers an unknown one with its HTML not-found page.
   headers: () =>

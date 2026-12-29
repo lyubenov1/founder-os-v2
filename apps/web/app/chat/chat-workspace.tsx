@@ -671,18 +671,21 @@ export function ChatWorkspace({
       query.append("add", id);
     for (const id of leftOutIds.split(",").filter(Boolean))
       query.append("leaveOut", id);
-    chatRequest<{ session: SessionForecast }>(
+    void chatRequest<{ session: SessionForecast }>(
       "GET",
       `/api/branches/${branchId}/turns?${query.toString()}`,
       undefined,
       controller.signal,
     )
-      .then((result) => {
-        // A failed forecast shows nothing and never holds up sending.
-        if (result.ok)
-          setForecast({ key: forecastKey, session: result.data.session });
-      })
-      .catch(() => {});
+      .then((result) =>
+        result.ok ? { key: forecastKey, session: result.data.session } : null,
+      )
+      .catch(() => null)
+      .then((next) => {
+        // A failed forecast shows nothing, not an earlier answer for the same
+        // selection, and never holds up sending.
+        if (!controller.signal.aborted) setForecast(next);
+      });
     return () => controller.abort();
   }, [
     forecastKey,

@@ -788,18 +788,30 @@ test("the composer forecasts a new session, and the document list filters", asyn
   await expect(notice).toContainText(
     "It will not include the earlier messages unless you select them.",
   );
-  await page.getByRole("checkbox", { name: /prefs/ }).check();
-  await expect(notice).toHaveCount(0);
 
-  // A late or failed forecast never holds up sending.
+  // A failed forecast shows nothing, not the earlier answer for the same
+  // selection, and never holds up sending.
   await page.route("**/turns*", (route) =>
     route.request().method() === "GET" ? route.abort() : route.fallback(),
   );
+  await page.getByRole("checkbox", { name: /prefs/ }).check();
+  await expect(notice).toHaveCount(0);
+  const failed = page.waitForEvent("requestfailed", (request) =>
+    request.url().includes("leaveOut="),
+  );
   await page.getByRole("checkbox", { name: /prefs/ }).uncheck();
+  await failed;
   await expect(notice).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
   await page.unroute("**/turns*");
+  const answered = page.waitForResponse(
+    (response) =>
+      response.request().method() === "GET" &&
+      response.url().includes("/turns?"),
+  );
   await page.getByRole("checkbox", { name: /prefs/ }).check();
+  expect((await answered).ok()).toBe(true);
+  await expect(notice).toHaveCount(0);
 
   // The filter hides only documents that are not ticked.
   await page.getByRole("checkbox", { name: /beta-notes/ }).check();

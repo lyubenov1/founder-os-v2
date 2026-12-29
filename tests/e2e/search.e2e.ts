@@ -99,10 +99,16 @@ test("owner searches a document, opens it, excludes and includes it", async ({
   await inDocuments.click();
   await expect(editor).toHaveValue("# Notes\n\nA pelican <b>lands</b>.\n");
   await page.goBack();
+  // Enter does nothing while the search from the address still runs, and both
+  // searches find one passage, so wait for the text of the second.
+  await expect(status).toHaveText("1 matching passage.");
+  await expect(
+    page.getByRole("button", { name: "Search", exact: true }),
+  ).toBeEnabled();
   await page.getByLabel("Include owner profile").check();
   await words.fill("heron");
   await words.press("Enter");
-  await expect(status).toHaveText("1 matching passage.");
+  await expect(page.getByText("Profile of a heron.")).toBeVisible();
   await page
     .getByRole("region", { name: "Results" })
     .getByRole("button")

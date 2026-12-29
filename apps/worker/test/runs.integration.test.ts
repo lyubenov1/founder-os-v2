@@ -1094,6 +1094,68 @@ describe("run supervisor with the fixture provider", () => {
     }
   });
 
+  it("continues the session after a refusal only when no provider process was started", async () => {
+    const calls: string[] = [];
+    let refusal: { noProcess?: true } | null = null;
+    const refusing = (provider: FixtureProvider): AgentProvider => ({
+      ...provider,
+      execute: (request, signal) => {
+        calls.push("execute:new");
+        return provider.execute(request, signal);
+      },
+      resume: (request, signal) => {
+        calls.push(`resume:${request.providerSessionId ?? "new"}`);
+        if (!refusal) return provider.resume(request, signal);
+        return Promise.resolve({
+          status: "rejected",
+          identity: { runId: request.runId },
+          error: {
+            code: "auth_required",
+            message: "Signed out.",
+            retryable: false,
+            providerCode: null,
+            retryAfter: null,
+          },
+          ...refusal,
+        });
+      },
+    });
+    const { instance } = await supervisor("thr_refused", refusing);
+    active.push(instance);
+    try {
+      const first = await startTurn("reply");
+      await runIn(["succeeded"], first.runId);
+
+      refusal = { noProcess: true };
+      const unstarted = await startTurn("reply", first.branchId);
+      expect(await runIn(["failed"], unstarted.runId)).toMatchObject({
+        nativeTurnEnded: true,
+        providerSessionId: "thr_refused",
+      });
+      refusal = null;
+      await runIn(
+        ["succeeded"],
+        (await startTurn("reply", first.branchId)).runId,
+      );
+      expect(calls.at(-1)).toBe("resume:thr_refused");
+
+      // The provider does not say whether its process had started.
+      refusal = {};
+      const unknown = await startTurn("reply", first.branchId);
+      expect(await runIn(["failed"], unknown.runId)).toMatchObject({
+        nativeTurnEnded: false,
+      });
+      refusal = null;
+      await runIn(
+        ["succeeded"],
+        (await startTurn("reply", first.branchId)).runId,
+      );
+      expect(calls.at(-1)).toBe("execute:new");
+    } finally {
+      await stopAll();
+    }
+  });
+
   it("never resumes a session again after a resumed turn stopped before its first event", async () => {
     const calls: string[] = [];
     let stallResume = false;

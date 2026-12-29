@@ -260,10 +260,13 @@ it("starts no thread when the running server is another version", async () => {
   const { config, request, log } = await setup({
     userAgent: "fake/0.0.1 (test)",
   });
-  expect(await adapterFor(config).execute(request, signal)).toMatchObject({
+  const outcome = await adapterFor(config).execute(request, signal);
+  expect(outcome).toMatchObject({
     status: "rejected",
     error: { message: expect.stringContaining("another") as string },
   });
+  // A process ran, so the refusal must not claim otherwise.
+  expect(outcome).not.toHaveProperty("noProcess");
   expect(await log()).toContain("initialize");
   expect(await log()).not.toContain("thread/start");
 });

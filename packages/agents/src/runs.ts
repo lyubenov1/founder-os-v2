@@ -16,7 +16,19 @@ import {
   type TerminalEvent,
   type Usage,
 } from "@founderos/providers";
-import { and, asc, desc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  sql,
+} from "drizzle-orm";
 import { z } from "zod";
 import { createApprovalStore } from "./approvals.js";
 import {
@@ -220,7 +232,11 @@ export type RunRecord = {
   endedAt: string | null;
   reconciledAt: string | null;
   reconciliation: string | null;
-  /** The provider itself ended the run's native turn; required to resume its session. */
+  /**
+   * No native turn of the run can still be open: the provider ended it, or the
+   * worker recorded that it started no provider process. Required to resume the
+   * session.
+   */
   nativeTurnEnded: boolean;
 };
 
@@ -367,8 +383,8 @@ export type NativeSessionChoice =
   | { status: "new_after_change"; changed: SessionBoundary[] }
   /**
    * The previous turn ended without the provider confirming it: FounderOS
-   * settled it after a stop deadline or a lost worker, or ended it before or
-   * instead of calling the provider. The run starts a new session.
+   * settled it after a stop deadline or a lost worker, or the provider refused
+   * it after its process may have started. The run starts a new session.
    */
   | { status: "new_after_unconfirmed_stop" };
 
@@ -538,8 +554,8 @@ export async function nativeSessionRule(
     return { status: "new" };
   // Refused or failed before a session existed: there is nothing to continue.
   if (!previous.providerSessionId) return { status: "new" };
-  // The provider did not end the turn itself: a stop, a lost worker, or a
-  // failure or refusal by FounderOS before or instead of the provider call.
+  // The turn may still be open in the provider: a stop, a lost worker, or a
+  // refusal after its process may have started.
   if (!previous.nativeTurnEnded)
     return { status: "new_after_unconfirmed_stop" };
   const changed: SessionBoundary[] = changedBoundaries(
@@ -552,7 +568,10 @@ export async function nativeSessionRule(
     : { status: "new_after_change", changed };
 }
 
-/** The run before `position` on the branch, or the last one without it. */
+/**
+ * The run before `position` on the branch, or the last one without it. A run
+ * cancelled while it was queued was never claimed, so it is passed over.
+ */
 async function previousTurn(tx: Tx, branchId: string, position?: number) {
   const [previous] = await tx
     .select({ run: runs })
@@ -562,6 +581,7 @@ async function previousTurn(tx: Tx, branchId: string, position?: number) {
       and(
         eq(runs.branchId, branchId),
         position === undefined ? undefined : lt(messages.position, position),
+        or(isNotNull(runs.startedAt), eq(runs.state, "queued")),
       ),
     )
     .orderBy(desc(messages.position))
@@ -711,6 +731,8 @@ export function createRunStore(db: Database) {
       reconciliation?: string;
       /** The provider wrote this event, so a terminal one confirms its native turn ended. */
       fromProvider?: boolean;
+      /** The worker started no provider process, so no native turn is open. */
+      unstarted?: boolean;
     } = {},
   ): Promise<AppendOutcome> {
     const checker = await checkerFor(tx, run);
@@ -793,7 +815,8 @@ export function createRunStore(db: Database) {
           updatedAt: sql`clock_timestamp()`,
           usage: event.payload.usage,
           nativeTurnEnded:
-            options.fromProvider === true && confirmsTurnEnded(event),
+            options.unstarted === true ||
+            (options.fromProvider === true && confirmsTurnEnded(event)),
           ...(event.type === "run.completed"
             ? {}
             : { sideEffects: event.payload.sideEffects }),
@@ -1160,14 +1183,15 @@ export function createRunStore(db: Database) {
     /**
      * Validates and appends one event for the run's owner, applying the state
      * change it causes in the same transaction. `source` says who wrote it:
-     * only a terminal event from the provider confirms the native turn ended,
-     * which a later turn needs to resume the native session.
+     * only a terminal event from the provider, or one for a run whose provider
+     * process was never started (`unstarted`), shows that no native turn is
+     * open, which a later turn needs to resume the native session.
      */
     async append(
       runId: string,
       ownerId: string,
       raw: unknown,
-      source: "provider" | "supervisor" = "provider",
+      source: "provider" | "supervisor" | "unstarted" = "provider",
     ): Promise<AppendOutcome> {
       const parsed = parseAgentEvent(raw);
       if (!parsed.ok) {
@@ -1204,6 +1228,7 @@ export function createRunStore(db: Database) {
           }
           return appendLocked(tx, run, parsed.event, {
             fromProvider: source === "provider",
+            unstarted: source === "unstarted",
           });
         });
       } catch (error) {

@@ -518,17 +518,25 @@ describe("recorded run context", () => {
     expect(
       (await work(runId, () => service.exclude(refusedRef.id, first))).state,
     ).toBe("failed");
-    await agrees(branch, "new_after_unconfirmed_stop");
+    // The session was given a document that is now withdrawn.
+    await agrees(branch, "new_after_change");
 
-    // Failed before the provider, after a resumed turn: the session was
-    // claimed, but the provider never ended that turn.
+    // Failed before the provider was called: the session continues.
     await agrees(branch, "resumed");
     const unprepared = await turn(branch);
     expect(
       (await work(unprepared.runId, () => Promise.reject(new Error("no"))))
         .state,
     ).toBe("failed");
-    await agrees(branch, "new_after_unconfirmed_stop");
+    await agrees(branch, "resumed");
+
+    // Cancelled while it was queued: the session continues too.
+    const unclaimed = await turn(branch);
+    await createRunStore(db).requestTermination(
+      unclaimed.runId,
+      "owner_cancel",
+    );
+    await agrees(branch, "resumed");
 
     // Failed before a session existed: nothing to continue.
     const sessionless = await turn(branch, {}, "fixture-other");

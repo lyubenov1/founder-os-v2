@@ -142,7 +142,13 @@ export type RunStartOutcome =
       events: AsyncIterable<AgentEvent>;
     }
   | ({ identity: RunIdentity } & Unsupported)
-  | { status: "rejected"; identity: RunIdentity; error: ProviderError };
+  | {
+      status: "rejected";
+      identity: RunIdentity;
+      error: ProviderError;
+      /** Set only when the adapter knows it started no provider process for the turn. */
+      noProcess?: true;
+    };
 
 /**
  * A write to the provider that did not succeed cleanly.

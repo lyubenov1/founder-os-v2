@@ -526,10 +526,13 @@ export function createCodexAdapter(config: Config): AgentProvider {
     // The plan token is in the Codex process, and an approved command runs
     // outside the sandbox, where it can read the token.
     let denyCommands = false;
+    // Set once the turn is known to be alone on its thread, until a process may start.
+    let noProcess = false;
     const reject = (failure: ProviderError): RunStartOutcome => ({
       status: "rejected",
       identity,
       error: failure,
+      ...(noProcess ? { noProcess } : {}),
     });
     if (
       !agentRequestSchema.safeParse(request).success ||
@@ -1180,6 +1183,7 @@ export function createCodexAdapter(config: Config): AgentProvider {
         readIsolation,
       );
 
+    noProcess = true;
     try {
       // Before any process starts: the version is checked again on the
       // process that would run the turn.
@@ -1221,6 +1225,7 @@ export function createCodexAdapter(config: Config): AgentProvider {
         );
       }
       const readProfile = `founderos-read-${randomUUID()}`;
+      noProcess = false;
       connection = openAppServer(
         { ...spawn.config, readProfile },
         processSignal,

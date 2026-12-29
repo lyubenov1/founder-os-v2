@@ -1394,6 +1394,20 @@ describe("native session safety", () => {
     ).toBeUndefined();
   });
 
+  it("passes over a turn cancelled while it was queued", async () => {
+    const { branch } = await conversation();
+    const a = await completedTurn(branch.id);
+    const b = await turn(branch.id, "b");
+    expect(await runs.requestTermination(b.runId, "owner_cancel")).toEqual({
+      status: "cancelled",
+    });
+    const c = await completedTurn(branch.id);
+    expect(c.claim.nativeSession).toEqual({
+      status: "resumed",
+      providerSessionId: a.session,
+    });
+  });
+
   it("refuses any event from another session, even after events that name none", async () => {
     const { branch } = await conversation();
     const a = await completedTurn(branch.id);

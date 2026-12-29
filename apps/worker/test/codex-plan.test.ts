@@ -258,6 +258,7 @@ it("refuses a turn with sign_in_required billing and never spawns when signed ou
   expect(outcome).toMatchObject({
     status: "rejected",
     error: { code: "auth_required" },
+    noProcess: true,
   });
   await expect(access(join(home, "fake.pid"))).rejects.toThrow();
   const health = await provider.health();

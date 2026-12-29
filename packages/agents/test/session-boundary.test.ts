@@ -74,8 +74,8 @@ describe("native session rule", () => {
     ).toEqual({ status: "new_after_change", changed: ["modelId", "context"] });
   });
 
-  it("starts a new session when the provider did not end the last turn", async () => {
-    // A stop, a lost worker, or a failure before the provider was called.
+  it("starts a new session when the last turn may still be open", async () => {
+    // A stop, a lost worker, or a refusal after a process may have started.
     expect(
       await nativeSessionRule(
         { ...previous, nativeTurnEnded: false },

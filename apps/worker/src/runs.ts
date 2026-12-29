@@ -291,16 +291,20 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
     stop(run, "worker_shutdown");
   }
 
-  /** Appends a terminal event written by the supervisor, if the run is still ours. */
+  /**
+   * Appends a terminal event written by the supervisor, if the run is still
+   * ours. `unstarted` only when no provider process was started for the run.
+   */
   async function finish(
     run: ActiveRun,
     terminal: Parameters<typeof supervisorEvent>[1],
+    source: "supervisor" | "unstarted" = "supervisor",
   ) {
     const outcome = await store.append(
       run.runId,
       ownerId,
       supervisorEvent(run.identity, terminal),
-      "supervisor",
+      source,
     );
     if (outcome.status !== "appended") {
       log({
@@ -316,14 +320,18 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
     run: ActiveRun,
     intent: TerminationIntent | null,
   ) {
-    await finish(run, {
-      type: "run.interrupted",
-      cause:
-        intent === "owner_cancel"
-          ? "cancel_requested"
-          : "provider_disconnected",
-      sideEffects: "none",
-    });
+    await finish(
+      run,
+      {
+        type: "run.interrupted",
+        cause:
+          intent === "owner_cancel"
+            ? "cancel_requested"
+            : "provider_disconnected",
+        sideEffects: "none",
+      },
+      "unstarted",
+    );
   }
 
   /**
@@ -348,25 +356,33 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
   ) {
     const provider = run.provider;
     if (!provider) {
-      await finish(run, {
-        type: "run.failed",
-        error: runError(
-          "This worker has no adapter for the run's provider. Nothing was sent to a provider.",
-        ),
-        sideEffects: "none",
-      });
+      await finish(
+        run,
+        {
+          type: "run.failed",
+          error: runError(
+            "This worker has no adapter for the run's provider. Nothing was sent to a provider.",
+          ),
+          sideEffects: "none",
+        },
+        "unstarted",
+      );
       return;
     }
     // Checked again here: nothing outside this workspace reaches a provider.
     if (!(await store.inWorkspace(claimed.id, workspaceId))) {
-      await finish(run, {
-        type: "run.failed",
-        error: runError(
-          "The run's project could not be verified. Nothing was sent to a provider.",
-          "policy_blocked",
-        ),
-        sideEffects: "none",
-      });
+      await finish(
+        run,
+        {
+          type: "run.failed",
+          error: runError(
+            "The run's project could not be verified. Nothing was sent to a provider.",
+            "policy_blocked",
+          ),
+          sideEffects: "none",
+        },
+        "unstarted",
+      );
       return;
     }
     try {
@@ -374,13 +390,17 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
     } catch (error) {
       if (await stoppedBeforeStart(run)) return;
       logFailure("founderos_run_sandbox_failed", error, run.runId);
-      await finish(run, {
-        type: "run.failed",
-        error: runError(
-          "The sandbox folder for this branch could not be prepared safely. Check the sandboxes folder beside the workspace. Nothing was sent to a provider.",
-        ),
-        sideEffects: "none",
-      });
+      await finish(
+        run,
+        {
+          type: "run.failed",
+          error: runError(
+            "The sandbox folder for this branch could not be prepared safely. Check the sandboxes folder beside the workspace. Nothing was sent to a provider.",
+          ),
+          sideEffects: "none",
+        },
+        "unstarted",
+      );
       return;
     }
     if (await stoppedBeforeStart(run)) return;
@@ -416,14 +436,18 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
       return;
     }
     if (context.status === "refused") {
-      await finish(run, {
-        type: "run.failed",
-        error: runError(
-          `${contextRefusals[context.reason]} Nothing was sent to a provider.`,
-          "policy_blocked",
-        ),
-        sideEffects: "none",
-      });
+      await finish(
+        run,
+        {
+          type: "run.failed",
+          error: runError(
+            `${contextRefusals[context.reason]} Nothing was sent to a provider.`,
+            "policy_blocked",
+          ),
+          sideEffects: "none",
+        },
+        "unstarted",
+      );
       return;
     }
     request = { ...request, prompt: context.prompt };
@@ -453,16 +477,22 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
       return;
     }
     if (started.status !== "started") {
-      await finish(run, {
-        type: "run.failed",
-        error:
-          started.status === "rejected"
-            ? started.error
-            : runError(
-                `The provider cannot run this request: ${started.detail}`,
-              ),
-        sideEffects: "none",
-      });
+      await finish(
+        run,
+        {
+          type: "run.failed",
+          error:
+            started.status === "rejected"
+              ? started.error
+              : runError(
+                  `The provider cannot run this request: ${started.detail}`,
+                ),
+          sideEffects: "none",
+        },
+        started.status === "rejected" && started.noProcess
+          ? "unstarted"
+          : "supervisor",
+      );
       return;
     }
 

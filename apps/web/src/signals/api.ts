@@ -1,5 +1,9 @@
 import {
+  analysisPrompt,
+  isTerminalRunState,
+  MAX_PROMPT_CHARS,
   MAX_SIGNAL_BYTES,
+  readAnalysis,
   SCORE_WEIGHTS,
   signalMarkdown,
   SIGNAL_STATES,
@@ -9,6 +13,11 @@ import {
 } from "@founderos/agents";
 import type { LocalWebConfig, OwnerStore } from "@founderos/security";
 import { z } from "zod";
+import type { ChatApiOptions } from "../chat/api";
+import { turnRefusal } from "../chat/refusals";
+import { chatRunSpec, chooseProvider } from "../chat/run-spec";
+import { titleFromMessage } from "../chat/view";
+import { providerIdSchema } from "@founderos/providers";
 import { createRouteGuard, failure, json, readBody } from "../route-guard";
 import { requestedOrInitialProject } from "../project-scope";
 
@@ -16,6 +25,7 @@ import { requestedOrInitialProject } from "../project-scope";
  * The signals API. Same request checks and error shape as the chat API. The
  * project comes from `?project=`, checked against the workspace; a signal of
  * another project answers not found. Nothing here fetches an address.
+ * An analysis is an ordinary chat turn, with the checks and limits of one.
  */
 
 export type SignalApiOptions = {
@@ -26,7 +36,17 @@ export type SignalApiOptions = {
     "getProject" | "getInitialProject"
   >;
   readonly store: () => SignalStore;
-  readonly workspace: () => Promise<{ id: string } | null>;
+  readonly workspace: () => Promise<{ id: string; dir: string } | null>;
+  /** What starting a chat turn needs. */
+  readonly chat: Pick<
+    ChatApiOptions,
+    | "conversations"
+    | "context"
+    | "enqueue"
+    | "fixtureEnabled"
+    | "liveProvidersEnabled"
+    | "redact"
+  >;
 };
 
 /** The largest original as JSON, with room for escaping. */
@@ -46,7 +66,24 @@ const listParams = z.object({
 });
 const archiveBody = z.strictObject({ archived: z.boolean() });
 
+const analyseBody = z.strictObject({
+  /** The new conversation, so a repeated request starts one run. */
+  id: z.uuid(),
+  providerId: providerIdSchema,
+  context: z.strictObject({
+    add: z.array(z.uuid()).max(100),
+    leaveOut: z.array(z.uuid()).max(100),
+    /** What the page showed as included; anything else is refused. */
+    documents: z.array(z.uuid()).max(1_000),
+  }),
+});
+
 type One = { signalId: string };
+
+const tooLarge = (message: string) =>
+  failure(409, "turn_too_large", {
+    message: `${message} Nothing was sent.`,
+  });
 
 export function createSignalApi(options: SignalApiOptions) {
   const route = createRouteGuard(options.config, options.owners);
@@ -57,6 +94,7 @@ export function createSignalApi(options: SignalApiOptions) {
       scope: SignalScope,
       request: Request,
       params: P,
+      workspace: { id: string; dir: string },
     ) => Promise<Response>,
   ) {
     return route<P>(mutation, async (request, _owner, params) => {
@@ -66,6 +104,7 @@ export function createSignalApi(options: SignalApiOptions) {
         { workspaceId: found.workspace.id, projectId: found.projectId },
         request,
         params,
+        found.workspace,
       );
     });
   }
@@ -159,6 +198,95 @@ export function createSignalApi(options: SignalApiOptions) {
       saved(
         await options.store().addInsight(scope, signalId, await body(request)),
       ),
+    ),
+
+    /** What an analysis would send, and the runs started so far. */
+    analyses: scoped<One>(false, async (scope, _request, { signalId }) => {
+      const detail = await options.store().get(scope, signalId);
+      if (!detail) return failure(404, "not_found");
+      const text = analysisPrompt(detail.signal);
+      return json(200, {
+        request: { text, size: text.length, limit: MAX_PROMPT_CHARS },
+        runs: await options.store().analyses(scope, signalId),
+      });
+    }),
+
+    /** Starts a new conversation with the signal quoted in its first turn. */
+    analyse: scoped<One>(
+      true,
+      async (scope, request, { signalId }, workspace) => {
+        const input = analyseBody.safeParse(await body(request));
+        if (!input.success) return failure(400, "invalid_input");
+        const { id, providerId, context } = input.data;
+        const { chat } = options;
+        const choice = chooseProvider(providerId, {
+          fixtureEnabled: chat.fixtureEnabled,
+          liveProvidersEnabled: chat.liveProvidersEnabled ?? false,
+        });
+        if (choice.status !== "usable")
+          return failure(409, "provider_unavailable", {
+            message: choice.reason,
+          });
+        const detail = await options.store().get(scope, signalId);
+        if (!detail) return failure(404, "not_found");
+        const { signal } = detail;
+        const prompt = analysisPrompt(signal);
+        if (prompt.length > MAX_PROMPT_CHARS)
+          return tooLarge(
+            `The request is ${prompt.length} characters; the limit is ${MAX_PROMPT_CHARS}.`,
+          );
+        let size = "";
+        const started = await chat.conversations().startFromSignal(
+          {
+            id,
+            signalId,
+            projectId: scope.projectId,
+            title: `Analysis: ${titleFromMessage(signal.title) || "untitled signal"}`,
+            content: prompt,
+            documents: context.documents,
+            run: (branchId) =>
+              chatRunSpec({
+                providerId,
+                billingMode: choice.billingMode,
+                workspace,
+                branchId,
+              }),
+          },
+          await chat.enqueue(),
+          chat.context().selection(context, {
+            prompt,
+            workspaceDir: workspace.dir,
+            documents: context.documents,
+            tooLarge: (message) => (size = message),
+          }),
+        );
+        if (started.status !== "rejected")
+          return json(202, {
+            runId: started.runId,
+            conversationId: started.conversationId,
+          });
+        return started.reason === "turn_too_large"
+          ? tooLarge(size)
+          : turnRefusal(started.reason);
+      },
+    ),
+
+    /** One run's state, and its reply as a draft. Nothing is stored. */
+    analysis: scoped<One & { runId: string }>(
+      false,
+      async (scope, _request, { signalId, runId }) => {
+        const found = await options.store().analysis(scope, signalId, runId);
+        if (!found) return failure(404, "not_found");
+        const { state, content, reply } = found;
+        return json(200, {
+          state,
+          ended: isTerminalRunState(state),
+          draft:
+            reply === null
+              ? null
+              : readAnalysis(runId, reply, content, options.chat.redact),
+        });
+      },
     ),
 
     insights: scoped(false, async (scope, request) => {

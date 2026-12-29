@@ -16,6 +16,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import {
   assessmentSchema,
   captureSchema,
@@ -31,6 +32,7 @@ import {
   type Evidence,
   type Scores,
 } from "./signal-rules.js";
+import type { RunState } from "./runs.js";
 import { isUuid } from "./project-scope.js";
 import { activeLinks } from "./opportunity-links.js";
 
@@ -48,13 +50,21 @@ const {
   signalAssessments,
   signalInsights,
   signalInsightClaims,
+  conversationBranches,
+  conversations,
+  messages,
+  runs,
 } = schema;
 
 export type SignalScope = { workspaceId: string; projectId: string };
 export type SignalState = "inbox" | "assessed" | "archived";
 
 export type SignalRejection =
-  "invalid_input" | "not_found" | "excerpt_not_found" | "evidence_required";
+  | "invalid_input"
+  | "not_found"
+  | "excerpt_not_found"
+  | "evidence_required"
+  | "run_not_from_signal";
 type Rejected = {
   status: "rejected";
   reason: SignalRejection | "stale" | "conflict";
@@ -74,6 +84,13 @@ const hasAssessment = (db: Database) =>
       .from(signalAssessments)
       .where(eq(signalAssessments.signalId, signals.id)),
   );
+
+/**
+ * Whether a version may contain a model's words: it, or an earlier one it may
+ * repeat, was accepted from a run. Versions are newest first.
+ */
+const fromModel = (versions: { sourceRunId: string | null }[], index: number) =>
+  versions.slice(index).some((version) => version.sourceRunId !== null);
 
 const inScope = (scope: SignalScope) =>
   and(
@@ -153,6 +170,38 @@ export function createSignalStore(db: Database) {
     return row ?? null;
   }
 
+  /** The first message of a conversation. */
+  const asked = alias(messages, "asked");
+
+  /** Runs of conversations started from the signal. */
+  const fromSignal = (scope: SignalScope, signalId: string) =>
+    and(
+      eq(conversations.signalId, signalId),
+      eq(runs.projectId, scope.projectId),
+    );
+
+  /** Whether a record may name the run as its source; null names none. */
+  async function mayName(
+    tx: Pick<Database, "select">,
+    scope: SignalScope,
+    signalId: string,
+    runId: string | null,
+  ) {
+    if (runId === null) return true;
+    const [run] = await tx
+      .select({ id: runs.id })
+      .from(runs)
+      .innerJoin(conversations, eq(conversations.id, runs.conversationId))
+      .where(
+        and(
+          fromSignal(scope, signalId),
+          eq(runs.id, runId),
+          eq(runs.state, "succeeded"),
+        ),
+      );
+    return run !== undefined;
+  }
+
   /** The claim's text position and rules, or why it is refused. */
   function checkClaim(
     content: string,
@@ -197,7 +246,7 @@ export function createSignalStore(db: Database) {
     }
     return [...claims].map(([id, versions]) => ({
       id,
-      versions: versions.map((row) => ({
+      versions: versions.map((row, index) => ({
         version: row.version,
         statement: row.statement,
         excerpt: row.excerpt,
@@ -207,6 +256,8 @@ export function createSignalStore(db: Database) {
         status: row.status,
         evidence: row.evidence as Evidence[],
         reason: row.reason,
+        sourceRunId: row.sourceRunId,
+        model: fromModel(versions, index),
         createdAt: row.createdAt.toISOString(),
       })),
     }));
@@ -237,6 +288,11 @@ export function createSignalStore(db: Database) {
         statement: row.statement,
         implications: row.implications,
         tags: row.tags,
+        sourceRunId: row.sourceRunId,
+        /** Its own text, or that of a claim shown with it. */
+        model:
+          row.sourceRunId !== null ||
+          linked.some((claim) => claim.versions[0]!.model),
         createdAt: row.createdAt.toISOString(),
         claims: linked.map((claim) => ({
           id: claim.id,
@@ -377,7 +433,7 @@ export function createSignalStore(db: Database) {
           createdAt: row.createdAt.toISOString(),
         },
         claims: await claimsOf([row.id]),
-        assessments: assessments.map((assessment) => {
+        assessments: assessments.map((assessment, index) => {
           const scores = assessment.scores as Scores;
           const weights = assessment.weights as Record<string, number>;
           return {
@@ -388,6 +444,8 @@ export function createSignalStore(db: Database) {
             scores,
             weights,
             ...weightedScore(scores, weights),
+            sourceRunId: assessment.sourceRunId,
+            model: fromModel(assessments, index),
             createdAt: assessment.createdAt.toISOString(),
           };
         }),
@@ -420,6 +478,8 @@ export function createSignalStore(db: Database) {
       return db.transaction(async (tx) => {
         const signal = await signalRow(tx, scope, signalId);
         if (!signal) return rejected("not_found");
+        if (!(await mayName(tx, scope, signalId, claim.sourceRunId)))
+          return rejected("run_not_from_signal");
         const checked = checkClaim(signal.content, claim);
         if (checked.status === "rejected") return checked;
         const [added] = await tx
@@ -444,6 +504,7 @@ export function createSignalStore(db: Database) {
             (first.excerpt ?? "") === claim.excerpt &&
             first.kind === claim.kind &&
             first.status === claim.status &&
+            first.sourceRunId === claim.sourceRunId &&
             isDeepStrictEqual(first.evidence, claim.evidence);
           return same
             ? { status: "saved" as const, id: claimId }
@@ -476,6 +537,8 @@ export function createSignalStore(db: Database) {
         // The lock orders corrections of one signal's claims.
         const signal = await signalRow(tx, scope, signalId, true);
         if (!signal || !isUuid(claimId)) return rejected("not_found");
+        if (!(await mayName(tx, scope, signalId, claim.sourceRunId)))
+          return rejected("run_not_from_signal");
         const [latest] = await tx
           .select({ version: signalClaimVersions.version })
           .from(signalClaimVersions)
@@ -517,6 +580,8 @@ export function createSignalStore(db: Database) {
         if (!(await signalRow(tx, scope, signalId, true))) {
           return rejected("not_found");
         }
+        if (!(await mayName(tx, scope, signalId, assessment.sourceRunId)))
+          return rejected("run_not_from_signal");
         const [latest] = await tx
           .select({ version: signalAssessments.version })
           .from(signalAssessments)
@@ -538,6 +603,7 @@ export function createSignalStore(db: Database) {
             next.verdict === assessment.verdict &&
             next.summary === assessment.summary &&
             next.limitations === assessment.limitations &&
+            next.sourceRunId === assessment.sourceRunId &&
             isDeepStrictEqual(next.scores, assessment.scores);
           return same
             ? { status: "saved" as const, version }
@@ -562,6 +628,8 @@ export function createSignalStore(db: Database) {
         if (!(await signalRow(tx, scope, signalId))) {
           return rejected("not_found");
         }
+        if (!(await mayName(tx, scope, signalId, insight.sourceRunId)))
+          return rejected("run_not_from_signal");
         if (claimIds.length > 0) {
           const [own] = await tx
             .select({ total: count() })
@@ -597,6 +665,7 @@ export function createSignalStore(db: Database) {
             kept &&
             kept.statement === insight.statement &&
             kept.implications === insight.implications &&
+            kept.sourceRunId === insight.sourceRunId &&
             isDeepStrictEqual(kept.tags, insight.tags) &&
             isDeepStrictEqual(
               links.map((link) => link.claimId).sort(),
@@ -613,6 +682,74 @@ export function createSignalStore(db: Database) {
         }
         return { status: "saved" as const, id };
       });
+    },
+
+    /**
+     * The newest runs that answer the request a conversation was started with.
+     * Later questions in it are ordinary chat.
+     */
+    async analyses(scope: SignalScope, id: string) {
+      if (!(await signalRow(db, scope, id))) return [];
+      const rows = await db
+        .select({
+          runId: runs.id,
+          conversationId: conversations.id,
+          state: runs.state,
+          providerId: runs.providerId,
+          createdAt: runs.createdAt,
+        })
+        .from(runs)
+        .innerJoin(conversations, eq(conversations.id, runs.conversationId))
+        .innerJoin(messages, eq(messages.id, runs.userMessageId))
+        .innerJoin(
+          conversationBranches,
+          and(
+            eq(conversationBranches.conversationId, conversations.id),
+            isNull(conversationBranches.parentMessageId),
+          ),
+        )
+        .innerJoin(
+          asked,
+          and(
+            eq(asked.branchId, conversationBranches.id),
+            eq(asked.position, 1),
+          ),
+        )
+        // Running it again repeats the message.
+        .where(and(fromSignal(scope, id), eq(messages.content, asked.content)))
+        .orderBy(desc(runs.createdAt), desc(runs.id))
+        .limit(SIGNAL_PAGE_SIZE);
+      return rows.map((row) => ({
+        ...row,
+        createdAt: row.createdAt.toISOString(),
+      }));
+    },
+
+    /** One of those runs, with its reply once it succeeded, or null. */
+    async analysis(
+      scope: SignalScope,
+      id: string,
+      runId: string,
+    ): Promise<{
+      state: RunState;
+      content: string;
+      reply: string | null;
+    } | null> {
+      const signal = await signalRow(db, scope, id);
+      if (!signal || !isUuid(runId)) return null;
+      const [row] = await db
+        .select({ state: runs.state, reply: messages.content })
+        .from(runs)
+        .innerJoin(conversations, eq(conversations.id, runs.conversationId))
+        .innerJoin(messages, eq(messages.id, runs.assistantMessageId))
+        .where(and(fromSignal(scope, id), eq(runs.id, runId)));
+      return row
+        ? {
+            state: row.state,
+            content: signal.content,
+            reply: row.state === "succeeded" ? row.reply : null,
+          }
+        : null;
     },
 
     /** The project's insights, newest first. */

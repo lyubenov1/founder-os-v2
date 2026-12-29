@@ -28,6 +28,14 @@ export function markdownBlock(value: string) {
   return `${fence}text\n${value}\n${fence}`;
 }
 
+/** The label of accepted model text, with the run if this very text has one. */
+const modelText = (item: { model: boolean; sourceRunId: string | null }) =>
+  item.model
+    ? [
+        `May contain a model's words.${item.sourceRunId ? ` Accepted from run ${item.sourceRunId}.` : ""}`,
+      ]
+    : [];
+
 export function signalMarkdown(
   detail: SignalDetail,
   linked: { name: string; role: string; insightId: string | null }[] = [],
@@ -56,6 +64,7 @@ export function signalMarkdown(
     for (const version of claim.versions) {
       add(
         `Version ${version.version}: ${version.kind}, ${version.status}`,
+        ...modelText(version),
         markdownBlock(version.statement),
       );
       if (version.excerpt) add("Excerpt:", markdownBlock(version.excerpt));
@@ -81,6 +90,7 @@ export function signalMarkdown(
   for (const assessment of assessments) {
     add(
       `### Version ${assessment.version}: ${assessment.verdict.replaceAll("_", " ")}`,
+      ...modelText(assessment),
       assessment.mean === null
         ? "Not scored."
         : `Weighted score ${assessment.mean} of 10, over ${assessment.coverage}% of the weight.`,
@@ -111,6 +121,7 @@ export function signalMarkdown(
   for (const insight of insights) {
     add(
       `### ${markdownInline(insight.statement)}`,
+      ...modelText(insight),
       `Claim support now: ${insight.support.replace("_", " ")}.`,
       "Implications:",
       markdownBlock(insight.implications),

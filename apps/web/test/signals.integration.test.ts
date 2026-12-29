@@ -9,7 +9,7 @@ import { createTestDatabase } from "@founderos/database/testing";
 import { createOwnerStore, localWebConfig } from "@founderos/security";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfHeader } from "../src/csrf";
-import { createSignalApi } from "../src/signals/api";
+import { createSignalApi, type SignalApiOptions } from "../src/signals/api";
 
 const config = localWebConfig({ FOUNDEROS_WEB_PORT: "3022" });
 let api: ReturnType<typeof createSignalApi>;
@@ -37,7 +37,7 @@ beforeAll(async () => {
   const session = await owners.redeemCode(await owners.issueCode());
   if (!session) throw new Error("Sign-in failed.");
   cookie = `${config.cookieName}=${session.token}`;
-  const workspace = { id: randomUUID() };
+  const workspace = { id: randomUUID(), dir: "/synthetic/workspace" };
   const projects = createProjectStore(db);
   const registered = await projects.registerWorkspace(workspace.id);
   if (registered.status !== "registered") throw new Error(registered.reason);
@@ -61,6 +61,8 @@ beforeAll(async () => {
     projects: () => projects,
     store: () => createSignalStore(db),
     workspace: () => Promise.resolve(workspace),
+    // Not reached: analyses have their own test file.
+    chat: {} as SignalApiOptions["chat"],
   });
 });
 

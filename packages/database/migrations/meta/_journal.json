@@ -127,6 +127,20 @@
       "when": 1798286603038,
       "tag": "0017_deny_incomplete_previews",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798567245729,
+      "tag": "0018_add_signal_sources",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798567246358,
+      "tag": "0019_guard_signal_sources",
+      "breakpoints": true
     }
   ]
 }

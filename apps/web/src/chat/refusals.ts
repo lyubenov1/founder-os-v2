@@ -14,6 +14,9 @@ const statusForConversationRejection = {
   constraint_required: 409,
   constraint_unavailable: 409,
   constraints_too_large: 409,
+  turn_too_large: 409,
+  context_changed: 409,
+  already_started: 409,
   document_unavailable: 409,
 } as const satisfies Record<ConversationRejection, number>;
 
@@ -23,6 +26,10 @@ const contextMessages: Partial<Record<ConversationRejection, string>> = {
     "A constraint document is not available, so no turn can start. Restore it or unmark it on the Documents page.",
   constraints_too_large:
     "The constraints are over the limit of 20 documents and 64 KiB. Unmark some on the Documents page.",
+  context_changed:
+    "The documents to include changed, so nothing was sent. Check the context, then send again.",
+  already_started:
+    "An earlier request was already started, with another provider or other documents. It is in the list; send again to start one with these.",
   document_unavailable:
     "A chosen document is no longer available. Check the context and send again.",
 };

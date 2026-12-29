@@ -1,4 +1,10 @@
-import type { Dimension, SignalDetail, SignalStore } from "@founderos/agents";
+import type {
+  AnalysisDraft,
+  Dimension,
+  RunState,
+  SignalDetail,
+  SignalStore,
+} from "@founderos/agents";
 import { documentErrorText } from "../documents/client";
 
 /* Browser types and labels for the signals API. Types only from the server. */
@@ -15,6 +21,26 @@ export type Detail = SignalDetail & {
 };
 export type Claim = Detail["claims"][number];
 export type Insight = Detail["insights"][number];
+
+/** What an analysis would send, and the runs started from the signal so far. */
+export type Analyses = {
+  request: { text: string; size: number; limit: number };
+  runs: Awaited<ReturnType<SignalStore["analyses"]>>;
+};
+export type Analysis = {
+  state: RunState;
+  ended: boolean;
+  draft: AnalysisDraft | null;
+};
+
+/** The label of a record that may hold accepted model text, or "". */
+export const modelText = (item: {
+  model: boolean;
+  sourceRunId: string | null;
+}) =>
+  item.model
+    ? `May contain a model’s words.${item.sourceRunId ? " Accepted from an analysis." : ""}`
+    : "";
 
 export const label = (value: string) => value.replaceAll("_", " ");
 
@@ -40,6 +66,8 @@ export function signalErrorText(code: string) {
     return "The excerpt does not occur in the original text. Copy it exactly.";
   if (code === "evidence_required")
     return "Add at least one evidence note, or leave the claim unverified.";
+  if (code === "run_not_from_signal")
+    return "That reply does not belong to this signal. Nothing was saved.";
   if (code === "conflict")
     return "This is already saved with different content. Nothing was changed.";
   if (code === "stale")

@@ -4,15 +4,19 @@ import { decodeUtf8, readRevision } from "@founderos/knowledge";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import {
   CONTEXT_MANIFEST_FORMAT,
+  MAX_CONTEXT_BYTES,
+  MAX_CONTEXT_DOCUMENTS,
   planContext,
   renderContextPrompt,
+  sameDocuments,
   type ContextCandidate,
+  type ContextItem,
   type ContextManifest,
   type ContextMark,
   type ContextOmission,
   type ContextRole,
 } from "./context-plan.js";
-import type { Tx } from "./conversations.js";
+import { MAX_PROMPT_CHARS, type Tx } from "./conversations.js";
 import { readable } from "./documents.js";
 import type { TerminationIntent } from "./runs.js";
 import { causeCode } from "./sql-state.js";
@@ -41,6 +45,10 @@ export type ContextRejection =
   | "constraint_required"
   | "constraint_unavailable"
   | "constraints_too_large"
+  /** A turn that must be sent whole does not fit. */
+  | "turn_too_large"
+  /** The documents are not the ones the owner was shown. */
+  | "context_changed"
   | "document_unavailable";
 
 export type BuiltManifest =
@@ -241,6 +249,34 @@ async function sessionManifests(
   return rows.map((row) => row.manifest as ContextManifest);
 }
 
+/** The text of a pinned revision, checked against its hash. */
+async function pinnedText(
+  source: Source,
+  workspaceDir: string,
+  projectId: string,
+  item: ContextItem,
+) {
+  const [revision] = await source
+    .select()
+    .from(documentRevisions)
+    .where(
+      and(
+        eq(documentRevisions.documentId, item.documentId),
+        eq(documentRevisions.seq, item.revision),
+      ),
+    );
+  const bytes = await readRevision(
+    workspaceDir,
+    item.role === "profile"
+      ? { kind: "owner" }
+      : { kind: "project", projectId },
+    revision!.gitObjectId,
+  );
+  if (createHash("sha256").update(bytes).digest("hex") !== item.sha256)
+    throw new Error("The revision does not match");
+  return decodeUtf8(bytes);
+}
+
 /** The pinned items that may not be read now, with why. */
 async function withdrawn(source: Source, given: readonly ContextManifest[]) {
   const found: ContextOutcome["withheld"] = [];
@@ -405,8 +441,22 @@ export function createContextStore(db: Database) {
       );
     },
 
-    /** The manifest of a new turn with the owner's choices for it. */
-    selection(choice: ContextSelection): BuildManifest {
+    /**
+     * The manifest of a new turn with the owner's choices for it. With `whole`,
+     * a turn that does not fit is refused instead of leaving documents out, and
+     * `whole.tooLarge` is told the size. A turn with other documents than the
+     * owner was shown is refused too.
+     */
+    selection(
+      choice: ContextSelection,
+      whole?: {
+        prompt: string;
+        workspaceDir: string;
+        /** The documents the owner was shown. */
+        documents: string[];
+        tooLarge: (message: string) => void;
+      },
+    ): BuildManifest {
       return async (tx, scope) => {
         const { workspaceId, projectId } = scope;
         await holdSettings(tx, projectId);
@@ -465,9 +515,45 @@ export function createContextStore(db: Database) {
           added.push(documentId);
           offer(documentId, "reference", found.title);
         }
+        if (
+          whole &&
+          !sameDocuments(
+            whole.documents,
+            candidates.map((item) => item.documentId),
+          )
+        )
+          return { status: "rejected", reason: "context_changed" };
         const plan = planContext(candidates);
+        if (whole && (plan.status !== "planned" || plan.omitted.length > 0)) {
+          const bytes = candidates.reduce((sum, item) => sum + item.size, 0);
+          whole.tooLarge(
+            `The documents are ${candidates.length} with ${bytes} bytes; a turn carries at most ${MAX_CONTEXT_DOCUMENTS} with ${MAX_CONTEXT_BYTES} bytes.`,
+          );
+          return { status: "rejected", reason: "turn_too_large" };
+        }
         if (plan.status !== "planned")
           return { status: "rejected", reason: plan.status };
+        if (whole) {
+          const read: { role: ContextRole; title: string; text: string }[] = [];
+          for (const item of plan.items) {
+            const text = await pinnedText(
+              tx,
+              whole.workspaceDir,
+              projectId,
+              item,
+            ).catch(() => null);
+            if (text === null)
+              return { status: "rejected", reason: "document_unavailable" };
+            read.push({ role: item.role, title: item.title, text });
+          }
+          const size = renderContextPrompt(read, whole.prompt).length;
+          if (size > MAX_PROMPT_CHARS) {
+            whole.tooLarge(
+              `The request with its documents is ${size} characters; the limit is ${MAX_PROMPT_CHARS}.`,
+            );
+            return { status: "rejected", reason: "turn_too_large" };
+          }
+        }
         return {
           status: "built",
           manifest: {
@@ -719,29 +805,12 @@ export async function assembleContext(
     let reason = await unavailability(db, workspaceId, projectId, item);
     if (!reason) {
       try {
-        const [revision] = await db
-          .select()
-          .from(documentRevisions)
-          .where(
-            and(
-              eq(documentRevisions.documentId, item.documentId),
-              eq(documentRevisions.seq, item.revision),
-            ),
-          );
-        const bytes = await readRevision(
-          input.workspaceDir!,
-          item.role === "profile"
-            ? { kind: "owner" }
-            : { kind: "project", projectId },
-          revision!.gitObjectId,
-        );
-        if (createHash("sha256").update(bytes).digest("hex") !== item.sha256)
-          throw new Error("The revision does not match");
+        const text = await pinnedText(db, input.workspaceDir!, projectId, item);
         read.push({
           documentId: item.documentId,
           role: item.role,
           title: item.title,
-          text: decodeUtf8(bytes),
+          text,
         });
         await input.onRead?.(item.documentId);
       } catch (error) {
@@ -794,7 +863,7 @@ export async function assembleContext(
   }
   outcome.sent = read.map((item) => item.documentId);
   const prompt = renderContextPrompt(read, input.prompt, input.hasHistory);
-  const tooLarge = prompt.length > 256 * 1024;
+  const tooLarge = prompt.length > MAX_PROMPT_CHARS;
   // Nothing is sent when the run is refused.
   if (blocked || tooLarge) outcome.sent = [];
   if (blocked)

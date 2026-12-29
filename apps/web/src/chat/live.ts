@@ -20,7 +20,7 @@ import { createQueueClient } from "@founderos/worker/queue";
 import { ensureRunQueue, runEnqueuer } from "@founderos/worker/runs";
 import { webDatabase, webOwnerStore } from "../live-auth";
 import { webWorkspace } from "../web-workspace";
-import { createChatApi } from "./api";
+import { createChatApi, type ChatApiOptions } from "./api";
 import { createRedactor, sensitiveRoots } from "./projection";
 
 let conversations: ConversationStore | undefined;
@@ -44,7 +44,8 @@ function webEnqueuer() {
   return enqueuer;
 }
 
-export const chatApi = createChatApi({
+/** Also used where a page other than the chat starts a turn. */
+export const chatOptions: ChatApiOptions = {
   config: localWebConfig(),
   owners: webOwnerStore,
   conversations: () =>
@@ -59,7 +60,9 @@ export const chatApi = createChatApi({
   fixtureEnabled: fixtureProviderEnabled(),
   liveProvidersEnabled: liveProvidersEnabled(),
   redact: createRedactor(sensitiveRoots()),
-});
+};
+
+export const chatApi = createChatApi(chatOptions);
 
 // Open event streams would keep a stopping server waiting until their runs end.
 // Development reloads evaluate this module again, so the listeners are added once.

@@ -125,28 +125,8 @@ export function useContextChoice({
   return { settings: loaded?.settings ?? null, error, ...shown, confirm };
 }
 
-/** What the next turn includes, and the owner's changes for that turn only. */
-export function ContextPicker({
-  settings,
-  error,
-  choice,
-  locked,
-  onChange,
-  onToggle,
-}: {
-  settings: ContextSettings | null;
-  error: string;
-  choice: ContextChoice;
-  /** A message is being prepared with this choice, so it must not change. */
-  locked: boolean;
-  onChange: (update: (choice: ContextChoice) => ContextChoice) => void;
-  /** The list was opened or closed. */
-  onToggle: () => void;
-}) {
-  const [filter, setFilter] = useState("");
-  if (error) return <p className="sent-history">Context: {error}</p>;
-  if (!settings) return <p className="sent-history">Loading context…</p>;
-
+/** The documents of the settings, those always offered, and what is included. */
+function planned(settings: ContextSettings, choice: ContextChoice) {
   const byId = new Map(
     [
       ...settings.documents,
@@ -173,6 +153,41 @@ export function ContextPicker({
       .filter((d) => choice.add.includes(d.documentId))
       .map((d) => byId.get(d.documentId)),
   ].filter((d) => d !== undefined);
+  return { byId, standing, others, included };
+}
+
+/** The IDs of the documents the picker shows as included. */
+export const includedDocuments = (
+  settings: ContextSettings,
+  choice: ContextChoice,
+) => planned(settings, choice).included.map((d) => d.documentId);
+
+/** What the next turn includes, and the owner's changes for that turn only. */
+export function ContextPicker({
+  settings,
+  error,
+  choice,
+  locked,
+  overLimit = "what does not fit is left out, and constraints that do not fit stop the turn.",
+  onChange,
+  onToggle,
+}: {
+  settings: ContextSettings | null;
+  error: string;
+  choice: ContextChoice;
+  /** A message is being prepared with this choice, so it must not change. */
+  locked: boolean;
+  /** What happens when the documents do not fit. */
+  overLimit?: string;
+  onChange: (update: (choice: ContextChoice) => ContextChoice) => void;
+  /** The list was opened or closed. */
+  onToggle: () => void;
+}) {
+  const [filter, setFilter] = useState("");
+  if (error) return <p className="sent-history">Context: {error}</p>;
+  if (!settings) return <p className="sent-history">Loading context…</p>;
+
+  const { byId, standing, others, included } = planned(settings, choice);
   const bytes = included.reduce((sum, d) => sum + d.size, 0);
   const over =
     included.length > settings.limits.documents ||
@@ -226,8 +241,7 @@ export function ContextPicker({
       {over && (
         <p role="alert">
           Over the limit of {settings.limits.documents} documents and{" "}
-          {sizeText(settings.limits.bytes)}: what does not fit is left out, and
-          constraints that do not fit stop the turn.
+          {sizeText(settings.limits.bytes)}: {overLimit}
         </p>
       )}
       {others.length > 0 && (

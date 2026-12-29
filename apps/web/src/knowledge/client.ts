@@ -12,8 +12,8 @@ export type ProposalSourceText = {
   text: string;
   author: "model" | "owner";
   label: string;
+  outside: boolean;
   /** Records only. */
-  outside?: boolean;
   sha256?: string;
 };
 

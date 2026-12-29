@@ -35,6 +35,10 @@ export type RecordText = {
   label: string;
   /** Rests on a captured signal whose claims are not all supported. */
   outside: boolean;
+  /** May contain a model's words the owner accepted. */
+  model: boolean;
+  /** The run it was accepted from, if one. */
+  runId: string | null;
   sha256: string;
   /** The page of the record, without the project. */
   href: string;
@@ -67,6 +71,8 @@ export function createRecordReader(db: Database, workspaceId: string) {
     return {
       label: `Insight from ${found.signal.title || "an untitled signal"}`,
       outside: item.support !== "supported",
+      model: item.model,
+      runId: item.sourceRunId,
       href: `/signals/${row.signalId}`,
       text: paragraphs([
         `## Insight: ${markdownInline(item.statement)}`,
@@ -86,6 +92,8 @@ export function createRecordReader(db: Database, workspaceId: string) {
     return {
       label: `Decision ${seq} on ${found.name}`,
       outside: false,
+      model: false,
+      runId: null,
       href: `/opportunities/${id}`,
       text: paragraphs([
         `## Decision: ${markdownInline(found.name)}`,
@@ -127,6 +135,8 @@ export function createRecordReader(db: Database, workspaceId: string) {
     return {
       label: `Experiment on ${found.name}`,
       outside: false,
+      model: false,
+      runId: null,
       href: `/opportunities/${row.opportunityId}`,
       text: paragraphs([
         `## Experiment: ${markdownInline(found.name)}`,

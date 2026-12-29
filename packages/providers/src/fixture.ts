@@ -73,6 +73,8 @@ export type FixtureStep =
 
 export type FixtureScript = {
   readonly steps: readonly FixtureStep[];
+  /** Also played for a longer message that contains its name. */
+  readonly embedded?: boolean;
   /** Side effects reported when the run is cancelled. Defaults to `none`. */
   readonly cancelSideEffects?: z.infer<typeof sideEffectsSchema>;
 };
@@ -101,7 +103,7 @@ export type FixtureApprovalHooks = {
 };
 
 export type FixtureProviderOptions = {
-  /** Scripts by name. A run plays the script named by its prompt. */
+  /** Scripts by name. A run plays the script its prompt names. */
   readonly scripts: Readonly<Record<string, FixtureScript>>;
   /** Clock for event timestamps. Defaults to the system clock. */
   readonly now?: () => Date;
@@ -370,7 +372,9 @@ export function createFixtureProvider(
       : request.prompt;
     const script = Object.hasOwn(options.scripts, name)
       ? options.scripts[name]
-      : undefined;
+      : Object.entries(options.scripts).find(
+          ([key, { embedded }]) => embedded && name.includes(key),
+        )?.[1];
     if (!script) {
       return {
         status: "rejected",

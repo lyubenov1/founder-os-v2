@@ -1,4 +1,9 @@
-import { label, supportLabels, type Insight } from "../../src/signals/client";
+import {
+  label,
+  modelText,
+  supportLabels,
+  type Insight,
+} from "../../src/signals/client";
 import { LinkedOpportunities, type useLinks } from "./linked-opportunities";
 
 export function InsightItem({
@@ -14,6 +19,7 @@ export function InsightItem({
     <>
       <strong className="signal-text">{insight.statement}</strong>{" "}
       <span className="status-badge">{supportLabels[insight.support]}</span>
+      {modelText(insight) && <p>{modelText(insight)}</p>}
       <p className="signal-text">{insight.implications}</p>
       <p>
         <a

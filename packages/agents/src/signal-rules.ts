@@ -4,6 +4,7 @@ import { z } from "zod";
 
 export const MAX_SIGNAL_BYTES = 200 * 1024;
 export const SIGNAL_PAGE_SIZE = 20;
+export const MAX_EXCERPT = 4000;
 
 export const CLAIM_KINDS = [
   "fact",
@@ -101,14 +102,17 @@ export function claimSupport(statuses: CheckStatus[]) {
 const stored = z
   .string()
   .refine((value) => !value.includes("\0") && !/\p{Surrogate}/u.test(value));
-const line = (max: number) => stored.pipe(z.string().trim().max(max));
-const required = (max: number) =>
+export const line = (max: number) => stored.pipe(z.string().trim().max(max));
+export const required = (max: number) =>
   stored.pipe(z.string().trim().min(1).max(max));
 const url = z.string().trim().max(2048).refine(isSourceUrl);
 const optionalUrl = z.union([z.literal(""), url]).default("");
 
 /** Made by the sender, so a repeated request records one entry. */
 const sentId = z.uuid().transform((id) => id.toLowerCase());
+
+/** The run whose reply the owner accepts this from, if any. */
+const sourceRunId = sentId.nullable().default(null);
 
 export const captureSchema = z.strictObject({
   // Kept exactly as given: it is the original.
@@ -133,7 +137,7 @@ export const captureSchema = z.strictObject({
 const claimFields = z.strictObject({
   statement: required(2000),
   /** Not trimmed: it must occur in the original as given. */
-  excerpt: stored.pipe(z.string().max(4000)).default(""),
+  excerpt: stored.pipe(z.string().max(MAX_EXCERPT)).default(""),
   kind: z.enum(CLAIM_KINDS),
   status: z.enum(CHECK_STATUSES).default("unverified"),
   evidence: z
@@ -146,15 +150,25 @@ const claimFields = z.strictObject({
     )
     .max(20)
     .default([]),
+  sourceRunId,
 });
-export const claimSchema = claimFields.extend({ id: sentId });
+/** What a model says is never a check; the owner checks it in a correction. */
+const uncheckedFromRun = (claim: {
+  sourceRunId: string | null;
+  status: CheckStatus;
+}) => claim.sourceRunId === null || claim.status === "unverified";
+export const claimSchema = claimFields
+  .extend({ id: sentId })
+  .refine(uncheckedFromRun);
 export type Evidence = z.output<typeof claimSchema>["evidence"][number];
 
-export const correctionSchema = claimFields.extend({
-  /** The version the owner corrected. */
-  expectedVersion: z.number().int().min(1),
-  reason: required(1000),
-});
+export const correctionSchema = claimFields
+  .extend({
+    /** The version the owner corrected. */
+    expectedVersion: z.number().int().min(1),
+    reason: required(1000),
+  })
+  .refine(uncheckedFromRun);
 
 const score = z.strictObject({
   score: z.number().int().min(0).max(10),
@@ -176,12 +190,14 @@ export const assessmentSchema = z.strictObject({
       intellectualHonesty: score.optional(),
     })
     .default({}),
+  sourceRunId,
 });
 
 export const insightSchema = z.strictObject({
   id: sentId,
   statement: required(2000),
   implications: required(4000),
+  sourceRunId,
   tags: z
     .array(required(40))
     .max(10)

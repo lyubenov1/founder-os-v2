@@ -18,7 +18,9 @@ import {
  * It is registered only when FOUNDEROS_FIXTURE_PROVIDER=1, in both
  * the web app and the worker. It replays scripted streams, never contacts a
  * provider and reads no credentials. A turn plays the script its message
- * names; any other message fails with a typed error.
+ * names; any other message fails with a typed error. The analysis scripts are
+ * also played when the message only contains their name, as the request made
+ * from a signal does; their replies are scripted, not an assessment.
  */
 
 export const fixtureProviderFlag = "FOUNDEROS_FIXTURE_PROVIDER";
@@ -90,6 +92,62 @@ const markdownText = [
   "<script>alert(1)</script>",
 ].join("\n\n");
 
+/** What a signal must say for every excerpt but one of this reply to be in it. */
+const analysisText = JSON.stringify({
+  summary: "Scripted test reply: a post that sells a course.",
+  verdict: "promotional",
+  scores: [
+    { dimension: "evidenceQuality", value: 2, rationale: "No numbers given." },
+    { dimension: "novelty", value: null, rationale: "Cannot be judged." },
+  ],
+  claims: [
+    {
+      text: "Revenue doubled in a week",
+      kind: "fact",
+      // A reply cannot make a claim count as checked.
+      status: "supported",
+      excerpt: "doubled revenue",
+      limitations: "The post shows no accounts.",
+    },
+    {
+      text: "Everyone can do it",
+      kind: "promotion",
+      status: "unverified",
+      excerpt: "words the post does not have",
+      limitations: "",
+    },
+  ],
+  insights: [
+    {
+      statement: "Treat the post as marketing",
+      sources: [1],
+      implications: "Ask for numbers before acting.",
+    },
+  ],
+  opportunities: [
+    {
+      customer: "Small shops",
+      problem: "Cannot tell advice from advertising",
+      proposedSolution: "A checklist for such posts",
+      assumptions: ["Shops read such posts"],
+    },
+  ],
+  actions: ["Ask the author for accounts"],
+  limitations: ["Only the post itself was read"],
+});
+
+/** A scripted reply to a request made from a signal. */
+function analysisScript(text: string): FixtureScript {
+  return {
+    embedded: true,
+    steps: [
+      { kind: "emit", event: started },
+      { kind: "emit", event: completed("m1", text) },
+      { kind: "emit", event: done },
+    ],
+  };
+}
+
 const listPreview = {
   kind: "command" as const,
   command: "ls",
@@ -139,6 +197,16 @@ export const fixtureScripts: Readonly<Record<string, FixtureScript>> = {
       { kind: "emit", event: done },
     ],
   },
+  /** Scripted test replies to an analysis request: good, not JSON, cut off. */
+  "fixture:analysis-good": analysisScript(
+    `\`\`\`json\n${analysisText}\n\`\`\``,
+  ),
+  "fixture:analysis-malformed": analysisScript(
+    "Scripted test reply: this is prose, not the shape that was asked for.",
+  ),
+  "fixture:analysis-partial": analysisScript(
+    analysisText.slice(0, analysisText.indexOf('"insights"')),
+  ),
   /** Writes a Codex-home path split across two deltas, for redaction tests. */
   "fixture:paths": {
     steps: [

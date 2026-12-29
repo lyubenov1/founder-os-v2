@@ -97,7 +97,7 @@ export function planContext(
  * never start a section of its own. The two line separators JSON leaves as
  * they are get escaped too.
  */
-function quoted(value: unknown) {
+export function quotedJson(value: unknown) {
   return JSON.stringify(value).replace(
     /[\u2028\u2029]/g,
     (c) => `\\u${c.charCodeAt(0).toString(16)}`,
@@ -125,7 +125,7 @@ export function renderContextPrompt(
   const blocks = sections.map(({ heading, roles }) => {
     const lines = documents
       .filter((document) => roles.includes(document.role))
-      .map(({ title, text }) => quoted({ title, text }));
+      .map(({ title, text }) => quotedJson({ title, text }));
     return `## ${heading}\n${lines.length === 0 ? "(none)" : lines.join("\n")}`;
   });
   return [
@@ -135,3 +135,7 @@ export function renderContextPrompt(
     hasHistory ? message : `## Owner's message\n${message}`,
   ].join("\n\n");
 }
+
+/** Whether both name the same documents, in any order. */
+export const sameDocuments = (a: string[], b: string[]) =>
+  a.every((id) => b.includes(id)) && b.every((id) => a.includes(id));

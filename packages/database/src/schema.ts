@@ -121,12 +121,26 @@ export const conversations = pgTable(
     projectId: uuid("project_id").references(() => projects.id, {
       onDelete: "restrict",
     }),
+    /** The signal it was started from, of the same project. Never changes. */
+    signalId: uuid("signal_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
   },
-  (table) => [
+  (table): PgTableExtraConfigValue[] => [
     check("conversations_title_length", sql`char_length(${table.title}) >= 1`),
+    foreignKey({
+      name: "conversations_signal_fk",
+      columns: [table.signalId, table.projectId],
+      foreignColumns: [signals.id, signals.projectId],
+    }).onDelete("restrict"),
+    check(
+      "conversations_signal_project",
+      sql`${table.signalId} IS NULL OR ${table.projectId} IS NOT NULL`,
+    ),
+    index("conversations_signal_idx")
+      .on(table.signalId)
+      .where(sql`${table.signalId} IS NOT NULL`),
   ],
 );
 
@@ -926,6 +940,10 @@ export const signalClaimVersions = pgTable(
     evidence: jsonb().notNull(),
     /** Why the earlier version was corrected. */
     reason: text(),
+    /** The run whose reply the owner accepted this from. */
+    sourceRunId: uuid("source_run_id").references(() => runs.id, {
+      onDelete: "restrict",
+    }),
     createdAt: createdAt(),
   },
   (table) => [
@@ -944,6 +962,11 @@ export const signalClaimVersions = pgTable(
     check(
       "signal_claim_versions_excerpt",
       sql`(${table.excerpt} IS NULL) = (${table.excerptStart} IS NULL) AND (${table.excerpt} IS NULL) = (${table.excerptEnd} IS NULL)`,
+    ),
+    // A model's word never counts as a check.
+    check(
+      "signal_claim_versions_source_run",
+      sql`${table.sourceRunId} IS NULL OR ${table.status} = 'unverified'`,
     ),
     check(
       "signal_claim_versions_evidence",
@@ -964,6 +987,10 @@ export const signalAssessments = pgTable(
     limitations: text().notNull(),
     scores: jsonb().notNull(),
     weights: jsonb().notNull(),
+    /** The run whose reply the owner accepted this from. */
+    sourceRunId: uuid("source_run_id").references(() => runs.id, {
+      onDelete: "restrict",
+    }),
     createdAt: createdAt(),
   },
   (table) => [
@@ -982,6 +1009,10 @@ export const signalInsights = pgTable(
     statement: text().notNull(),
     implications: text().notNull(),
     tags: text().array().notNull(),
+    /** The run whose reply the owner accepted this from. */
+    sourceRunId: uuid("source_run_id").references(() => runs.id, {
+      onDelete: "restrict",
+    }),
     createdAt: createdAt(),
   },
   (table) => [

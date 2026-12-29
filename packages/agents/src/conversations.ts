@@ -6,6 +6,7 @@ import {
   providerIdSchema,
 } from "@founderos/providers";
 import type { BuildManifest, ContextRejection } from "./context.js";
+import { sameDocuments, type ContextManifest } from "./context-plan.js";
 import { inProject } from "./project-scope.js";
 import { liveRunsBlocked, lockWorkspace } from "./projects.js";
 import { and, asc, desc, eq, gt, isNull, lte, max, sql } from "drizzle-orm";
@@ -23,8 +24,14 @@ import { z } from "zod";
  * turn starts, so turns queued behind a running one keep their order.
  */
 
-const { conversations, conversationBranches, messages, runs, projects } =
-  schema;
+const {
+  conversations,
+  conversationBranches,
+  messages,
+  runs,
+  projects,
+  signals,
+} = schema;
 
 export type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -81,6 +88,9 @@ const executionSchema = agentRequestSchema.pick({
 export const MAX_HISTORY_MESSAGES = 50;
 export const MAX_HISTORY_BYTES = 64 * 1024;
 
+/** The longest prompt a provider is given, in UTF-16 units. */
+export const MAX_PROMPT_CHARS = 256 * 1024;
+
 const historyIdsSchema = z.array(z.uuid()).max(MAX_HISTORY_MESSAGES);
 
 /** What a run row stores in `execution`: the spec plus the owner's history selection. */
@@ -117,10 +127,7 @@ export type RunSpec = z.infer<typeof runSpecSchema>;
 export const startTurnInputSchema = z.strictObject({
   branchId: uuidSchema,
   /** The user's message, also the run's prompt. */
-  content: z
-    .string()
-    .min(1)
-    .max(256 * 1024),
+  content: z.string().min(1).max(MAX_PROMPT_CHARS),
   run: runSpecSchema,
   /** The project the owner is working in; the conversation must be in it. */
   projectId: uuidSchema.optional(),
@@ -150,6 +157,8 @@ export type ConversationRejection =
   | "invalid_history"
   | "history_too_large"
   | "live_isolation_unverified"
+  /** The ID already started a turn with other choices. */
+  | "already_started"
   | ContextRejection;
 
 export type ConversationRejected = {
@@ -203,6 +212,13 @@ const FINAL_STATUSES: readonly MessageStatus[] = [
   "cancelled",
   "interrupted",
 ];
+
+/** Undoes the transaction of a turn that is refused. */
+class TurnRefused extends Error {
+  constructor(readonly reason: ConversationRejection) {
+    super(reason);
+  }
+}
 
 /** Thread key of a branch: one branch maps to one native thread. */
 export function branchThreadKey(branchId: string) {
@@ -285,6 +301,164 @@ export function createConversationStore(db: Database) {
     return transcript;
   }
 
+  /** Adds a conversation with its root branch, or null if the ID is used. */
+  async function addConversation(
+    tx: Tx,
+    values: {
+      id: string;
+      title: string;
+      projectId: string;
+      signalId?: string;
+    },
+  ) {
+    const [conversation] = await tx
+      .insert(conversations)
+      .values(values)
+      .onConflictDoNothing({ target: conversations.id })
+      .returning();
+    if (!conversation) return null;
+    const [branch] = await tx
+      .insert(conversationBranches)
+      .values({
+        id: randomUUID(),
+        conversationId: conversation.id,
+        parentMessageId: null,
+      })
+      .returning();
+    return { conversation, branch: branch! };
+  }
+
+  /** Stores a turn in the caller's transaction; see `startTurn`. */
+  async function addTurn(
+    tx: Tx,
+    input: StartTurnInput,
+    enqueue: EnqueueRun,
+    buildManifest?: BuildManifest,
+  ) {
+    const { branchId, content, run, projectId } = input;
+    const history = [...new Set(input.historyMessageIds ?? [])];
+    // The branch lock serializes positions within the branch.
+    const [branch] = await tx
+      .select()
+      .from(conversationBranches)
+      .where(eq(conversationBranches.id, branchId))
+      .for("update");
+    if (!branch) return { status: "rejected", reason: "not_found" } as const;
+    const [scope] = await tx
+      .select({
+        projectId: projects.id,
+        workspaceId: projects.workspaceId,
+      })
+      .from(conversations)
+      .innerJoin(projects, eq(projects.id, conversations.projectId))
+      .where(eq(conversations.id, branch.conversationId));
+    if (projectId !== undefined && scope?.projectId !== projectId)
+      return { status: "rejected", reason: "not_found" } as const;
+    if (!scope || run.execution.workspaceId.toLowerCase() !== scope.workspaceId)
+      return { status: "rejected", reason: "scope_conflict" } as const;
+    if (
+      run.providerId !== "fixture" &&
+      (await lockWorkspace(tx, scope.workspaceId)) &&
+      (await liveRunsBlocked(tx, scope.workspaceId))
+    ) {
+      return {
+        status: "rejected",
+        reason: "live_isolation_unverified",
+      } as const;
+    }
+    if (history.length > 0) {
+      const selected = ((await transcriptRows(tx, branch.id)) ?? []).filter(
+        (message) =>
+          message.status === "completed" && history.includes(message.id),
+      );
+      const entries = selected.map(historyEntry);
+      if (selected.length !== history.length) {
+        return { status: "rejected", reason: "invalid_history" } as const;
+      }
+      if (
+        history.length > MAX_HISTORY_MESSAGES ||
+        Buffer.byteLength(entries.join(",")) > MAX_HISTORY_BYTES ||
+        promptWithHistory(entries, content).length > MAX_PROMPT_CHARS
+      ) {
+        return { status: "rejected", reason: "history_too_large" } as const;
+      }
+    }
+    const built = await buildManifest?.(tx, {
+      workspaceId: scope.workspaceId,
+      projectId: scope.projectId,
+      historyMessageIds: history,
+    });
+    if (built?.status === "rejected")
+      return { status: "rejected", reason: built.reason } as const;
+    const manifestId = built ? randomUUID() : undefined;
+    const position = (await lastPosition(tx, branch)) + 1;
+    const common = {
+      conversationId: branch.conversationId,
+      branchId: branch.id,
+    };
+    const [userMessage] = await tx
+      .insert(messages)
+      .values({
+        ...common,
+        id: randomUUID(),
+        position,
+        role: "user",
+        status: "completed",
+        content,
+        completedAt: sql`now()`,
+      })
+      .returning();
+    const [assistantMessage] = await tx
+      .insert(messages)
+      .values({
+        ...common,
+        id: randomUUID(),
+        position: position + 1,
+        role: "assistant",
+        status: "pending",
+        content: "",
+      })
+      .returning();
+    const runId = randomUUID();
+    await tx.insert(runs).values({
+      id: runId,
+      kind: "chat",
+      projectId: scope.projectId,
+      ...common,
+      userMessageId: userMessage!.id,
+      assistantMessageId: assistantMessage!.id,
+      parentRunId: run.parentRunId ?? null,
+      providerId: run.providerId,
+      modelId: run.modelId ?? null,
+      billingMode: run.billingMode,
+      contractVersion: CONTRACT_VERSION,
+      agentVersionId: run.agentVersionId,
+      skillVersionIds: run.skillVersionIds,
+      policyVersionId: run.policyVersionId,
+      contextManifestId: manifestId ?? run.contextManifestId,
+      execution:
+        history.length > 0
+          ? { ...run.execution, historyMessageIds: history }
+          : run.execution,
+    });
+    if (built) {
+      await tx
+        .insert(schema.runContextManifests)
+        .values({ id: manifestId!, runId, manifest: built.manifest });
+    }
+    await tx
+      .update(conversations)
+      .set({ updatedAt: sql`now()` })
+      .where(eq(conversations.id, branch.conversationId));
+    await enqueue(tx, { runId, threadKey: branchThreadKey(branch.id) });
+    return {
+      status: "started" as const,
+      userMessage: toMessage(userMessage!),
+      assistantMessage: toMessage(assistantMessage!),
+      runId,
+    };
+  }
+
   return {
     /** Creates a conversation in a project, with its root branch. */
     async createConversation(input: {
@@ -305,26 +479,15 @@ export function createConversationStore(db: Database) {
           .where(eq(projects.id, projectId.data));
         if (!project)
           return { status: "rejected", reason: "not_found" } as const;
-        const [conversation] = await tx
-          .insert(conversations)
-          .values({
-            id: randomUUID(),
-            title: title.data,
-            projectId: project.id,
-          })
-          .returning();
-        const [branch] = await tx
-          .insert(conversationBranches)
-          .values({
-            id: randomUUID(),
-            conversationId: conversation!.id,
-            parentMessageId: null,
-          })
-          .returning();
+        const { conversation, branch } = (await addConversation(tx, {
+          id: randomUUID(),
+          title: title.data,
+          projectId: project.id,
+        }))!;
         return {
           status: "created" as const,
-          conversation: toConversation(conversation!),
-          branch: toBranch(branch!),
+          conversation: toConversation(conversation),
+          branch: toBranch(branch),
         };
       });
     },
@@ -514,134 +677,118 @@ export function createConversationStore(db: Database) {
       const parsed = startTurnInputSchema.safeParse(input);
       if (!parsed.success)
         return { status: "rejected", reason: "invalid_input" };
-      const { branchId, content, run, projectId } = parsed.data;
-      const history = [...new Set(parsed.data.historyMessageIds ?? [])];
-      return db.transaction(async (tx) => {
-        // The branch lock serializes positions within the branch.
-        const [branch] = await tx
-          .select()
-          .from(conversationBranches)
-          .where(eq(conversationBranches.id, branchId))
-          .for("update");
-        if (!branch)
-          return { status: "rejected", reason: "not_found" } as const;
-        const [scope] = await tx
-          .select({
-            projectId: projects.id,
-            workspaceId: projects.workspaceId,
-          })
-          .from(conversations)
-          .innerJoin(projects, eq(projects.id, conversations.projectId))
-          .where(eq(conversations.id, branch.conversationId));
-        if (projectId !== undefined && scope?.projectId !== projectId)
-          return { status: "rejected", reason: "not_found" } as const;
-        if (
-          !scope ||
-          run.execution.workspaceId.toLowerCase() !== scope.workspaceId
-        )
-          return { status: "rejected", reason: "scope_conflict" } as const;
-        if (
-          run.providerId !== "fixture" &&
-          (await lockWorkspace(tx, scope.workspaceId)) &&
-          (await liveRunsBlocked(tx, scope.workspaceId))
-        ) {
+      return db.transaction((tx) =>
+        addTurn(tx, parsed.data, enqueue, buildManifest),
+      );
+    },
+
+    /**
+     * Starts a conversation from a signal with its first turn, or stores
+     * nothing. The sender makes the ID, so a repeated request starts one run.
+     */
+    async startFromSignal(
+      input: {
+        id: string;
+        signalId: string;
+        projectId: string;
+        title: string;
+        content: string;
+        /** The documents the owner chose to send with it. */
+        documents: string[];
+        /** The run of the new branch. */
+        run: (branchId: string) => RunSpec;
+      },
+      enqueue: EnqueueRun,
+      buildManifest: BuildManifest,
+    ): Promise<
+      | { status: "started"; conversationId: string; runId: string }
+      | ConversationRejected
+    > {
+      const { id, signalId, projectId } = input;
+      const title = conversationTitleSchema.safeParse(input.title);
+      if (
+        !title.success ||
+        ![id, signalId, projectId].every((v) => uuidSchema.safeParse(v).success)
+      )
+        return { status: "rejected", reason: "invalid_input" };
+      try {
+        return await db.transaction(async (tx) => {
+          const [signal] = await tx
+            .select({ id: signals.id })
+            .from(signals)
+            .where(
+              and(eq(signals.id, signalId), eq(signals.projectId, projectId)),
+            );
+          if (!signal) throw new TurnRefused("not_found");
+          const added = await addConversation(tx, {
+            id,
+            title: title.data,
+            projectId,
+            signalId,
+          });
+          if (!added) {
+            const [first] = await tx
+              .select({
+                runId: runs.id,
+                branchId: runs.branchId,
+                providerId: runs.providerId,
+                manifest: schema.runContextManifests.manifest,
+              })
+              .from(runs)
+              .innerJoin(
+                schema.runContextManifests,
+                eq(schema.runContextManifests.runId, runs.id),
+              )
+              .innerJoin(
+                conversations,
+                eq(conversations.id, runs.conversationId),
+              )
+              .where(
+                and(
+                  eq(conversations.id, id),
+                  eq(conversations.signalId, signalId),
+                ),
+              )
+              .orderBy(asc(runs.createdAt))
+              .limit(1);
+            if (!first) throw new TurnRefused("invalid_input");
+            const { items } = first.manifest as ContextManifest;
+            if (
+              first.providerId !== input.run(first.branchId!).providerId ||
+              !sameDocuments(
+                input.documents,
+                items.map((item) => item.documentId),
+              )
+            )
+              throw new TurnRefused("already_started");
+            return {
+              status: "started" as const,
+              conversationId: id,
+              runId: first.runId,
+            };
+          }
+          const turn = startTurnInputSchema.safeParse({
+            branchId: added.branch.id,
+            content: input.content,
+            projectId,
+            run: input.run(added.branch.id),
+          });
+          if (!turn.success) throw new TurnRefused("invalid_input");
+          const started = await addTurn(tx, turn.data, enqueue, buildManifest);
+          if (started.status === "rejected")
+            throw new TurnRefused(started.reason);
           return {
-            status: "rejected",
-            reason: "live_isolation_unverified",
-          } as const;
-        }
-        if (history.length > 0) {
-          const selected = ((await transcriptRows(tx, branch.id)) ?? []).filter(
-            (message) =>
-              message.status === "completed" && history.includes(message.id),
-          );
-          const entries = selected.map(historyEntry);
-          if (selected.length !== history.length) {
-            return { status: "rejected", reason: "invalid_history" } as const;
-          }
-          if (
-            history.length > MAX_HISTORY_MESSAGES ||
-            Buffer.byteLength(entries.join(",")) > MAX_HISTORY_BYTES ||
-            promptWithHistory(entries, content).length > 256 * 1024
-          ) {
-            return { status: "rejected", reason: "history_too_large" } as const;
-          }
-        }
-        const built = await buildManifest?.(tx, {
-          workspaceId: scope.workspaceId,
-          projectId: scope.projectId,
-          historyMessageIds: history,
+            status: "started" as const,
+            conversationId: id,
+            runId: started.runId,
+          };
         });
-        if (built?.status === "rejected")
-          return { status: "rejected", reason: built.reason } as const;
-        const manifestId = built ? randomUUID() : undefined;
-        const position = (await lastPosition(tx, branch)) + 1;
-        const common = {
-          conversationId: branch.conversationId,
-          branchId: branch.id,
-        };
-        const [userMessage] = await tx
-          .insert(messages)
-          .values({
-            ...common,
-            id: randomUUID(),
-            position,
-            role: "user",
-            status: "completed",
-            content,
-            completedAt: sql`now()`,
-          })
-          .returning();
-        const [assistantMessage] = await tx
-          .insert(messages)
-          .values({
-            ...common,
-            id: randomUUID(),
-            position: position + 1,
-            role: "assistant",
-            status: "pending",
-            content: "",
-          })
-          .returning();
-        const runId = randomUUID();
-        await tx.insert(runs).values({
-          id: runId,
-          kind: "chat",
-          projectId: scope.projectId,
-          ...common,
-          userMessageId: userMessage!.id,
-          assistantMessageId: assistantMessage!.id,
-          parentRunId: run.parentRunId ?? null,
-          providerId: run.providerId,
-          modelId: run.modelId ?? null,
-          billingMode: run.billingMode,
-          contractVersion: CONTRACT_VERSION,
-          agentVersionId: run.agentVersionId,
-          skillVersionIds: run.skillVersionIds,
-          policyVersionId: run.policyVersionId,
-          contextManifestId: manifestId ?? run.contextManifestId,
-          execution:
-            history.length > 0
-              ? { ...run.execution, historyMessageIds: history }
-              : run.execution,
-        });
-        if (built) {
-          await tx
-            .insert(schema.runContextManifests)
-            .values({ id: manifestId!, runId, manifest: built.manifest });
-        }
-        await tx
-          .update(conversations)
-          .set({ updatedAt: sql`now()` })
-          .where(eq(conversations.id, branch.conversationId));
-        await enqueue(tx, { runId, threadKey: branchThreadKey(branch.id) });
-        return {
-          status: "started" as const,
-          userMessage: toMessage(userMessage!),
-          assistantMessage: toMessage(assistantMessage!),
-          runId,
-        };
-      });
+      } catch (error) {
+        // Thrown, so that the conversation is not kept without its turn.
+        if (error instanceof TurnRefused)
+          return { status: "rejected", reason: error.reason };
+        throw error;
+      }
     },
   };
 }

@@ -211,10 +211,8 @@ export function createKnowledgeApi(options: KnowledgeApiOptions) {
               text: found.text,
               author: found.author,
               label: found.label,
-              ...("outside" in found && {
-                outside: found.outside,
-                sha256: found.sha256,
-              }),
+              outside: found.outside,
+              ...("sha256" in found && { sha256: found.sha256 }),
             })
           : failure(404, "not_found");
       },

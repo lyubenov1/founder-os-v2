@@ -182,7 +182,17 @@ beforeAll(async () => {
   const signalStore = createSignalStore(db);
   const opportunityStore = createOpportunityStore(db);
   const runHistory = createRunHistoryStore(db);
-  signals = createSignalApi({ ...base, store: () => signalStore });
+  signals = createSignalApi({
+    ...base,
+    store: () => signalStore,
+    chat: {
+      conversations: () => conversations,
+      context: () => contexts,
+      enqueue,
+      fixtureEnabled: true,
+      redact,
+    },
+  });
   opportunities = createOpportunityApi({
     ...base,
     store: () => opportunityStore,
@@ -320,6 +330,17 @@ const recordCalls: Calls = {
   "read signal": (p) => signals.get(get(p), params({ signalId })),
   "export signal": (p) =>
     signals.export(get(p, "format=json"), params({ signalId })),
+  "list analyses": (p) => signals.analyses(get(p), params({ signalId })),
+  "start analysis": (p) =>
+    signals.analyse(
+      send(p, {
+        id: randomUUID(),
+        providerId: "fixture",
+        context: { add: [], leaveOut: [], documents: [] },
+      }),
+      params({ signalId }),
+    ),
+  "read analysis": (p) => signals.analysis(get(p), params({ signalId, runId })),
   "archive signal": (p) =>
     signals.archive(send(p, { archived: true }), params({ signalId })),
   "assess signal": (p) =>

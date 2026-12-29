@@ -87,13 +87,23 @@ Limits: a document withdrawn after the final check is still sent in that turn. E
 
 ## Signals
 
-A signal is outside text that the owner pastes and judges. No model reads it and no address is fetched.
+A signal is outside text that the owner pastes and judges. No address is fetched. A model reads a signal only when the owner sends it for analysis.
 
 - The original (at most 200 KiB) never changes, and the same text is kept once per project. Corrections to claims and new assessments add versions; an outdated one is refused. Nothing is deleted.
 - A claim may quote the original, and a quote must match it exactly. Any check status other than unverified needs an evidence note.
 - The score is the weighted mean of the scored dimensions, shown with the share of weight scored. Unknown is never counted as zero.
 - An insight's support follows the current status of its claims.
 - The Markdown export escapes or fences all source and owner text.
+
+**Analysis.** From a signal the owner can start an ordinary chat turn, each time in a new conversation, which records the signal for good. It has the provider checks, approvals and limits of any chat turn, and no rights of its own.
+
+- The request quotes the signal as one line of JSON in a fixed text, so the signal cannot close the quote or start a section. As with documents, this does not stop a model from following text it reads. The page shows the whole request and the documents that go with it before sending; if the server would send other documents than the page showed, it refuses.
+- What does not fit (a request of 262,144 characters with its documents, 20 documents, 64 KiB of document text) is refused with its size, and no conversation is made. Here, unlike in chat, no document is left out to make room.
+- A finished reply is read into a draft shown beside the original. A reply that is cut off or not in the asked form gives no draft; it stays readable in the chat. Every claim in a draft is unverified, whatever the reply says, and a quote that is not exactly in the original is dropped and marked. Nothing is checked against outside sources, and the page says so.
+- Nothing is stored in the signal until the owner saves a claim, the assessment or an insight, each editable first. It then records its source run, which must be a finished run of a conversation started from that signal; store and database check this. A claim saved from a run is unverified; the owner checks it in a correction. Saving again adds a version, or another insight. Possible opportunities, actions and limitations are only shown.
+- A record with a source run, and every later version of it, is labelled as possibly holding a model's words, on the page and in the export. So is an insight that shows such a claim.
+
+Limit: an opportunity, and its decisions and experiments, does not carry the label, even if its text was started from an insight that has it.
 
 ## Opportunities
 
@@ -119,7 +129,7 @@ Chat, documents, insights, decisions and experiments change a document only thro
 - **Approved** without **applied** means that the write is unconfirmed, not that it failed. A retry looks for the approved result in the document's revisions first and never writes it twice.
 - If the process stops after writing the file and the file is edited before the next reconcile, nothing shows that the write happened. The change is then conflicted, and the review says when the text is already there.
 - Rejecting never removes a file, not even one left by an unrecorded write. Undo works only while the document is still as the change left it.
-- Text that may hold a model's words is labelled in the review and in the written text. So is an insight from a captured signal while its claims are not all supported, and an excerpt of a document that received such text. An insight whose claims are all supported, a decision and an experiment are not labelled, even if they rest on a signal. Later versions keep the label, and a change that would hide one is refused. A preference copied to another project keeps it too, until the copy or its source is renamed or moved. Text you paste by hand is not detected, and a chat reply that quotes a signal carries only the model label.
+- Text that may hold a model's words is labelled in the review and in the written text. So is an insight from a captured signal while its claims are not all supported, and an excerpt of a document that received such text. An insight counts as model text if it, or a claim it shows, was accepted from an analysis. A decision and an experiment are not labelled, even if they rest on a signal. Later versions keep the label, and a change that would hide one is refused. A preference copied to another project keeps it too, until the copy or its source is renamed or moved. The messages of a conversation started from a signal carry the signal label too. Text you paste by hand is not detected, and a reply in any other chat that quotes a signal carries only the model label.
 - Only an exact excerpt of a project document can go to the owner profile, which every project that turns it on can read. The written text does not name the source; the database record does.
 - A new project document is not marked, so later chats get it only when it is added to a turn; after the write the page says so and links to Documents.
 - Proposals, versions and decisions cannot be deleted.
@@ -128,7 +138,7 @@ Limit: one web process is assumed. With two, a rejection in one could cross a wr
 
 ## Runs
 
-- The server builds every run. The browser sends only the message, the provider, an optional model and the context choices.
+- The server builds every run. The browser sends only the message, the provider, an optional model and the context choices; for an analysis the server builds the message too.
 - One run per branch is active at a time; queued turns run in order. Closing the browser or restarting the web app does not cancel work.
 - A claimed run is never executed again. The worker holds a 15 second lease; when it lapses, the run becomes `interrupted` with side effects `unknown`.
 - Each Codex turn starts a new App Server process. The stored thread ID carries the session, and is reused only from the turn right before, when no native turn can still be open and billing, model, scope, sandbox, tools and policy are unchanged. No native turn is open when the provider confirmed the end of the turn, or when the worker recorded that it started no provider process for it, for example because the plan was signed out. A turn cancelled while it was queued is passed over. Any other end is unknown and starts a new session.

@@ -380,6 +380,12 @@ export function MemoryWorkspace({
               </pre>
             </section>
           )}
+          {"record" in source && quoted.author === "model" && (
+            <p role="note">
+              This may contain a model’s words, unverified. The written text
+              will say so.
+            </p>
+          )}
           {quoted.outside && (
             <p role="note">
               From a captured signal, not verified by FounderOS. The written

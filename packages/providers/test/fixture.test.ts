@@ -385,3 +385,17 @@ describe("fixture approvals", () => {
     });
   });
 });
+
+it("plays an embedded script for a message that contains its name, and no other", async () => {
+  const provider = createFixtureProvider({
+    scripts: {
+      plain: { steps: [] },
+      inside: { steps: [], embedded: true },
+    },
+  });
+  const status = async (prompt: string) =>
+    (await provider.execute(request(prompt), new AbortController().signal))
+      .status;
+  expect(await status("A text with inside in it")).toBe("started");
+  expect(await status("A text with plain in it")).toBe("rejected");
+});

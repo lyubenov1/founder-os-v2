@@ -25,6 +25,8 @@ const version = {
     },
   ],
   reason: hostile,
+  sourceRunId: null,
+  model: false,
   createdAt: "2026-01-01T00:00:00.000Z",
 };
 
@@ -52,6 +54,8 @@ const detail: SignalDetail = {
       weights: { novelty: 15 },
       mean: 1,
       coverage: 100,
+      sourceRunId: null,
+      model: false,
       createdAt: "2026-01-01T00:00:00.000Z",
     },
   ],
@@ -62,6 +66,8 @@ const detail: SignalDetail = {
       statement: hostile,
       implications: hostile,
       tags: [hostile],
+      sourceRunId: null,
+      model: false,
       createdAt: "2026-01-01T00:00:00.000Z",
       claims: [{ id: "c", statement: hostile, status: "supported" }],
       support: "supported",

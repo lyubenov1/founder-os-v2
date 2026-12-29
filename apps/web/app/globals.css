@@ -1665,6 +1665,36 @@ html:has(.documents > .form-message:not(:empty)) {
   overflow-wrap: anywhere;
 }
 
+.signal-compare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  width: 100%;
+}
+
+/* A draft stands beside the original where there is room. */
+@media (min-width: 1200px) {
+  .signals:has([data-draft]) {
+    max-width: none;
+  }
+
+  .signals:has([data-draft]) > section {
+    max-width: 760px;
+  }
+
+  .signal-compare:has([data-draft]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .signal-compare:has([data-draft]) > section:first-child {
+    position: sticky;
+    top: 16px;
+    max-height: calc(100vh - 32px);
+    overflow: auto;
+  }
+}
+
 :is(.signals, .opportunities)
   :is([aria-pressed="true"], [role="tab"][aria-selected="true"]) {
   border-color: var(--accent);

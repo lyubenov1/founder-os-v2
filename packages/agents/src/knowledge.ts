@@ -206,8 +206,8 @@ export function createKnowledgeService(options: {
       return (
         found && {
           text: found.text,
-          author: "owner" as const,
-          runId: null,
+          author: found.model ? "model" : "owner",
+          runId: found.runId,
           label: found.label,
           outside: found.outside,
           sha256: found.sha256,
@@ -216,7 +216,7 @@ export function createKnowledgeService(options: {
     }
     if ("messageId" in from) {
       const [row] = await db
-        .select({ message: messages })
+        .select({ message: messages, signalId: conversations.signalId })
         .from(messages)
         .innerJoin(conversations, eq(conversations.id, messages.conversationId))
         .where(
@@ -244,6 +244,7 @@ export function createKnowledgeService(options: {
         author: model ? "model" : "owner",
         runId: run?.id ?? null,
         label: model ? "Assistant message" : "Your message",
+        outside: row.signalId !== null,
       };
     }
     const found = await documents.read(from.documentId, projectId, from.sha256);
@@ -253,6 +254,7 @@ export function createKnowledgeService(options: {
       author: "owner",
       runId: null,
       label: found.document.title,
+      outside: false,
     };
   }
 
@@ -326,10 +328,12 @@ export function createKnowledgeService(options: {
 
   /**
    * Both labels of a proposal's text, as of now. It is the owner's only from
-   * their own message or records, or from a document that never received model
-   * text; a document keeps what it received from a captured signal too. A chat
-   * message is judged by its role only, so a reply that quotes captured text
-   * has the model label but not the other. `earlier` labels are never dropped.
+   * their own message, from a record that rests on no accepted reply, or from a
+   * document that never received model text; a document keeps what it received
+   * from a captured signal too. A chat message is judged by its role, and by
+   * whether its conversation was started from a signal, so a reply elsewhere
+   * that quotes captured text has the model label but not the other. `earlier`
+   * labels are never dropped.
    */
   async function classify(
     projectId: string,
@@ -342,16 +346,18 @@ export function createKnowledgeService(options: {
     },
     earlier?: { author: string; outside: boolean },
   ): Promise<{ author: "owner" | "model"; outside: boolean }> {
-    let model = false;
-    let outside = false;
+    let model: boolean;
+    let outside: boolean;
     const ref = recordOf(proposal);
     if (ref) {
-      outside = (await readRecord(projectId, ref))?.outside === true;
+      const found = await readRecord(projectId, ref);
+      model = found?.model === true;
+      outside = found?.outside === true;
     } else if (proposal.sourceDocumentId) {
       ({ model, outside } = await received(proposal.sourceDocumentId));
     } else {
       const [row] = await db
-        .select({ role: messages.role })
+        .select({ role: messages.role, signalId: conversations.signalId })
         .from(messages)
         .innerJoin(conversations, eq(conversations.id, messages.conversationId))
         .where(
@@ -361,6 +367,7 @@ export function createKnowledgeService(options: {
           ),
         );
       model = row?.role !== "user";
+      outside = !!row?.signalId;
     }
     return {
       author: model || earlier?.author === "model" ? "model" : "owner",

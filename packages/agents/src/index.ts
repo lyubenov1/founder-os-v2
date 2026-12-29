@@ -13,6 +13,7 @@ export * from "./embeddings.js";
 export * from "./semantic-search.js";
 export * from "./projects.js";
 export * from "./runs.js";
+export * from "./signal-analysis.js";
 export * from "./signal-export.js";
 export * from "./signal-rules.js";
 export * from "./signals.js";

@@ -1,6 +1,6 @@
 import type { ProjectStore } from "@founderos/agents";
 import { z } from "zod";
-import { failure } from "./chat/api";
+import { failure } from "./route-guard";
 
 /**
  * The project an owner API request names in `?project=`, checked against the

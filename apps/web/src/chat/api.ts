@@ -18,15 +18,13 @@ import {
   sha256Schema,
 } from "@founderos/providers";
 import {
-  isLocalRequest,
   readSessionCookie,
   type LocalWebConfig,
   type OwnerStore,
 } from "@founderos/security";
 import { z } from "zod";
-import { csrfHeader } from "../csrf";
 import { logFailure } from "../log-failure";
-import { readJsonBytes } from "../request-body";
+import { createRouteGuard, failure, json, readBody } from "../route-guard";
 import {
   browserApproval,
   browserBranch,
@@ -38,6 +36,11 @@ import {
   type Redact,
   browserRunContext,
 } from "./projection";
+import {
+  conversationRefusal,
+  liveIsolationMessage,
+  turnRefusal,
+} from "./refusals";
 import { chatRunSpec, chooseProvider } from "./run-spec";
 
 /*
@@ -93,11 +96,6 @@ const defaultSse: SseOptions = {
   answerMs: 10_000,
 };
 
-/** Largest request body: a 256 KiB message as JSON, with room for escaping. */
-const MAX_BODY_BYTES = 1024 * 1024;
-
-const noStore = { "Cache-Control": "no-store" };
-
 const sseHeaders = {
   "Content-Type": "text/event-stream; charset=utf-8",
   "Cache-Control": "no-store, no-transform",
@@ -106,32 +104,6 @@ const sseHeaders = {
   Connection: "close",
   "X-Accel-Buffering": "no",
 };
-
-export function json(status: number, body: unknown) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...noStore, "Content-Type": "application/json" },
-  });
-}
-
-export function failure(
-  status: number,
-  code: string,
-  extra: Record<string, unknown> = {},
-) {
-  return json(status, { error: { code, ...extra } });
-}
-
-type Owner = { id: number };
-
-export async function readBody(request: Request, maxBytes = MAX_BODY_BYTES) {
-  const bytes = await readJsonBytes(request, maxBytes);
-  try {
-    return bytes && (JSON.parse(bytes.toString("utf8")) as unknown);
-  } catch {
-    return undefined;
-  }
-}
 
 const uuid = z.uuid();
 
@@ -210,30 +182,6 @@ function sleep(ms: number, signal: AbortSignal) {
   });
 }
 
-const statusForConversationRejection = {
-  invalid_input: 400,
-  not_found: 404,
-  parent_not_final: 409,
-  scope_conflict: 409,
-  invalid_history: 400,
-  history_too_large: 400,
-  live_isolation_unverified: 409,
-  constraint_required: 409,
-  constraint_unavailable: 409,
-  constraints_too_large: 409,
-  document_unavailable: 409,
-} as const;
-
-const contextMessages: Partial<Record<string, string>> = {
-  constraint_required: "A constraint cannot be left out of a turn.",
-  constraint_unavailable:
-    "A constraint document is not available, so no turn can start. Restore it or unmark it on the Documents page.",
-  constraints_too_large:
-    "The constraints are over the limit of 20 documents and 64 KiB. Unmark some on the Documents page.",
-  document_unavailable:
-    "A chosen document is no longer available. Check the context and send again.",
-};
-
 /**
  * Whether the run continued the session of the turn before it on its branch, as
  * recorded on the runs. Null until the run has a session.
@@ -256,59 +204,10 @@ function sessionChoice(
     : "new";
 }
 
-export const liveIsolationMessage =
-  "Live providers are off while this workspace has more than one project.";
-
 const unregistered = () =>
   failure(503, "workspace_unregistered", {
     message: "This workspace is not registered. Run pnpm local:setup.",
   });
-
-/** The request checks and failure handling every owner API shares. */
-export function createRouteGuard(
-  config: LocalWebConfig,
-  owners: ChatApiOptions["owners"],
-) {
-  /** The owner, or the response that refuses the request. */
-  async function authorize(
-    request: Request,
-    mutation: boolean,
-  ): Promise<Owner | Response> {
-    if (
-      !isLocalRequest(
-        request.headers,
-        config,
-        mutation ? csrfHeader : undefined,
-      )
-    )
-      return failure(403, "request_rejected");
-    const token = readSessionCookie(request.headers, config);
-    const owner = token ? await owners().getOwner(token) : null;
-    return owner ?? failure(401, "sign_in_required");
-  }
-
-  /** Runs a handler, turning unexpected failures into a 503 with no details. */
-  function route<P extends Record<string, string>>(
-    mutation: boolean,
-    handler: (request: Request, owner: Owner, params: P) => Promise<Response>,
-  ) {
-    return async (
-      request: Request,
-      context: { params: Promise<P> } = { params: Promise.resolve({} as P) },
-    ) => {
-      try {
-        const owner = await authorize(request, mutation);
-        if (owner instanceof Response) return owner;
-        return await handler(request, owner, await context.params);
-      } catch (error) {
-        logFailure(request, error);
-        return failure(503, "unavailable");
-      }
-    };
-  }
-
-  return route;
-}
 
 export function createChatApi(options: ChatApiOptions) {
   const { config, redact } = options;
@@ -402,10 +301,7 @@ export function createChatApi(options: ChatApiOptions) {
         projectId: current.scope,
       });
       if (created.status !== "created")
-        return failure(
-          statusForConversationRejection[created.reason],
-          created.reason,
-        );
+        return conversationRefusal(created.reason);
       return json(201, {
         conversation: browserConversation(created.conversation),
         branch: browserBranch(created.branch),
@@ -442,10 +338,7 @@ export function createChatApi(options: ChatApiOptions) {
           .conversations()
           .renameConversation(conversationId, current.scope, input.title);
         if (renamed.status !== "renamed")
-          return failure(
-            statusForConversationRejection[renamed.reason],
-            renamed.reason,
-          );
+          return conversationRefusal(renamed.reason);
         return json(200, {
           conversation: browserConversation(renamed.conversation),
         });
@@ -461,10 +354,7 @@ export function createChatApi(options: ChatApiOptions) {
         .conversations()
         .branchFrom(input.parentMessageId, current.scope);
       if (created.status !== "created")
-        return failure(
-          statusForConversationRejection[created.reason],
-          created.reason,
-        );
+        return conversationRefusal(created.reason);
       return json(201, { branch: browserBranch(created.branch) });
     }),
 
@@ -616,21 +506,7 @@ export function createChatApi(options: ChatApiOptions) {
             .context()
             .selection(input.context ?? { add: [], leaveOut: [] }),
         );
-        if (
-          started.status === "rejected" &&
-          started.reason === "live_isolation_unverified"
-        )
-          return failure(409, "provider_unavailable", {
-            message: liveIsolationMessage,
-          });
-        if (started.status !== "started")
-          return failure(
-            statusForConversationRejection[started.reason],
-            started.reason,
-            contextMessages[started.reason] === undefined
-              ? {}
-              : { message: contextMessages[started.reason] },
-          );
+        if (started.status !== "started") return turnRefusal(started.reason);
         return json(202, {
           runId: started.runId,
           userMessage: browserMessage(started.userMessage, redact),
@@ -709,17 +585,11 @@ export function createChatApi(options: ChatApiOptions) {
               title: redact(problem.title),
             })),
           });
-        return failure(
-          statusForConversationRejection[started.reason],
+        return conversationRefusal(
           started.reason,
-          contextMessages[started.reason] === undefined
-            ? {}
-            : {
-                message:
-                  started.reason === "constraint_unavailable"
-                    ? "A constraint of this run is missing or excluded, so it cannot run again."
-                    : contextMessages[started.reason],
-              },
+          started.reason === "constraint_unavailable"
+            ? "A constraint of this run is missing or excluded, so it cannot run again."
+            : undefined,
         );
       },
     ),

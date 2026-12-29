@@ -13,12 +13,8 @@ import type { LocalWebConfig, OwnerStore } from "@founderos/security";
 import { realpath } from "node:fs/promises";
 import { dirname } from "node:path";
 import { z } from "zod";
-import {
-  createRouteGuard,
-  failure,
-  json,
-  liveIsolationMessage,
-} from "../chat/api";
+import { liveIsolationMessage } from "../chat/refusals";
+import { createRouteGuard, failure, json } from "../route-guard";
 import {
   browserApproval,
   browserRun,

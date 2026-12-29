@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { localWebConfig } from "@founderos/security";
 import { expect, it, vi } from "vitest";
-import { createChatApi, createRouteGuard } from "../src/chat/api";
+import { createChatApi } from "../src/chat/api";
 import { createRedactor } from "../src/chat/projection";
 import { logFailure } from "../src/log-failure";
+import { createRouteGuard } from "../src/route-guard";
 
 const config = localWebConfig({ FOUNDEROS_WEB_PORT: "3001" });
 

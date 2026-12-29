@@ -6,7 +6,7 @@ import {
 } from "@founderos/agents";
 import type { LocalWebConfig, OwnerStore } from "@founderos/security";
 import { z } from "zod";
-import { createRouteGuard, failure, json, readBody } from "../chat/api";
+import { createRouteGuard, failure, json, readBody } from "../route-guard";
 import { requestedProject } from "../project-scope";
 
 /*

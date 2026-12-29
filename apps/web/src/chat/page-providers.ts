@@ -1,5 +1,5 @@
 import { fixtureProviderEnabled } from "@founderos/worker/fixture-provider";
-import { liveIsolationMessage } from "./api";
+import { liveIsolationMessage } from "./refusals";
 import { chatProviderOptions } from "./provider-options";
 import { liveProvidersEnabled } from "./run-spec";
 

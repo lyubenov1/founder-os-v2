@@ -14,7 +14,7 @@ import type {
 import { classifyPath, isKnowledgeError } from "@founderos/knowledge";
 import type { LocalWebConfig, OwnerStore } from "@founderos/security";
 import { z } from "zod";
-import { createRouteGuard, failure, json, readBody } from "../chat/api";
+import { createRouteGuard, failure, json, readBody } from "../route-guard";
 import { requestedOrInitialProject } from "../project-scope";
 import { describeMatch, MAX_SEARCH_OFFSET, SEARCH_PAGE_SIZE } from "./search";
 

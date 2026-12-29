@@ -57,6 +57,9 @@ export function DecisionDialog({
         experiment.state === "completed" && experiment.observations.length > 0,
     ) ?? [];
   const validating = to === "validated";
+  const unfinished =
+    found?.experiments.filter((experiment) => experiment.targets.length > 0)
+      .length ?? 0;
   const blocked = !to
     ? "Choose a stage."
     : validating && evidence.length === 0
@@ -156,6 +159,15 @@ export function DecisionDialog({
               onChange={(event) => setAlternatives(event.target.value)}
             />
           </label>
+          {to === "venture" && (
+            <p>
+              This starts the project’s venture with the name and business model
+              recorded here. The opportunity, its evidence, experiments and
+              decisions stay readable but can no longer change.
+              {unfinished > 0 &&
+                ` Experiments that are not finished and will stay so: ${unfinished}.`}
+            </p>
+          )}
           {validating && (
             <fieldset>
               <legend>Evidence</legend>

@@ -75,5 +75,5 @@ export const opportunityCountCard = (count: number | "unavailable") =>
     "Active opportunities",
     count,
     "None active. Capture one on the Opportunities page, or create one from a signal or insight.",
-    "Not validated, parked or rejected.",
+    "Still before validation, and not parked or rejected.",
   );

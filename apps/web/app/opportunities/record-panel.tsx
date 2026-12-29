@@ -3,23 +3,25 @@
 import { useState } from "react";
 import {
   errorText,
-  FIELD_LABELS,
   opportunityRequest,
   UNKNOWN,
-  type FieldName,
-  type Fields,
-  type OpportunityDetail,
 } from "../../src/opportunities/client";
 import { useUnsavedWarning } from "../../src/signals/unsaved";
 
-const NAMES = Object.keys(FIELD_LABELS) as FieldName[];
+type Fields = Record<string, string>;
 
-export function FieldList({ fields }: { fields: Fields }) {
+export function FieldList({
+  labels,
+  fields,
+}: {
+  labels: Fields;
+  fields: Fields;
+}) {
   return (
     <dl className="record-fields">
-      {NAMES.map((name) => (
+      {Object.entries(labels).map(([name, label]) => (
         <div key={name}>
-          <dt>{FIELD_LABELS[name]}</dt>
+          <dt>{label}</dt>
           <dd>{fields[name] || UNKNOWN}</dd>
         </div>
       ))}
@@ -27,13 +29,17 @@ export function FieldList({ fields }: { fields: Fields }) {
   );
 }
 
+/** The current record and its editor. `labels` names the fields, in order. */
 export function RecordPanel({
-  projectId,
+  labels,
   found,
+  path,
   reload,
 }: {
-  projectId: string;
-  found: OpportunityDetail;
+  labels: Fields;
+  found: { fields: Fields; revision: number };
+  /** Where an edit is sent. */
+  path: string;
   reload: () => Promise<void>;
 }) {
   /** The text being edited and the revision it replaces. */
@@ -56,11 +62,10 @@ export function RecordPanel({
     if (!draft) return;
     setBusy(true);
     setMessage("");
-    const result = await opportunityRequest(
-      "PUT",
-      `/api/opportunities/${found.id}?project=${projectId}`,
-      { expectedRevision: revision, fields: draft.fields },
-    );
+    const result = await opportunityRequest("PUT", path, {
+      expectedRevision: revision,
+      fields: draft.fields,
+    });
     setBusy(false);
     if (result.ok) {
       setDraft(null);
@@ -100,7 +105,7 @@ export function RecordPanel({
             Edit record
           </button>
           <p>Revision {found.revision}</p>
-          <FieldList fields={found.fields} />
+          <FieldList labels={labels} fields={found.fields} />
         </>
       ) : (
         <form
@@ -111,9 +116,9 @@ export function RecordPanel({
           }}
         >
           <p>Leave a field empty when you do not know.</p>
-          {NAMES.map((name) => {
+          {Object.entries(labels).map(([name, label]) => {
             const props = {
-              value: draft.fields[name],
+              value: draft.fields[name] ?? "",
               onChange: (event: { target: { value: string } }) =>
                 setDraft({
                   ...draft,
@@ -122,7 +127,7 @@ export function RecordPanel({
             };
             return (
               <label key={name}>
-                {FIELD_LABELS[name]}
+                {label}
                 {name === "name" ? (
                   <input {...props} required maxLength={200} />
                 ) : (
@@ -138,7 +143,7 @@ export function RecordPanel({
                 Your text is above. Saving replaces this version, which stays in
                 History.
               </p>
-              <FieldList fields={stale.fields} />
+              <FieldList labels={labels} fields={stale.fields} />
             </section>
           )}
           <div className="onboarding-actions">

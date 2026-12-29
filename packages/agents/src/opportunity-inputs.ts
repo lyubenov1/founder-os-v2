@@ -5,6 +5,7 @@ import {
   validWeights,
   type OpportunityDimension,
 } from "./opportunity-rules.js";
+import { clean, date, optional, required, revision } from "./text-inputs.js";
 
 /* Validation of what the owner enters. Empty text means unknown. */
 
@@ -26,16 +27,6 @@ export const RECORD_FIELDS = [
   "nextAction",
 ] as const;
 
-const clean = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max)
-    // PostgreSQL stores neither NUL nor half of a surrogate pair.
-    .refine((value) => !value.includes("\0") && !/\p{Surrogate}/u.test(value));
-const optional = clean(5000);
-const required = clean(5000).min(1);
-const revision = z.number().int().min(1);
 const id = z.uuid();
 
 export const recordSchema = z.strictObject({
@@ -100,8 +91,6 @@ export const hypothesisStatusSchema = z.strictObject({
   status: z.enum(["open", "supported", "contradicted"]),
 });
 
-// PostgreSQL has no year 0.
-const date = z.iso.date().refine((value) => !value.startsWith("0000"));
 const day = date.nullable();
 export const experimentFieldsSchema = z
   .strictObject({

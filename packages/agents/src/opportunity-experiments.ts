@@ -129,9 +129,8 @@ export function createExperimentStore(db: Database) {
     run: (tx: Tx) => Promise<T>,
   ) {
     return db.transaction(async (tx) => {
-      if (!(await lockOpportunity(tx, projectId, opportunityId))) {
-        return rejected("not_found");
-      }
+      const locked = await lockOpportunity(tx, projectId, opportunityId);
+      if (locked.status === "rejected") return locked;
       const result = await run(tx);
       if (result.status === "ok") {
         await tx

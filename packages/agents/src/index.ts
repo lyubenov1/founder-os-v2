@@ -24,3 +24,10 @@ export type { OpportunityRejection } from "./opportunity-shared.js";
 export * from "./run-history.js";
 export { causeCode } from "./sql-state.js";
 export { activeLinks } from "./opportunity-links.js";
+export { createVentureStore } from "./ventures.js";
+export type {
+  VentureDetail,
+  VentureStore,
+  VentureSummary,
+} from "./ventures.js";
+export type { VentureFields } from "./venture-inputs.js";

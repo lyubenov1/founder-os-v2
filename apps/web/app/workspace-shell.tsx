@@ -13,6 +13,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Radio,
+  Rocket,
   Search,
   Settings,
   ShieldCheck,
@@ -43,6 +44,7 @@ export function WorkspaceShell({
     | "search"
     | "signals"
     | "opportunities"
+    | "ventures"
     | "runs"
     | "approvals"
     | "memory"
@@ -170,6 +172,16 @@ export function WorkspaceShell({
             >
               <Lightbulb size={17} aria-hidden="true" />
               <span className="side-label">Opportunities</span>
+            </a>
+          )}
+          {!onboardingPending && (
+            <a
+              href={`/ventures${projectQuery}`}
+              aria-current={page === "ventures" ? "page" : undefined}
+              title={collapsed ? "Ventures" : undefined}
+            >
+              <Rocket size={17} aria-hidden="true" />
+              <span className="side-label">Ventures</span>
             </a>
           )}
           {!onboardingPending && (

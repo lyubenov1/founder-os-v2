@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import {
   dateTime,
+  FIELD_LABELS,
   historyOrder,
   OUTCOME_LABELS,
   ROLE_LABELS,
@@ -98,7 +99,7 @@ export function HistoryPanel({
       body: (
         <details>
           <summary>Record revision {r.seq}</summary>
-          <FieldList fields={r.fields} />
+          <FieldList labels={FIELD_LABELS} fields={r.fields} />
         </details>
       ),
     })),

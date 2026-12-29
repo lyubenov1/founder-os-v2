@@ -5,11 +5,12 @@ You may read this source. No permission is given to use, copy or modify it: it i
 FounderOS is a local-first application that runs on your own machine. Today it provides:
 
 - owner sign-in with a one-time code from your terminal, and first-run setup;
-- projects, each with its own chat, documents, signals and opportunities;
+- projects, each with its own chat, documents, signals, opportunities and venture;
 - a Markdown workspace outside the source tree, with editing, earlier revisions and search;
 - chat with branches, background runs, cancellation, single-use approvals and a record of the documents each run was given;
 - signals: outside text you paste, with claims, evidence and your own assessment;
 - an opportunity pipeline with stage decisions, scoring, hypotheses and experiments;
+- one venture per project, started from a validated opportunity, with tasks, milestones and decisions;
 - proposed changes to documents, written only after you approve them;
 - run and approval history, an overview, and a read-only doctor command.
 

@@ -7,7 +7,12 @@ export const PIPELINE_STAGES = [
   "validating",
   "validated",
 ] as const;
-export const STAGES = [...PIPELINE_STAGES, "parked", "rejected"] as const;
+export const STAGES = [
+  ...PIPELINE_STAGES,
+  "venture",
+  "parked",
+  "rejected",
+] as const;
 export type PipelineStage = (typeof PIPELINE_STAGES)[number];
 export type Stage = (typeof STAGES)[number];
 
@@ -17,12 +22,14 @@ const isPipeline = (stage: Stage): stage is PipelineStage =>
 /**
  * The stages a decision may move to. Forward one step, back to any earlier
  * stage, parked or rejected from anywhere. Reopening returns to the stage held
- * before, or an earlier one, so parking cannot skip a step.
+ * before, or an earlier one, so parking cannot skip a step. Only a validated
+ * opportunity becomes a venture, and then it keeps that stage.
  */
 export function stageTargets(
   stage: Stage,
   resumeStage: PipelineStage | null,
 ): Stage[] {
+  if (stage === "venture") return [];
   const targets: Stage[] = isPipeline(stage)
     ? PIPELINE_STAGES.filter((target, index) => {
         const at = PIPELINE_STAGES.indexOf(stage);
@@ -32,6 +39,7 @@ export function stageTargets(
         0,
         PIPELINE_STAGES.indexOf(resumeStage ?? "captured") + 1,
       );
+  if (stage === "validated") targets.push("venture");
   for (const aside of ["parked", "rejected"] as const) {
     if (stage !== aside) targets.push(aside);
   }

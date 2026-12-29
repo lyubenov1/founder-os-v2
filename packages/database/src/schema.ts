@@ -1071,7 +1071,7 @@ export const opportunities = pgTable(
     unique("opportunities_id_project_id_key").on(table.id, table.projectId),
     check(
       "opportunities_stage",
-      sql`${table.stage} IN ('captured', 'screening', 'researching', 'validating', 'validated', 'parked', 'rejected')`,
+      sql`${table.stage} IN ('captured', 'screening', 'researching', 'validating', 'validated', 'venture', 'parked', 'rejected')`,
     ),
     check(
       "opportunities_resume_stage",
@@ -1127,6 +1127,10 @@ export const opportunityDecisions = pgTable(
     check(
       "opportunity_decisions_evidence",
       sql`${table.toStage} <> 'validated' OR coalesce(jsonb_array_length(${table.evidence}), 0) >= 1`,
+    ),
+    check(
+      "opportunity_decisions_venture",
+      sql`${table.toStage} <> 'venture' OR ${table.fromStage} = 'validated'`,
     ),
   ],
 );
@@ -1538,6 +1542,127 @@ export const opportunityLinks = pgTable(
     check(
       "opportunity_links_role",
       sql`${table.role} IN ('supports', 'contradicts', 'background')`,
+    ),
+  ],
+);
+
+/*
+ * Ventures. A project has at most one, made from one of its opportunities by a
+ * decision; that opportunity then no longer changes. Records are never deleted,
+ * and triggers (end of the migration) keep revisions and decisions unchanged.
+ */
+export const ventures = pgTable(
+  "ventures",
+  {
+    id: uuid().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "restrict" }),
+    opportunityId: uuid("opportunity_id").notNull(),
+    revision: integer().notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "ventures_opportunity_fk",
+      columns: [table.opportunityId, table.projectId],
+      foreignColumns: [opportunities.id, opportunities.projectId],
+    }).onDelete("restrict"),
+    unique("ventures_project_id_key").on(table.projectId),
+  ],
+);
+
+const ventureId = () =>
+  uuid("venture_id")
+    .notNull()
+    .references(() => ventures.id, { onDelete: "restrict" });
+
+/** Every version of the record. The venture names the current one. */
+export const ventureRevisions = pgTable(
+  "venture_revisions",
+  {
+    ventureId: ventureId(),
+    seq: integer().notNull(),
+    fields: jsonb().notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.ventureId, table.seq] }),
+    check("venture_revisions_seq", sql`${table.seq} >= 1`),
+    check(
+      "venture_revisions_name",
+      sql`coalesce(char_length(${table.fields} ->> 'name'), 0) >= 1`,
+    ),
+  ],
+);
+
+export const ventureTasks = pgTable(
+  "venture_tasks",
+  {
+    id: uuid().primaryKey(),
+    ventureId: ventureId(),
+    title: text().notNull(),
+    notes: text().notNull(),
+    status: text().notNull(),
+    priority: text().notNull(),
+    dueOn: date("due_on"),
+    revision: integer().notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    index("venture_tasks_venture_id_idx").on(table.ventureId),
+    check("venture_tasks_title", sql`char_length(${table.title}) >= 1`),
+    check(
+      "venture_tasks_status",
+      sql`${table.status} IN ('open', 'in_progress', 'done', 'cancelled')`,
+    ),
+    check(
+      "venture_tasks_priority",
+      sql`${table.priority} IN ('low', 'normal', 'high')`,
+    ),
+  ],
+);
+
+export const ventureMilestones = pgTable(
+  "venture_milestones",
+  {
+    id: uuid().primaryKey(),
+    ventureId: ventureId(),
+    title: text().notNull(),
+    targetOn: date("target_on"),
+    status: text().notNull(),
+    revision: integer().notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    index("venture_milestones_venture_id_idx").on(table.ventureId),
+    check("venture_milestones_title", sql`char_length(${table.title}) >= 1`),
+    check(
+      "venture_milestones_status",
+      sql`${table.status} IN ('planned', 'reached', 'dropped')`,
+    ),
+  ],
+);
+
+export const ventureDecisions = pgTable(
+  "venture_decisions",
+  {
+    id: uuid().primaryKey(),
+    ventureId: ventureId(),
+    decidedOn: date("decided_on").notNull(),
+    decision: text().notNull(),
+    rationale: text().notNull(),
+    alternatives: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("venture_decisions_venture_id_idx").on(table.ventureId),
+    check(
+      "venture_decisions_content",
+      sql`char_length(${table.decision}) >= 1 AND char_length(${table.rationale}) >= 1`,
     ),
   ],
 );

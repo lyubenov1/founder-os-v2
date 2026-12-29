@@ -40,6 +40,7 @@ const bodyLimits: Record<string, number> = {
   knowledge: 7 * 1024 * 1024,
   opportunities: 512 * 1024,
   signals: 8 * 200 * 1024,
+  ventures: 512 * 1024,
 };
 
 type Answer = { status: number; headers: IncomingHttpHeaders; body: string };
@@ -282,6 +283,8 @@ test("every API route refuses foreign requests over HTTP", async ({
     `/signals/${signals[0]!.id}`,
     "/opportunities",
     `/opportunities/${opportunities[0]!.id}`,
+    "/ventures",
+    `/ventures/${randomUUID()}`,
     "/memory",
     "/documents",
     "/runs",

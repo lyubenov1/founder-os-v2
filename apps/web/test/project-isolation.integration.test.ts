@@ -16,6 +16,7 @@ import {
   createRunHistoryStore,
   createRunStore,
   createSignalStore,
+  createVentureStore,
 } from "@founderos/agents";
 import {
   createDatabase,
@@ -35,6 +36,7 @@ import { createDocumentApi } from "../src/documents/api";
 import { createHistoryApi } from "../src/history/api";
 import { createKnowledgeApi } from "../src/knowledge/api";
 import { createOpportunityApi } from "../src/opportunities/api";
+import { createVentureApi } from "../src/ventures/api";
 import { createSignalApi } from "../src/signals/api";
 
 /*
@@ -56,6 +58,7 @@ let signalId: string;
 let claimId: string;
 let insightId: string;
 let opportunityId: string;
+const ventureId = randomUUID();
 let proposalId: string;
 let documentId: string;
 let documentRevision: string;
@@ -85,6 +88,7 @@ const opportunity = (id: string = randomUUID()) => ({
 let cookie: string;
 let signals: ReturnType<typeof createSignalApi>;
 let opportunities: ReturnType<typeof createOpportunityApi>;
+let ventures: ReturnType<typeof createVentureApi>;
 let knowledge: ReturnType<typeof createKnowledgeApi>;
 let context: ReturnType<typeof createContextApi>;
 let documents: ReturnType<typeof createDocumentApi>;
@@ -197,6 +201,8 @@ beforeAll(async () => {
     ...base,
     store: () => opportunityStore,
   });
+  const ventureStore = createVentureStore(db);
+  ventures = createVentureApi({ ...base, store: () => ventureStore });
   knowledge = createKnowledgeApi({ ...base, knowledge: () => reviewed });
   context = createContextApi({ ...base, context: () => contexts });
   documents = createDocumentApi({
@@ -301,6 +307,14 @@ beforeAll(async () => {
   opportunityId = await idOf(
     opportunities.create(send(sibling, opportunity())),
   );
+  await pool.query(
+    "INSERT INTO ventures (id, project_id, opportunity_id) VALUES ($1, $2, $3)",
+    [ventureId, sibling, opportunityId],
+  );
+  await pool.query(
+    `INSERT INTO venture_revisions (venture_id, seq, fields) VALUES ($1, 1, '{"name":"x"}')`,
+    [ventureId],
+  );
   ownOpportunityId = await idOf(opportunities.create(send(own, opportunity())));
   proposalId = await idOf(
     knowledge.create(
@@ -369,6 +383,34 @@ const recordCalls: Calls = {
     opportunities.edit(
       send(p, { expectedRevision: 1, fields: { name: "x" } }, "PUT"),
       params({ opportunityId }),
+    ),
+  "read venture": (p) => ventures.get(get(p), params({ ventureId })),
+  "edit venture": (p) =>
+    ventures.edit(
+      send(
+        p,
+        {
+          expectedRevision: 1,
+          fields: { name: "x", objective: "", businessModel: "", market: "" },
+        },
+        "PUT",
+      ),
+      params({ ventureId }),
+    ),
+  "add venture task": (p) =>
+    ventures.act(
+      send(p, {
+        action: "add_task",
+        id: randomUUID(),
+        fields: {
+          title: "x",
+          notes: "",
+          status: "open",
+          priority: "low",
+          dueOn: null,
+        },
+      }),
+      params({ ventureId }),
     ),
   "link insight": (p) =>
     opportunities.act(
@@ -447,6 +489,7 @@ const listCalls: Calls = {
   signals: (p) => signals.list(get(p)),
   insights: (p) => signals.insights(get(p)),
   opportunities: (p) => opportunities.list(get(p)),
+  ventures: (p) => ventures.list(get(p)),
   "opportunity links": (p) => opportunities.links(get(p)),
   context: (p) => context.get(get(p)),
   documents: (p) => documents.list(get(p)),
@@ -504,6 +547,7 @@ describe("another project's records", () => {
       signalId,
       insightId,
       opportunityId,
+      ventureId,
       proposalId,
       documentId,
       runId,
@@ -602,6 +646,7 @@ it.each(["x", "\0", "'; --", "%"])(
         params({ signalId: ownSignalId, claimId: id }),
       ),
       await opportunities.get(get(own), params({ opportunityId: id })),
+      await ventures.get(get(own), params({ ventureId: id })),
       await knowledge.get(get(own), params({ proposalId: id })),
       await documents.get(get(own), params({ documentId: id })),
       await history.getRun(get(own), params({ runId: id })),

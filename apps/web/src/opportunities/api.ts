@@ -35,7 +35,8 @@ const STATUS: Partial<Record<OpportunityRejection, number>> = {
 type Outcome =
   { status: "ok" } | { status: "rejected"; reason: OpportunityRejection };
 
-function answer(outcome: Outcome, created = 200) {
+/** The response to a store outcome; a refusal keeps its extra fields. */
+export function answer(outcome: Outcome, created = 200) {
   if (outcome.status === "ok") return json(created, outcome);
   const extra: Record<string, unknown> = { ...outcome };
   delete extra.status;

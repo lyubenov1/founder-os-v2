@@ -1588,7 +1588,7 @@ html:has(.documents > .form-message:not(:empty)) {
   scroll-margin-top: 56px;
 }
 
-.documents .detail-panel form + h2 {
+.documents .detail-panel :is(form, details) + h2 {
   margin-top: 24px;
 }
 
@@ -1820,6 +1820,14 @@ html:has(.documents > .form-message:not(:empty)) {
   border-top: 1px solid var(--line);
   padding-block: 12px;
   overflow-wrap: anywhere;
+}
+
+/* Turns off the controls of a tab together, without a look of its own. */
+.panel-controls {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 /* Runs and Approvals pages */

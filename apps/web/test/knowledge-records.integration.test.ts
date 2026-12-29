@@ -345,9 +345,29 @@ describe("knowledge from records", () => {
     expect(found.text).toContain("Success threshold");
     expectHarmless(found.text);
     expect(await knowledge.source(second, ref)).toBeNull();
-    expect(
-      (await approve(await propose({ ...ref, sha256: found.sha256 }))).ok,
-    ).toBe(true);
+    const earlier = await propose({ ...ref, sha256: found.sha256 });
+
+    // Becoming a venture changes no source, and its decision is one too.
+    await pool.query(
+      "UPDATE opportunities SET stage = 'validated' WHERE id = $1",
+      [id],
+    );
+    const converted = await store.decide(first, id, {
+      to: "venture",
+      expectedDecision: 0,
+      rationale: "It pays.",
+    });
+    expect(converted.status).toBe("ok");
+    expect(await source(ref)).toEqual(found);
+    expect((await approve(earlier)).ok).toBe(true);
+    const conversion = { record: "decision", id, seq: 1 } as const;
+    const { text, sha256 } = await source(conversion);
+    expect(text).toContain("Changed from validated to venture.");
+    for (const made of [
+      { ...ref, sha256: found.sha256 },
+      { ...conversion, sha256 },
+    ])
+      expect((await approve(await propose(made))).ok).toBe(true);
   });
 
   it("labels unsupported claims and says when the source changed", async () => {

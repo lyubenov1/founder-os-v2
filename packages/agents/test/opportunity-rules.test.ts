@@ -6,7 +6,9 @@ import {
 } from "../src/opportunity-inputs.js";
 import {
   DEFAULT_WEIGHTS,
+  OPEN_STAGES,
   OPPORTUNITY_DIMENSIONS,
+  STAGES,
   experimentTargets,
   stageTargets,
   summarizeScore,
@@ -49,6 +51,14 @@ describe("opportunity rules", () => {
       "captured",
       "parked",
     ]);
+  });
+
+  it("makes only a validated opportunity a venture, for good", () => {
+    expect(
+      STAGES.filter((s) => stageTargets(s, null).includes("venture")),
+    ).toEqual(["validated"]);
+    expect(stageTargets("venture", null)).toEqual([]);
+    expect(OPEN_STAGES).not.toContain("venture");
   });
 
   it("finishes experiments only once", () => {

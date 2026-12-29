@@ -11,6 +11,7 @@ import { createHistoryApi } from "../src/history/api";
 import { createKnowledgeApi } from "../src/knowledge/api";
 import { createOpportunityApi } from "../src/opportunities/api";
 import { createSignalApi } from "../src/signals/api";
+import { createVentureApi } from "../src/ventures/api";
 
 const config = localWebConfig({ FOUNDEROS_WEB_PORT: "3027" });
 const projectId = randomUUID();
@@ -69,6 +70,10 @@ const fixtures = {
       setWeights: rejectInvalid,
     }),
   } as unknown as Parameters<typeof createOpportunityApi>[0]),
+  ventures: createVentureApi({
+    ...scoped,
+    store: () => ({ edit: rejectInvalid }),
+  } as unknown as Parameters<typeof createVentureApi>[0]),
   knowledge: createKnowledgeApi({
     ...scoped,
     knowledge: () => ({}),
@@ -106,6 +111,7 @@ vi.doMock("../src/opportunities/live", () => ({
   opportunityApi: fixtures.opportunities,
 }));
 vi.doMock("../src/signals/live", () => ({ signalApi: fixtures.signals }));
+vi.doMock("../src/ventures/live", () => ({ ventureApi: fixtures.ventures }));
 declare global {
   interface ImportMeta {
     glob<T>(pattern: string): Record<string, () => Promise<T>>;
@@ -130,6 +136,7 @@ type Case = [string, "GET" | "POST" | "PUT", Handler, boolean?];
 const {
   signals: s,
   opportunities: o,
+  ventures: v,
   context: c,
   knowledge: k,
   history: h,
@@ -157,6 +164,10 @@ const cases: Case[] = [
   ["opportunities/links", "GET", o.links],
   ["opportunities/links", "POST", o.createFromEvidence, true],
   ["opportunities/weights", "PUT", o.setWeights, true],
+  ["ventures", "GET", v.list],
+  ["ventures/id", "GET", v.get],
+  ["ventures/id", "PUT", v.edit, true],
+  ["ventures/id/actions", "POST", v.act, true],
   ["context", "GET", c.get],
   ["context", "POST", c.change, true],
   ["knowledge", "GET", k.list],
@@ -211,6 +222,7 @@ const params = {
     signalId: id,
     claimId: id,
     opportunityId: id,
+    ventureId: id,
     proposalId: id,
     runId: id,
     approvalId: id,
@@ -318,7 +330,7 @@ it.each(["?project=unverified", "?project=", ""])(
       c.get,
       k.list,
       // Naming no project means the initial one here; an empty name does not.
-      ...(query === "" ? [] : [h.countPending, s.list, o.list, d.list]),
+      ...(query === "" ? [] : [h.countPending, s.list, o.list, v.list, d.list]),
     ] as Handler[];
     for (const handler of handlers) {
       const response = await handler(

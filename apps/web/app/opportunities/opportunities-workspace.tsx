@@ -135,16 +135,19 @@ export function OpportunitiesWorkspace({
     .sort(compare(sort.column, sort.direction));
   const columns = stage === "open" ? OPEN : stage ? [stage as Stage] : STAGES;
 
-  const move = (item: OpportunitySummary) => (
-    <button
-      type="button"
-      className="link-button"
-      aria-label={`Change stage of ${item.name}`}
-      onClick={() => setMoving(item.id)}
-    >
-      Change stage
-    </button>
-  );
+  const move = (item: OpportunitySummary) =>
+    item.targets.length === 0 ? (
+      "No longer changes"
+    ) : (
+      <button
+        type="button"
+        className="link-button"
+        aria-label={`Change stage of ${item.name}`}
+        onClick={() => setMoving(item.id)}
+      >
+        Change stage
+      </button>
+    );
 
   return (
     <div className="onboarding documents opportunities">

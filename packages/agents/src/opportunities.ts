@@ -32,6 +32,7 @@ import {
   type Source,
 } from "./opportunity-shared.js";
 import { isUuid } from "./project-scope.js";
+import { startVenture, ventureOf } from "./ventures.js";
 
 /*
  * The opportunity pipeline. Every read and write names a project, and a record
@@ -237,6 +238,7 @@ export function createOpportunityStore(db: Database) {
             weights: await currentWeights(tx, projectId),
             ...(await experimentsOf(tx, id)),
             links: await linksOf(tx, id),
+            ventureId: await ventureOf(tx, id),
           };
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },
@@ -248,8 +250,9 @@ export function createOpportunityStore(db: Database) {
       if (!parsed.success) return rejected("invalid_input");
       const { expectedRevision, fields } = parsed.data;
       return db.transaction(async (tx) => {
-        const row = await lockOpportunity(tx, projectId, id);
-        if (!row) return rejected("not_found");
+        const locked = await lockOpportunity(tx, projectId, id);
+        if (locked.status === "rejected") return locked;
+        const { row } = locked;
         if (row.revision !== expectedRevision) {
           const current = (await find(tx, projectId, id))!;
           return {
@@ -273,8 +276,9 @@ export function createOpportunityStore(db: Database) {
       if (!parsed.success) return rejected("invalid_input");
       const { to, expectedDecision, rationale, alternatives } = parsed.data;
       return db.transaction(async (tx) => {
-        const row = await lockOpportunity(tx, projectId, id);
-        if (!row) return rejected("not_found");
+        const locked = await lockOpportunity(tx, projectId, id);
+        if (locked.status === "rejected") return locked;
+        const { row } = locked;
         if (row.decisionSeq !== expectedDecision) return rejected("stale");
         const from = row.stage as Stage;
         const resume = row.resumeStage as PipelineStage | null;
@@ -292,6 +296,17 @@ export function createOpportunityStore(db: Database) {
           ) {
             return rejected("confirmation_required");
           }
+        }
+        if (to === "venture") {
+          const { fields } = (await find(tx, projectId, id))!;
+          const { name, businessModel } = fields as OpportunityFields;
+          const started = await startVenture(tx, projectId, id, {
+            name,
+            businessModel,
+            objective: "",
+            market: "",
+          });
+          if (!started) return rejected("venture_exists");
         }
         const seq = row.decisionSeq + 1;
         await tx.insert(decisions).values({
@@ -322,9 +337,8 @@ export function createOpportunityStore(db: Database) {
       if (!parsed.success) return rejected("invalid_input");
       const { expectedVersion, expectedWeights, dimensions } = parsed.data;
       return db.transaction(async (tx) => {
-        if (!(await lockOpportunity(tx, projectId, id))) {
-          return rejected("not_found");
-        }
+        const locked = await lockOpportunity(tx, projectId, id);
+        if (locked.status === "rejected") return locked;
         const [last] = await tx
           .select({ version: max(scores.version) })
           .from(scores)
@@ -376,7 +390,7 @@ export function createOpportunityStore(db: Database) {
       });
     },
 
-    /** Opportunities not yet validated, parked or rejected. */
+    /** Opportunities still before validation. */
     async countOpenOpportunities(workspaceId: string, projectId?: string) {
       if (!isUuid(workspaceId)) return 0;
       if (projectId !== undefined && !isUuid(projectId)) return 0;

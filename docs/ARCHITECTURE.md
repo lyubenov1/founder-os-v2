@@ -4,17 +4,17 @@ FounderOS is a local-first application: a web app and a worker on your own machi
 
 ## Modules
 
-| Path                 | Owns                                                                                                              |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `apps/web`           | Next.js App Router UI, owner sign-in, authenticated HTTP routes, event streams (SSE)                              |
-| `apps/worker`        | Queue consumers, run supervisor, provider subprocesses, approval delivery                                         |
-| `apps/ops`           | `local:setup`, `local:dev`, `local:doctor`; creates the workspace folders                                         |
-| `packages/core`      | Workspace location rules and manifest                                                                             |
-| `packages/knowledge` | Scoped Markdown files: safe paths, revisions, atomic edits, private history, scans                                |
-| `packages/security`  | Local request checks, session cookie, owner sign-in store                                                         |
-| `packages/database`  | Drizzle schema, migrations and their runner, local runtime ownership                                              |
-| `packages/providers` | Versioned provider contract, capability declarations, plan sign-in                                                |
-| `packages/agents`    | Stores and rules for projects, chat, runs, approvals, documents, search, signals, opportunities, knowledge review |
+| Path                 | Owns                                                                                                                        |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web`           | Next.js App Router UI, owner sign-in, authenticated HTTP routes, event streams (SSE)                                        |
+| `apps/worker`        | Queue consumers, run supervisor, provider subprocesses, approval delivery                                                   |
+| `apps/ops`           | `local:setup`, `local:dev`, `local:doctor`; creates the workspace folders                                                   |
+| `packages/core`      | Workspace location rules and manifest                                                                                       |
+| `packages/knowledge` | Scoped Markdown files: safe paths, revisions, atomic edits, private history, scans                                          |
+| `packages/security`  | Local request checks, session cookie, owner sign-in store                                                                   |
+| `packages/database`  | Drizzle schema, migrations and their runner, local runtime ownership                                                        |
+| `packages/providers` | Versioned provider contract, capability declarations, plan sign-in                                                          |
+| `packages/agents`    | Stores and rules for projects, chat, runs, approvals, documents, search, signals, opportunities, ventures, knowledge review |
 
 A chat turn goes through all of them: the web app stores the turn and queues a job; the worker claims it, runs the provider and stores its events; the browser reads the stored events as a stream.
 
@@ -22,14 +22,14 @@ The browser receives only named, sanitized fields. Business writes go through th
 
 ## Storage
 
-- **PostgreSQL 18 with pgvector** holds everything except document text: owner and sessions, chat, runs and their events, approvals, the job queue (pg-boss), document records, signals, opportunities and proposals. It also holds text chunks of active documents, and optional embeddings, for search. Its ports bind to loopback.
+- **PostgreSQL 18 with pgvector** holds everything except document text: owner and sessions, chat, runs and their events, approvals, the job queue (pg-boss), document records, signals, opportunities, ventures and proposals. It also holds text chunks of active documents, and optional embeddings, for search. Its ports bind to loopback.
 - **Markdown workspace**: a dedicated private folder outside the checkout, identified by `.founderos/workspace.json`. Its files are the source of truth for documents. Setup never overwrites an existing file.
 - **Branch sandboxes**: `sandboxes/<workspace name>/branches/<branch ID>` beside the workspace. The worker creates a branch's folder, owner-only, before its provider starts, and never removes it.
 - **Credentials**: the optional ChatGPT plan connection keeps its tokens in owner-only files in a directory you configure. It must be outside the source tree and any Git checkout; web app and worker refuse it otherwise, also through a link or another letter case. A sign-in that fails after the provider issued tokens revokes that new session and says so if revocation is not confirmed. Codex's own sign-in or API key stays in the dedicated Codex home. Local database passwords are in `.founderos/` in the checkout, which Git ignores. None of these uses an OS keychain.
 
 ## Workspaces and projects
 
-A **workspace** is one Markdown root. A **project** is a scope inside it, with its own documents, chat, signals and opportunities. Setup registers the workspace with one initial project.
+A **workspace** is one Markdown root. A **project** is a scope inside it, with its own documents, chat, signals, opportunities and venture. Setup registers the workspace with one initial project.
 
 - A request for project records names the project. Where none is named, some routes use the initial project and the others refuse. There are two exceptions: the sidebar's count of waiting approvals then counts every open project of the workspace, and the Approvals page then opens the project whose approval expires first. An empty or malformed name is refused. The server checks that the project is open and in the current workspace, and answers not found for another project's records.
 - A conversation and its runs get their project once, and it cannot be changed. The app does not show records that have none.
@@ -103,7 +103,7 @@ A signal is outside text that the owner pastes and judges. No address is fetched
 - Nothing is stored in the signal until the owner saves a claim, the assessment or an insight, each editable first. It then records its source run, which must be a finished run of a conversation started from that signal; store and database check this. A claim saved from a run is unverified; the owner checks it in a correction. Saving again adds a version, or another insight. Possible opportunities, actions and limitations are only shown.
 - A record with a source run, and every later version of it, is labelled as possibly holding a model's words, on the page and in the export. So is an insight that shows such a claim.
 
-Limit: an opportunity, and its decisions and experiments, does not carry the label, even if its text was started from an insight that has it.
+Limit: an opportunity, and its decisions and experiments, does not carry the label, even if its text was started from an insight that has it. Neither does a venture, which starts with the name and business model of its opportunity.
 
 ## Opportunities
 
@@ -111,6 +111,7 @@ The owner enters and decides everything in a project's pipeline; no AI or networ
 
 - Edits, decisions, scores and weights add versions and are never deleted. An edit of an outdated version is refused.
 - Only a recorded decision changes a stage, never a score or an experiment. It moves one step forward, back to any earlier stage, or to parked or rejected. Reopening goes no further than the stage held before.
+- A validated opportunity can become the project's venture. That is its last stage. It stays readable, but the app refuses any later change to it, also to an experiment that is not finished; the database refuses changes of the opportunity's own row.
 - Validated needs a completed experiment with an observation. The result may be unfavourable, so the owner confirms the exact list of experiments, and the server checks at decision time that the list is still current.
 - Each score keeps a copy of its weights, so an old score keeps its meaning. The score form can show the project's `brain/strategy.md` read-only; nothing records that it was read.
 - An experiment's hypothesis and measure are fixed once it is planned; a later change of the threshold keeps the old value and the reason. A finished experiment does not change. Other edits of an experiment replace the earlier text.
@@ -119,7 +120,15 @@ The owner enters and decides everything in a project's pipeline; no AI or networ
 
 An opportunity links to signals and insights of its own project as supporting, contradicting or background. Removing a link records the time instead of deleting it, so that a reader can later see what a decision had in front of it. Verdict and support are read as they are now, not copied, and changes since linking are marked.
 
-The Overview counts signals that are not archived, opportunities that are not validated, parked or rejected, and runs that are queued, running or awaiting approval, for one project or the whole workspace. Runs without a project are not counted. A failed read shows "Unavailable", never zero.
+The Overview counts signals that are not archived, opportunities that are still before validation and not parked or rejected, and runs that are queued, running or awaiting approval, for one project or the whole workspace. Runs without a project are not counted. A failed read shows "Unavailable", never zero.
+
+## Ventures
+
+A venture is what a validated opportunity becomes, by a decision of the owner with a rationale. The owner enters everything; no AI or network is involved. The records live only in the database.
+
+- A project has at most one venture, which the database enforces. It starts with the opportunity's name and business model, and its page shows that opportunity's decisions and experiments. New experiments are not recorded on a venture.
+- An edit of the record adds a version. Tasks and milestones replace the earlier text, and are cancelled or dropped instead of deleted. An outdated edit is refused.
+- Decisions on the venture carry their date and never change.
 
 ## Knowledge review
 

@@ -217,9 +217,8 @@ export function createLinkStore(db: Database) {
       if (!parsed.success) return rejected("invalid_input");
       const sent = parsed.data;
       return db.transaction(async (tx) => {
-        if (!(await lockOpportunity(tx, projectId, id))) {
-          return rejected("not_found");
-        }
+        const locked = await lockOpportunity(tx, projectId, id);
+        if (locked.status === "rejected") return locked;
         if (!(await targetExists(tx, projectId, sent))) {
           return rejected("not_found");
         }
@@ -257,9 +256,8 @@ export function createLinkStore(db: Database) {
       if (!parsed.success) return rejected("invalid_input");
       const { linkId } = parsed.data;
       return db.transaction(async (tx) => {
-        if (!(await lockOpportunity(tx, projectId, id))) {
-          return rejected("not_found");
-        }
+        const locked = await lockOpportunity(tx, projectId, id);
+        if (locked.status === "rejected") return locked;
         const own = and(eq(links.id, linkId), eq(links.opportunityId, id));
         const [row] = await tx.select().from(links).where(own);
         if (!row) return rejected("not_found");

@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   errorText,
+  FIELD_LABELS,
   opportunityRequest,
   STAGE_LABELS,
   type ApiError,
   type OpportunityDetail,
 } from "../../src/opportunities/client";
+import { Tabs } from "../tabs";
 import { DecisionDialog } from "./decision-dialog";
 import { EvidencePanel } from "./evidence-panel";
 import { ExperimentsPanel } from "./experiments-panel";
@@ -66,16 +68,6 @@ export function OpportunityDetailView({
     return result.ok ? null : result.error;
   };
 
-  function arrows(key: string) {
-    const names = Object.keys(TABS) as Tab[];
-    const step = key === "ArrowRight" ? 1 : key === "ArrowLeft" ? -1 : 0;
-    if (!step) return;
-    const next =
-      names[(names.indexOf(tab) + step + names.length) % names.length]!;
-    setTab(next);
-    document.getElementById(`tab-${next}`)?.focus();
-  }
-
   const back = (
     <a className="provider-link" href={`/opportunities?project=${projectId}`}>
       All opportunities
@@ -105,56 +97,52 @@ export function OpportunityDetailView({
       </div>
     );
   }
+  const converted = found.ventureId !== null;
   return (
     <div className="onboarding documents opportunities">
       <div className="page-heading">
         {back}
         <h1>{found.name}</h1>
         <p>Stage: {STAGE_LABELS[found.stage]}</p>
-        <button
-          type="button"
-          className="primary-button"
-          onClick={() => setDeciding(true)}
-        >
-          Change stage
-        </button>
+        {converted ? (
+          <p>
+            This opportunity became a venture and no longer changes.{" "}
+            <a
+              className="provider-link"
+              href={`/ventures/${found.ventureId}?project=${projectId}`}
+            >
+              Open the venture
+            </a>
+          </p>
+        ) : (
+          <button
+            type="button"
+            className="primary-button"
+            onClick={() => setDeciding(true)}
+          >
+            Change stage
+          </button>
+        )}
       </div>
       {failed && <p role="alert">{failed}</p>}
-      <div role="tablist" aria-label="Opportunity" className="filter-row">
-        {(Object.keys(TABS) as Tab[]).map((name) => (
-          <button
-            key={name}
-            id={`tab-${name}`}
-            type="button"
-            role="tab"
-            className="secondary-button"
-            aria-selected={tab === name}
-            aria-controls={`panel-${name}`}
-            tabIndex={tab === name ? 0 : -1}
-            onClick={() => {
-              setTab(name);
-              setMessage("");
-            }}
-            onKeyDown={(event) => arrows(event.key)}
-          >
-            {TABS[name]}
-          </button>
-        ))}
-      </div>
-      <p className="form-message" role="status">
-        {message}
-      </p>
-      {/* Panels stay mounted, so typed text survives a tab change. */}
-      {(Object.keys(TABS) as Tab[]).map((name) => (
-        <div
-          key={name}
-          id={`panel-${name}`}
-          role="tabpanel"
-          aria-labelledby={`tab-${name}`}
-          hidden={tab !== name}
-        >
-          {name === "record" ? (
-            <RecordPanel projectId={projectId} found={found} reload={load} />
+      <Tabs
+        label="Opportunity"
+        names={TABS}
+        selected={tab}
+        onSelect={(name) => {
+          setTab(name);
+          setMessage("");
+        }}
+        message={message}
+        frozen={converted}
+        panel={(name) =>
+          name === "record" ? (
+            <RecordPanel
+              labels={FIELD_LABELS}
+              found={found}
+              path={`/api/opportunities/${found.id}?project=${projectId}`}
+              reload={load}
+            />
           ) : name === "score" ? (
             <ScorePanel projectId={projectId} found={found} act={act} />
           ) : name === "experiments" ? (
@@ -163,9 +151,9 @@ export function OpportunityDetailView({
             <EvidencePanel projectId={projectId} found={found} act={act} />
           ) : (
             <HistoryPanel projectId={projectId} found={found} />
-          )}
-        </div>
-      ))}
+          )
+        }
+      />
       {deciding && (
         <DecisionDialog
           projectId={projectId}

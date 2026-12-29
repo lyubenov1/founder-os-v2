@@ -15,6 +15,10 @@ export type OpportunityRejection =
   | "already_added"
   /** The state changed since it was read. */
   | "stale"
+  /** The opportunity became a venture and no longer changes. */
+  | "converted"
+  /** The project already has its one venture. */
+  | "venture_exists"
   /** The rules do not allow this change from the current state. */
   | "not_allowed"
   | "evidence_required"
@@ -31,13 +35,16 @@ export const rejected = (reason: OpportunityRejection) => ({
   reason,
 });
 
-/** Locks the project's opportunity until the transaction ends. */
+/**
+ * Locks the project's opportunity until the transaction ends, or says why it
+ * cannot change.
+ */
 export async function lockOpportunity(
   tx: Source,
   projectId: string,
   id: string,
 ) {
-  if (!isUuid(projectId) || !isUuid(id)) return null;
+  if (!isUuid(projectId) || !isUuid(id)) return rejected("not_found");
   const { opportunities } = schema;
   const [row] = await tx
     .select()
@@ -46,5 +53,7 @@ export async function lockOpportunity(
       and(eq(opportunities.id, id), eq(opportunities.projectId, projectId)),
     )
     .for("no key update");
-  return row ?? null;
+  if (!row) return rejected("not_found");
+  if (row.stage === "venture") return rejected("converted");
+  return { status: "locked" as const, row };
 }

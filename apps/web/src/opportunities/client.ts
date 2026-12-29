@@ -36,6 +36,7 @@ export const STAGE_LABELS: Record<Stage, string> = {
   researching: "Researching",
   validating: "Validating",
   validated: "Validated",
+  venture: "Venture",
   parked: "Parked",
   rejected: "Rejected",
 };
@@ -102,8 +103,12 @@ const ERRORS: Record<string, string> = {
   conflict:
     "This is already saved with different content. Nothing was changed.",
   already_added:
-    "This experiment was already added and may have been edited since. Nothing was changed.",
+    "This was already added and may have been edited since. Nothing was changed.",
   stale: "This changed since you loaded it. Nothing was saved.",
+  converted:
+    "This opportunity became a venture and no longer changes. Nothing was saved.",
+  venture_exists:
+    "This project already has a venture. A project can have one; nothing was changed.",
   not_allowed: "That change is not allowed from the current state.",
   evidence_required:
     "Validated needs a completed experiment with a recorded observation.",

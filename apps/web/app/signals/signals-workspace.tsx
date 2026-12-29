@@ -13,21 +13,12 @@ import {
   type SignalList,
   type StateFilter,
 } from "../../src/signals/client";
-import { useUnsavedWarning } from "../../src/signals/unsaved";
+import { CaptureForm, useSignalCapture } from "./capture-form";
 import { InsightItem } from "./insight-item";
 import { useLinks } from "./linked-opportunities";
 import { useProjects } from "../use-projects";
 
 type Tab = ListView["tab"];
-
-const EMPTY = {
-  content: "",
-  title: "",
-  sourceUrl: "",
-  author: "",
-  publishedOn: "",
-  question: "",
-};
 
 export function SignalsWorkspace({
   initialProjectId = "",
@@ -40,7 +31,7 @@ export function SignalsWorkspace({
   const { projects, projectId, setProjectId, projectsFailed, loadProjects } =
     useProjects(initialProjectId);
   const [tab, setTab] = useState<Tab>(initial.tab);
-  const [form, setForm] = useState(EMPTY);
+  const signal = useSignalCapture();
   const [state, setState] = useState<StateFilter>(initial.state);
   const [query, setQuery] = useState(initial.query);
   const [applied, setApplied] = useState({
@@ -51,12 +42,9 @@ export function SignalsWorkspace({
   const [insights, setInsights] = useState<InsightList | null>(null);
   const [message, setMessage] = useState("");
   const [listFailed, setListFailed] = useState(false);
-  const [busy, setBusy] = useState(false);
   const linked = useLinks(tab === "insights" ? projectId : "");
   /** Answers to anything but the latest list request are dropped. */
   const latest = useRef(0);
-  const optional = useRef<HTMLDetailsElement>(null);
-  const leave = useUnsavedWarning(Object.values(form).some(Boolean));
 
   const load = useCallback(async () => {
     if (!projectId) return;
@@ -115,31 +103,14 @@ export function SignalsWorkspace({
   }
 
   async function capture() {
-    setBusy(true);
     setMessage("");
-    const result = await documentRequest<{ status: string; id: string }>(
-      "POST",
-      `/api/signals?project=${projectId}`,
-      form,
+    const result = await signal.save(projectId);
+    if (!result.ok) return setMessage(signalErrorText(result.error.code));
+    signal.leave();
+    window.location.assign(
+      `/signals/${result.data.id}?project=${projectId}${result.data.status === "existing" ? "&captured=before" : ""}`,
     );
-    if (result.ok) {
-      leave();
-      window.location.assign(
-        `/signals/${result.data.id}?project=${projectId}${result.data.status === "existing" ? "&captured=before" : ""}`,
-      );
-      return;
-    }
-    setBusy(false);
-    setMessage(signalErrorText(result.error.code));
   }
-
-  const field = (name: keyof typeof EMPTY) => ({
-    value: form[name],
-    // Text typed before the page is ready would be lost.
-    disabled: !projectId,
-    onChange: (event: { target: { value: string } }) =>
-      setForm((current) => ({ ...current, [name]: event.target.value })),
-  });
 
   const found = tab === "signals" ? signals : insights;
 
@@ -207,54 +178,11 @@ export function SignalsWorkspace({
           aria-labelledby="capture-heading"
         >
           <h2 id="capture-heading">Capture</h2>
-          <form
-            className="signal-form"
-            // A field the browser refuses must be visible to be reported.
-            onInvalidCapture={() => {
-              if (optional.current) optional.current.open = true;
-            }}
-            onSubmit={(event) => {
-              event.preventDefault();
-              void capture();
-            }}
-          >
-            <label>
-              Text
-              <textarea rows={8} required {...field("content")} />
-            </label>
-            <label>
-              Title (optional)
-              <input maxLength={200} {...field("title")} />
-            </label>
-            {/* Closed, its fields keep their values. */}
-            <details ref={optional}>
-              <summary>Source and question (optional)</summary>
-              <label>
-                Source address (optional, stored and never fetched)
-                <input type="url" maxLength={2048} {...field("sourceUrl")} />
-              </label>
-              <label>
-                Author (optional)
-                <input maxLength={200} {...field("author")} />
-              </label>
-              <label>
-                Publication date (optional)
-                <input type="date" {...field("publishedOn")} />
-              </label>
-              <label>
-                Your question (optional)
-                <input maxLength={2000} {...field("question")} />
-              </label>
-            </details>
-            <p>The text can be at most 200 KiB. It cannot be changed later.</p>
-            <button
-              type="submit"
-              className="primary-button"
-              disabled={busy || !projectId}
-            >
-              Capture
-            </button>
-          </form>
+          <CaptureForm
+            capture={signal}
+            ready={Boolean(projectId)}
+            onSubmit={() => void capture()}
+          />
         </section>
       )}
 

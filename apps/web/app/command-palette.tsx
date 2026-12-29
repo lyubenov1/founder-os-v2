@@ -8,7 +8,8 @@ import {
   type WorkspacePageId,
 } from "./workspace-pages";
 
-type Command = { id: string; label: string; href: string };
+/** `href` is null for the one command that stays on the page. */
+type Command = { id: string; label: string; href: string | null };
 
 /** What the typed words leave of the commands, and the search for them last. */
 export function commandsFor(
@@ -24,11 +25,7 @@ export function commandsFor(
       href: pageHref(page, projectQuery, current),
     })),
     { id: "new-chat", label: "New chat", href: `/chat${projectQuery}` },
-    {
-      id: "capture",
-      label: "Capture a signal",
-      href: `/signals${projectQuery}`,
-    },
+    { id: "capture", label: "Capture a signal", href: null },
   ];
   const found = all.filter(({ label }) =>
     words.every((word) => label.toLowerCase().includes(word)),
@@ -83,16 +80,18 @@ export function opensPalette(
 
 export const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
 
-/** Mounted only while open. Every command is an address the side bar could link to. */
+/** Mounted only while open. */
 export function CommandPalette({
   projectQuery,
   page,
+  onCapture,
   onClose,
 }: {
   /** Empty, or `?project=…` with the selected project. */
   projectQuery: string;
   /** The page shown now. */
   page: WorkspacePageId | "onboarding";
+  onCapture: () => void;
   onClose: () => void;
 }) {
   const modal = useModal(onClose);
@@ -108,8 +107,9 @@ export function CommandPalette({
 
   function run(command: Command) {
     modal.close();
+    if (command.href === null) onCapture();
     // A page with unsaved text still asks before it is left.
-    window.location.assign(command.href);
+    else window.location.assign(command.href);
   }
 
   function onKeyDown(event: KeyboardEvent) {

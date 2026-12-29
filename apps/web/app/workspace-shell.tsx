@@ -7,10 +7,12 @@ import {
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
+  Plus,
   SunMoon,
 } from "lucide-react";
 import { CommandPalette, isMac, opensPalette } from "./command-palette";
 import { PendingCount } from "./pending-count";
+import { QuickCapture, useQuickCapture } from "./quick-capture";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { csrfHeader } from "../src/csrf";
@@ -46,7 +48,11 @@ export function WorkspaceShell({
   useEffect(() => {
     setMounted(true);
   }, []);
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [open, setOpen] = useState<"palette" | "capture" | null>(null);
+  // A late close event must not close the dialog opened after it.
+  const closed = (name: "palette" | "capture") =>
+    setOpen((current) => (current === name ? null : current));
+  const capture = useQuickCapture();
   const commandsOffered = mounted && !onboardingPending;
   useEffect(() => {
     if (!commandsOffered) return;
@@ -58,7 +64,7 @@ export function WorkspaceShell({
       )
         return;
       event.preventDefault();
-      setPaletteOpen(true);
+      setOpen("palette");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -201,7 +207,7 @@ export function WorkspaceShell({
                 }
                 title="Commands"
                 disabled={!mounted}
-                onClick={() => setPaletteOpen(true)}
+                onClick={() => setOpen("palette")}
               >
                 <Command size={15} aria-hidden="true" />
                 <span className="topbar-label">Commands</span>
@@ -211,6 +217,24 @@ export function WorkspaceShell({
                   </kbd>
                 )}
               </button>
+              <button
+                type="button"
+                className="secondary-button"
+                title="Capture a signal"
+                disabled={!mounted}
+                onClick={() => setOpen("capture")}
+              >
+                <Plus size={15} aria-hidden="true" />
+                <span className="topbar-label">Capture a signal</span>
+                {capture.badge && (
+                  <span className="capture-badge">{capture.badge}</span>
+                )}
+              </button>
+              <span className="visually-hidden" role="status">
+                {open === "capture" || !capture.badge
+                  ? ""
+                  : `Quick capture: ${capture.badge}`}
+              </span>
             </div>
           )}
           {topbarControl}
@@ -219,11 +243,19 @@ export function WorkspaceShell({
           {children}
         </main>
       </div>
-      {paletteOpen && (
+      {open === "palette" && (
         <CommandPalette
           projectQuery={projectQuery}
           page={page}
-          onClose={() => setPaletteOpen(false)}
+          onCapture={() => setOpen("capture")}
+          onClose={() => closed("palette")}
+        />
+      )}
+      {open === "capture" && (
+        <QuickCapture
+          state={capture}
+          selected={project}
+          onClose={() => closed("capture")}
         />
       )}
     </div>

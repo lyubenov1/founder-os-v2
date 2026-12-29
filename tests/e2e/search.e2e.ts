@@ -176,7 +176,7 @@ test("search lists matching records apart and comes back with Back", async ({
   await page
     .getByRole("textbox", { name: "New opportunity name", exact: true })
     .fill("Reminders");
-  await page.getByRole("button", { name: "Capture" }).click();
+  await page.getByRole("button", { name: "Capture", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Reminders" })).toBeVisible();
   await page.getByRole("button", { name: "Edit record" }).click();
   const recordPanel = page.getByRole("region", { name: "Record" });

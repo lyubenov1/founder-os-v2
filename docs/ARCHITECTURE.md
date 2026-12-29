@@ -92,6 +92,7 @@ Limits: a document withdrawn after the final check is still sent in that turn. E
 A signal is outside text that the owner pastes and judges. No address is fetched. A model reads a signal only when the owner sends it for analysis.
 
 - The original (at most 200 KiB) never changes, and the same text is kept once per project. Corrections to claims and new assessments add versions; an outdated one is refused. Nothing is deleted.
+- Quick capture opens from every page and uses the same form and route as the Signals page. It names the project, stays on the page after saving, and keeps typed text in the browser tab, as chat drafts are, until it is saved or discarded. If the browser cannot keep it, leaving the page asks first.
 - A claim may quote the original, and a quote must match it exactly. Any check status other than unverified needs an evidence note.
 - The score is the weighted mean of the scored dimensions, shown with the share of weight scored. Unknown is never counted as zero.
 - An insight's support follows the current status of its claims.

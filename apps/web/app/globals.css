@@ -1871,6 +1871,15 @@ html:has(.documents > .form-message:not(:empty)) {
   white-space: nowrap;
 }
 
+.capture-badge {
+  color: var(--warning);
+}
+
+.capture-project {
+  display: block;
+  margin-top: 10px;
+}
+
 .command-palette {
   margin-top: 12vh;
   padding: 12px;

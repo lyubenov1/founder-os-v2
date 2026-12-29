@@ -42,7 +42,7 @@ test("owner takes an opportunity from capture to validated", async ({
     page.getByText("No opportunities in this project"),
   ).toBeVisible();
   await page.getByLabel("New opportunity name").fill("Invoice chasing");
-  await page.getByRole("button", { name: "Capture" }).click();
+  await page.getByRole("button", { name: "Capture", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Invoice chasing" }),
   ).toBeVisible();
@@ -172,7 +172,7 @@ test("forms keep typed text when another tab saved first", async ({
 
   await page.goto(`${slot.origin}/opportunities`);
   await page.getByLabel("New opportunity name").fill("Two tabs");
-  await page.getByRole("button", { name: "Capture" }).click();
+  await page.getByRole("button", { name: "Capture", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Two tabs" })).toBeVisible();
   await page.getByRole("tab", { name: "Hypotheses and experiments" }).click();
   await page.getByLabel("New hypothesis").fill("They pay.");
@@ -290,7 +290,7 @@ test("the score form shows the strategy and keeps typed scores", async ({
   await page
     .getByRole("textbox", { name: "New opportunity name", exact: true })
     .fill("Strategy fit");
-  await page.getByRole("button", { name: "Capture" }).click();
+  await page.getByRole("button", { name: "Capture", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Strategy fit" }),
   ).toBeVisible();

@@ -65,6 +65,19 @@ test("owner reviews a drafted analysis and saves parts of it", async ({
   await edit("Revenue doubled in a week").click();
   await expect(panel.getByLabel("Check status")).toHaveCount(0);
   await panel.getByLabel("Statement").fill("Revenue doubled, they say");
+  // Another signal can be captured meanwhile; the draft and the edit stay.
+  await page.getByRole("button", { name: /^Capture a signal/ }).click();
+  const quick = page.getByRole("dialog", { name: "Capture a signal" });
+  await quick
+    .getByRole("textbox", { name: "Text", exact: true })
+    .fill("Another post.");
+  await quick.getByRole("button", { name: "Capture", exact: true }).click();
+  await expect(quick).toContainText("Captured in the project");
+  await quick.getByRole("button", { name: "Close" }).click();
+  await expect(panel.getByText("The draft is ready.")).toBeVisible();
+  await expect(panel.getByLabel("Statement")).toHaveValue(
+    "Revenue doubled, they say",
+  );
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();

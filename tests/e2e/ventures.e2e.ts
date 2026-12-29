@@ -188,6 +188,19 @@ test("owner turns a validated opportunity into a venture and plans it", async ({
   await palette.getByRole("combobox").press("Escape");
   await expect(task.getByLabel("Notes")).toBeFocused();
   await expect(task.getByLabel("Notes")).toHaveValue("Mine");
+  // A signal can be captured in the project of a venture, beside the edit.
+  const address = page.url();
+  await page.getByRole("button", { name: /^Capture a signal/ }).click();
+  const capture = page.getByRole("dialog", { name: "Capture a signal" });
+  await capture
+    .getByRole("textbox", { name: "Text", exact: true })
+    .fill("A customer asks for reminders.");
+  await accessible(page);
+  await capture.getByRole("button", { name: "Capture", exact: true }).click();
+  await expect(capture).toContainText("Captured in the project");
+  await capture.getByRole("button", { name: "Close" }).click();
+  expect(page.url()).toBe(address);
+  await expect(task.getByLabel("Notes")).toHaveValue("Mine");
   const other = await page.context().newPage();
   await other.goto(page.url());
   await other.getByRole("tab", { name: "Tasks and milestones" }).click();

@@ -94,7 +94,7 @@ export function ProposalReview({
       <p>
         {detail.author === "model"
           ? "This may contain a model’s words, unverified. The written document says so."
-          : "These are your own words or your document’s text."}
+          : "No model is recorded as a source of this text. It can still hold words that you took from elsewhere."}
       </p>
       {detail.outside && (
         <p>

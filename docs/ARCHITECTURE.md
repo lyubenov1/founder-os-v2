@@ -110,7 +110,7 @@ Limit: an opportunity, and its decisions and experiments, does not carry the lab
 
 ## Opportunities
 
-The owner enters and decides everything in a project's pipeline; no AI or network is involved. The records live only in the database.
+The owner saves and decides everything in a project's pipeline. Nothing in it calls a model or the network, but text started from an insight can hold a model's words. The records live only in the database.
 
 - Edits, decisions, scores and weights add versions and are never deleted. An edit of an outdated version is refused.
 - Only a recorded decision changes a stage, never a score or an experiment. It moves one step forward, back to any earlier stage, or to parked or rejected. Reopening goes no further than the stage held before.
@@ -127,7 +127,7 @@ The Overview counts signals that are not archived, opportunities that are still 
 
 ## Ventures
 
-A venture is what a validated opportunity becomes, by a decision of the owner with a rationale. The owner enters everything; no AI or network is involved. The records live only in the database.
+A venture is what a validated opportunity becomes, by a decision of the owner with a rationale. The owner saves and decides everything. Nothing in it calls a model or the network, but text taken over from the opportunity can hold a model's words. The records live only in the database.
 
 - A project has at most one venture, which the database enforces. It starts with the opportunity's name and business model, and its page shows that opportunity's decisions and experiments. New experiments are not recorded on a venture.
 - An edit of the record adds a version. Tasks and milestones replace the earlier text, and are cancelled or dropped instead of deleted. An outdated edit is refused.
@@ -158,7 +158,7 @@ Limit: one web process is assumed. With two, a rejection in one could cross a wr
 - A claimed run is never executed again. The worker holds a 15 second lease; when it lapses, the run becomes `interrupted` with side effects `unknown`.
 - Each Codex turn starts a new App Server process. The stored thread ID carries the session, and is reused only from the turn right before, when no native turn can still be open and billing, model, scope, sandbox, tools and policy are unchanged. No native turn is open when the provider confirmed the end of the turn, or when the worker recorded that it started no provider process for it, for example because the plan was signed out. A turn cancelled while it was queued is passed over. Any other end is unknown and starts a new session.
 - A stop recorded before the provider starts ends the run without starting it, and no document is recorded as sent. Documents can be recorded as sent although nothing was, if a stop arrives during the final check or the provider refuses to start.
-- Conversations, branches, messages and runs cannot be deleted, and run events are append-only. The chat page lists a project's 100 most recent conversations; an older one opens from Runs, if it has a run. A conversation is named after its first message until the owner renames it; a rename keeps its place in the list, which follows the last turn.
+- Conversations, branches, messages and runs cannot be deleted, and run events are append-only. The chat page lists a project's 100 most recent conversations; an older one opens from Runs, if it has a run. A conversation is named after its first message, or after the signal it was started from, until the owner renames it; a rename keeps its place in the list, which follows the last turn.
 - A failure Codex reports is stored with one sentence for its error category that names the next step, never Codex's own text; an unknown category keeps a generic text. Failures FounderOS raises itself keep their own text. The chat and the run page show the stored text, and a waiting time the provider reported in the browser's time zone.
 - The run page and the export show the chat's own agent and policy versions as "Built-in chat"; the stored values stay, because they decide whether a session continues.
 - Event streams replay stored events, resume by sequence number and then follow new ones. Home and Codex-home paths are redacted from provider text.

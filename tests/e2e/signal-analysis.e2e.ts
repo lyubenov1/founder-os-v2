@@ -10,6 +10,8 @@ async function capture(page: Page, title: string, text: string) {
   await page.getByRole("link", { name: "Signals", exact: true }).click();
   const button = page.getByRole("button", { name: "Capture", exact: true });
   await expect(button).toBeEnabled();
+  // The list is read by the page script; text typed before it runs is lost.
+  await expect(page.getByText("Loading…")).toHaveCount(0);
   await page.getByRole("textbox", { name: "Text", exact: true }).fill(text);
   await page.getByLabel("Title (optional)").fill(title);
   await button.click();

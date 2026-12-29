@@ -28,6 +28,7 @@ function StartForm({
   providers,
   request,
   onStarted,
+  onSend,
 }: {
   base: string;
   detail: Detail;
@@ -35,6 +36,8 @@ function StartForm({
   request: Analyses["request"];
   /** Without an ID, an earlier request was started; the notice says so. */
   onStarted: (runId: string | null, notice?: string) => Promise<void>;
+  /** A request is about to be sent. */
+  onSend: () => void;
 }) {
   const [providerId, setProviderId] = useState(
     () => providers.find((option) => option.selectable)?.providerId ?? "",
@@ -59,6 +62,7 @@ function StartForm({
     const { add, leaveOut } = context.choice;
     setSending(true);
     setError("");
+    onSend();
     id.current ??= crypto.randomUUID();
     const result = await chatRequest<{ runId: string }>(
       "POST",
@@ -303,6 +307,7 @@ export function AnalysisPanel({
             detail={detail}
             providers={providers}
             request={overview.request}
+            onSend={() => setNotice("")}
             onStarted={async (started, text = "") => {
               setNotice(text);
               await load();

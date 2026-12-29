@@ -154,8 +154,8 @@ export function OpportunitiesWorkspace({
       <div className="page-heading">
         <h1>Opportunities</h1>
         <p>
-          Everything here is entered and decided by you. Scores are judgments,
-          not probabilities.
+          You save and decide everything here. Scores are judgments, not
+          probabilities.
         </p>
       </div>
 

@@ -119,8 +119,8 @@ export function SignalsWorkspace({
       <div className="page-heading">
         <h1>Signals</h1>
         <p>
-          Outside texts you want to judge. You do the judging: nothing here is
-          analyzed by AI, and no address is ever fetched.
+          Outside texts you want to judge. A model reads one only when you send
+          it for analysis, and no address is ever fetched.
         </p>
       </div>
 

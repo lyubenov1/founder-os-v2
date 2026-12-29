@@ -1,5 +1,20 @@
 import { schema, type Database } from "@founderos/database/connection";
-import { and, asc, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  max,
+  sql,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { inProject } from "./project-scope.js";
 import type { RunState } from "./runs.js";
@@ -10,8 +25,16 @@ import type { RunState } from "./runs.js";
  * rows that arrive while paging never shift or repeat an older page.
  */
 
-const { runs, conversations, approvalRequests, approvalDecisions, projects } =
-  schema;
+const {
+  runs,
+  runEvents,
+  conversations,
+  conversationBranches,
+  messages,
+  approvalRequests,
+  approvalDecisions,
+  projects,
+} = schema;
 
 export const HISTORY_PAGE_SIZE = 25;
 /** Most pending approvals listed at once; the count stays exact. */
@@ -158,6 +181,68 @@ export function createRunHistoryStore(db: Database) {
         .from(conversations)
         .where(eq(conversations.id, conversationId));
       return row?.title ?? null;
+    },
+
+    /**
+     * A conversation's branches, a parent before its children, with how many
+     * messages each holds now. Messages are only ever added at the end, so
+     * the count and last position describe a set that no longer changes.
+     */
+    async branchOutline(conversationId: string) {
+      const parent = alias(messages, "parent");
+      return db
+        .select({
+          id: conversationBranches.id,
+          parentMessageId: conversationBranches.parentMessageId,
+          parentBranchId: parent.branchId,
+          createdAt: conversationBranches.createdAt,
+          messageCount: count(messages.id),
+          lastPosition: max(messages.position),
+        })
+        .from(conversationBranches)
+        .leftJoin(parent, eq(parent.id, conversationBranches.parentMessageId))
+        .leftJoin(messages, eq(messages.branchId, conversationBranches.id))
+        .where(eq(conversationBranches.conversationId, conversationId))
+        .groupBy(conversationBranches.id, parent.branchId)
+        .orderBy(
+          asc(conversationBranches.createdAt),
+          asc(conversationBranches.id),
+        );
+    },
+
+    /**
+     * One page of a branch's own messages in order, without their text: its
+     * size, the run that wrote it and the model the provider reported.
+     */
+    async messageIndex(
+      branchId: string,
+      range: { after: number; upTo: number },
+      limit = HISTORY_PAGE_SIZE,
+    ) {
+      return db
+        .select({
+          id: messages.id,
+          position: messages.position,
+          bytes: sql<number>`octet_length(${messages.content})`,
+          runId: runs.id,
+          reportedModelId: sql<string | null>`(
+            SELECT ${runEvents.event} -> 'payload' ->> 'modelId'
+            FROM ${runEvents}
+            WHERE ${runEvents.runId} = ${runs.id}
+              AND ${runEvents.type} = 'session.started'
+            ORDER BY ${runEvents.seq} LIMIT 1)`,
+        })
+        .from(messages)
+        .leftJoin(runs, eq(runs.assistantMessageId, messages.id))
+        .where(
+          and(
+            eq(messages.branchId, branchId),
+            gt(messages.position, range.after),
+            lte(messages.position, range.upTo),
+          ),
+        )
+        .orderBy(asc(messages.position))
+        .limit(limit);
     },
 
     /** Pending approvals, the first to expire first. */

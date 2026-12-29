@@ -162,6 +162,8 @@ Limit: one web process is assumed. With two, a rejection in one could cross a wr
 
 An exported run is one JSON file, cut at 2 MiB of events. It leaves out provider session IDs and sign-in data and replaces known local folders by markers. It does **not** search text for secrets: replies, tool output and approvals can hold anything.
 
+The chat page exports a whole conversation by the same rules, cut at 2 MiB: every branch with the message it continues from, its messages in order, and for each reply the run's state, provider, model, billing mode, times and recorded context. A conversation started from a signal names that signal by its ID. Unknown values are null, a reply that did not complete is marked, and one still being written is listed without its text. Events, tool activity and approvals are only in the export of the run. A cut file counts the messages missing from each branch and the branches missing at the end.
+
 ## Approvals
 
 - An approval is bound to the run, session, turn, request and a hash of the whole action. It is approve-once or deny, expires within 24 hours (from Codex: within 5 minutes) and is used once. The database keeps the binding and every decision.

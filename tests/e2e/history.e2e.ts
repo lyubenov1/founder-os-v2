@@ -1,5 +1,6 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { test } from "./fixtures.js";
 
 test.use({ fixtureProvider: true });
@@ -179,4 +180,66 @@ test("all projects lead to an approval waiting in a second project", async ({
   await page.getByRole("link", { name: "Approvals 1 pending" }).click();
   await expect(prompt).toBeVisible();
   await scan(page);
+});
+
+test("owner exports a whole conversation from the chat page", async ({
+  page,
+  slot,
+}, info) => {
+  await slot.startWorker();
+  await signIn(page, slot.origin, await slot.issueOwnerCode());
+  await page.goto(`${slot.origin}/chat`);
+  const exporter = page.getByText("Export", { exact: true });
+  await expect(page.getByText("No conversations yet.")).toBeVisible();
+  // There is nothing to export before the first message.
+  await expect(exporter).toBeHidden();
+  const composer = page.getByRole("textbox", { name: "Message" });
+  await composer.fill("fixture:markdown");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(
+    page.getByRole("button", { name: "Branch from this reply" }),
+  ).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Branch from this reply" }).click();
+  await expect(page.getByText("This branch starts here.")).toBeVisible();
+  await composer.fill("fixture:no-such-script");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(
+    page.locator(".run-notice", { hasText: "The run failed" }),
+  ).toBeVisible({ timeout: 30_000 });
+
+  await exporter.click();
+  await expect(page.getByText("not searched for secrets")).toBeVisible();
+  const { width, height } = page.viewportSize()!;
+  for (const theme of ["light", "dark"]) {
+    await page.getByLabel("Color theme").selectOption(theme);
+    for (const size of info.project.name === "desktop"
+      ? [width, 390]
+      : [width]) {
+      await page.setViewportSize({ width: size, height });
+      await scan(page);
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        ),
+      ).toBe(0);
+      await page.screenshot({
+        path: info.outputPath(`export-${theme}-${size}.png`),
+      });
+    }
+  }
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Export JSON" }).click();
+  const saved = await download;
+  expect(saved.suggestedFilename()).toMatch(/^conversation-.*\.json$/);
+  const file = JSON.parse(await readFile(await saved.path(), "utf8")) as {
+    branches: { messages: { status: string }[] }[];
+  };
+  expect(
+    file.branches.map((branch) => branch.messages.map((m) => m.status)),
+  ).toEqual([
+    ["completed", "completed"],
+    ["completed", "failed"],
+  ]);
 });

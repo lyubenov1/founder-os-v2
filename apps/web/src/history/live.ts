@@ -1,11 +1,13 @@
 import {
   createApprovalStore,
   createContextStore,
+  createConversationStore,
   createProjectStore,
   createRunHistoryStore,
   createRunStore,
   type ApprovalStore,
   type ContextStore,
+  type ConversationStore,
   type ProjectStore,
   type RunHistoryStore,
   type RunStore,
@@ -21,6 +23,7 @@ let runs: RunStore | undefined;
 let approvals: ApprovalStore | undefined;
 let projects: ProjectStore | undefined;
 let context: ContextStore | undefined;
+let conversations: ConversationStore | undefined;
 
 export const historyApi = createHistoryApi({
   config: localWebConfig(),
@@ -30,6 +33,8 @@ export const historyApi = createHistoryApi({
   approvals: () => (approvals ??= createApprovalStore(webDatabase())),
   projects: () => (projects ??= createProjectStore(webDatabase())),
   context: () => (context ??= createContextStore(webDatabase())),
+  conversations: () =>
+    (conversations ??= createConversationStore(webDatabase())),
   workspace: webWorkspace,
   redact: createRedactor(sensitiveRoots()),
   checkout: process.env.FOUNDEROS_CHECKOUT_DIR,

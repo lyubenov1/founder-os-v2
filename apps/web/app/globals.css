@@ -937,6 +937,21 @@ time {
   overflow-wrap: anywhere;
 }
 
+.chat-export summary {
+  cursor: pointer;
+  width: fit-content;
+  color: var(--secondary);
+}
+
+.chat-export[open] {
+  width: 100%;
+}
+
+.chat-export p {
+  margin-block: 8px;
+  color: var(--secondary);
+}
+
 .branch-select {
   display: flex;
   align-items: center;

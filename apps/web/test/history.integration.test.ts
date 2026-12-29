@@ -98,6 +98,7 @@ beforeAll(async () => {
     approvals: () => createApprovalStore(db),
     projects: () => projects,
     context: () => createContextStore(db),
+    conversations: () => createConversationStore(db),
     workspace: () => Promise.resolve(workspace),
     redact: createRedactor([]),
   });
@@ -404,5 +405,143 @@ describe("run and approval history", () => {
       (await createRunHistoryStore(db).pendingInWorkspace(workspace.id)).count,
     ).toBe(0);
     await worker.stop();
+  });
+
+  it("exports every branch of a conversation, only from its own project", async () => {
+    worker = await startWorker();
+    const conversations = createConversationStore(db);
+    const made = await conversations.createConversation({
+      title: "Export",
+      projectId: first,
+    });
+    if (made.status !== "created") throw new Error(made.reason);
+    const send = async (branchId: string, body: object) => {
+      const response = await api.startTurn(
+        request(`/api/branches/${branchId}/turns`, {
+          providerId: "fixture",
+          ...body,
+        }),
+        params({ branchId }),
+      );
+      expect(response.status).toBe(202);
+      return (await response.json()) as {
+        runId: string;
+        userMessage: { id: string };
+        assistantMessage: { id: string };
+      };
+    };
+    const one = await send(made.branch.id, { content: "fixture:markdown" });
+    await reaches(one.runId, "succeeded");
+    const long = await send(made.branch.id, { content: "fixture:long" });
+    await reaches(long.runId, "running");
+    const forked = await conversations.branchFrom(
+      one.assistantMessage.id,
+      first,
+    );
+    if (forked.status !== "created") throw new Error(forked.reason);
+    const failed = await send(forked.branch.id, {
+      content: "fixture:no-such-script",
+      historyMessageIds: [one.userMessage.id],
+    });
+    await reaches(failed.runId, "failed");
+
+    const exported = async (project = first) =>
+      history.exportConversation(
+        read(`/api/history/conversations/${made.conversation.id}`, project),
+        params({ conversationId: made.conversation.id }),
+      );
+    expect((await exported(second)).status).toBe(404);
+    type File = {
+      truncated: unknown;
+      branches: {
+        id: string;
+        messages: {
+          position: number;
+          status: string;
+          content: string;
+          note?: string;
+        }[];
+      }[];
+    };
+    const running = (await (await exported()).json()) as File;
+    expect(running.branches[0]!.messages[3]).toMatchObject({
+      status: "streaming",
+      content: "",
+      note: expect.stringContaining("had not ended") as string,
+      turn: { state: "running", endedAt: null },
+    });
+
+    // The scripted reply has written some words by now.
+    await delay(500);
+    await createRunStore(db).requestTermination(
+      long.runId,
+      "owner_cancel",
+      first,
+    );
+    await reaches(long.runId, "cancelled");
+    await worker.stop();
+
+    const response = await exported();
+    expect(response.headers.get("content-disposition")).toBe(
+      `attachment; filename="conversation-${made.conversation.id}.json"`,
+    );
+    const text = await response.text();
+    const file = JSON.parse(text) as File;
+    expect(file).toMatchObject({
+      format: "founderos-conversation",
+      truncated: null,
+      branches: [
+        {
+          id: made.branch.id,
+          parentBranchId: null,
+          parentMessageId: null,
+          messageCount: 4,
+          omittedMessages: 0,
+        },
+        {
+          id: forked.branch.id,
+          parentBranchId: made.branch.id,
+          parentMessageId: one.assistantMessage.id,
+          messageCount: 2,
+        },
+      ],
+    });
+    const [root, branch] = file.branches;
+    expect(root!.messages.map((message) => message.position)).toEqual([
+      1, 2, 3, 4,
+    ]);
+    expect(root!.messages[1]).toMatchObject({
+      status: "completed",
+      turn: {
+        runId: one.runId,
+        state: "succeeded",
+        providerId: "fixture",
+        requestedModelId: null,
+        billingMode: "local",
+        context: { items: [], omitted: [] },
+      },
+    });
+    expect(root!.messages[3]).toMatchObject({
+      status: "cancelled",
+      note: expect.stringContaining("did not complete") as string,
+      content: expect.stringContaining("Working") as string,
+      turn: { state: "cancelled" },
+    });
+    expect(branch!.messages[1]).toMatchObject({
+      status: "failed",
+      turn: {
+        state: "failed",
+        error: { message: "No fixture script has this name." },
+        selectedEarlierMessageIds: [one.userMessage.id],
+      },
+    });
+    const stored = await createRunStore(db).get(one.runId);
+    for (const hidden of [
+      stored!.providerSessionId!,
+      "providerSessionId",
+      workspace.dir,
+      cookie.split("=")[1]!,
+    ])
+      expect(text).not.toContain(hidden);
   });
 });

@@ -3,6 +3,7 @@ import {
   openRunStates,
   type ApprovalStore,
   type ContextStore,
+  type ConversationStore,
   type ProjectStore,
   type RunHistoryStore,
   type RunRecord,
@@ -23,16 +24,18 @@ import {
   type Redact,
 } from "../chat/projection";
 import { requestedProject } from "../project-scope";
+import { readConversationExport } from "./conversation-export";
 import {
   createEventBudget,
   exportRedactor,
+  exportResponse,
   runExport,
   type Place,
 } from "./export";
 import { stateFilters } from "./view";
 
 /*
- * Read-only routes of the Runs and Approvals pages. The project comes from
+ * Read-only routes of the Runs and Approvals pages, and the exports. The project comes from
  * `?project=` and is checked against the current workspace on every request.
  * Stopping, deciding and running again stay with the chat API.
  */
@@ -48,6 +51,10 @@ export type HistoryApiOptions = {
     "getProject" | "getInitialProject" | "listProjects"
   >;
   readonly context: () => Pick<ContextStore, "forRuns">;
+  readonly conversations: () => Pick<
+    ConversationStore,
+    "getConversation" | "getMessage"
+  >;
   readonly workspace: () => Promise<{ id: string; dir: string } | null>;
   readonly redact: Redact;
   /** The app's own checkout, which an export names by a marker. */
@@ -237,15 +244,35 @@ export function createHistoryApi(options: HistoryApiOptions) {
           redact: strict,
           exportedAt: new Date().toISOString(),
         });
-        return new Response(JSON.stringify(body, null, 2), {
-          status: 200,
-          headers: {
-            "Cache-Control": "no-store",
-            "Content-Type": "application/json",
-            "Content-Disposition": `attachment; filename="run-${run.id}.json"`,
-            "X-Content-Type-Options": "nosniff",
-          },
+        return exportResponse(`run-${run.id}.json`, body);
+      },
+    ),
+
+    /** Every branch of a conversation, only within the requested project. */
+    exportConversation: route<{ conversationId: string }>(
+      false,
+      async (request, _owner, { conversationId }) => {
+        const current = await requestedProject(request, options);
+        if (current instanceof Response) return current;
+        const conversation = await options
+          .conversations()
+          .getConversation(conversationId, current.projectId);
+        if (!conversation) return failure(404, "not_found");
+        const history = options.history();
+        const body = await readConversationExport({
+          conversation,
+          outline: await history.branchOutline(conversation.id),
+          messageIndex: (branch, range) => history.messageIndex(branch, range),
+          getMessage: (id) => options.conversations().getMessage(id),
+          getRun: (id) => options.runs().get(id, current.projectId),
+          contexts: (ids) =>
+            options
+              .context()
+              .forRuns(current.workspace.id, current.projectId, ids),
+          redact: exportRedactor(redact, await places(current.workspace.dir)),
+          exportedAt: new Date().toISOString(),
         });
+        return exportResponse(`conversation-${conversation.id}.json`, body);
       },
     ),
 

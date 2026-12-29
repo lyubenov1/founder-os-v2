@@ -63,6 +63,7 @@ let proposalId: string;
 let documentId: string;
 let documentRevision: string;
 let branchId: string;
+let conversationId: string;
 let runId: string;
 let ownSignalId: string;
 let ownOpportunityId: string;
@@ -225,6 +226,7 @@ beforeAll(async () => {
     runs: () => runs,
     approvals: () => approvals,
     context: () => contexts,
+    conversations: () => conversations,
     redact,
   });
   chat = createChatApi({
@@ -249,6 +251,7 @@ beforeAll(async () => {
   if (made.status !== "created" || foreign.status !== "created")
     throw new Error("No conversation.");
   branchId = made.branch.id;
+  conversationId = made.conversation.id;
   await db.insert(schema.messages).values({
     id: messageId,
     conversationId: made.conversation.id,
@@ -485,6 +488,8 @@ const recordCalls: Calls = {
     ),
   "run page": (p) => history.getRun(get(p), params({ runId })),
   "export run": (p) => history.exportRun(get(p), params({ runId })),
+  "export conversation": (p) =>
+    history.exportConversation(get(p), params({ conversationId })),
 };
 
 const listCalls: Calls = {
@@ -653,6 +658,10 @@ it.each(["x", "\0", "'; --", "%"])(
       await documents.get(get(own), params({ documentId: id })),
       await history.getRun(get(own), params({ runId: id })),
       await history.exportRun(get(own), params({ runId: id })),
+      await history.exportConversation(
+        get(own),
+        params({ conversationId: id }),
+      ),
       await chat.rerun(send(own, { confirmed: [] }), params({ runId: id })),
     ])
       expect(response.status).toBe(404);

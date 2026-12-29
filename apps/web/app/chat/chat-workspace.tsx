@@ -1,6 +1,12 @@
 "use client";
 
-import { GitBranch, MessageSquarePlus, RefreshCw, Send } from "lucide-react";
+import {
+  Download,
+  GitBranch,
+  MessageSquarePlus,
+  RefreshCw,
+  Send,
+} from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -898,6 +904,28 @@ export function ChatWorkspace({
                 ))}
               </select>
             </label>
+          )}
+          {detail.status === "ready" && (
+            <details className="chat-export">
+              <summary>Export</summary>
+              <p>
+                A JSON file with every branch of this conversation: its messages
+                in order and, for each reply, the state, provider, model,
+                billing mode, times and recorded context. A reply that had not
+                ended is listed without its text. The app leaves out provider
+                session IDs, sign-in data and known local folders. The text is
+                not searched for secrets and can hold anything, so read the file
+                before sharing it. A file over 2 MiB is cut and says what is
+                missing.
+              </p>
+              <a
+                className="secondary-button"
+                href={`/api/history/conversations/${detail.data.conversation.id}/export?project=${project}`}
+                download
+              >
+                <Download size={15} aria-hidden="true" /> Export JSON
+              </a>
+            </details>
           )}
         </header>
 

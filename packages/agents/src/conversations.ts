@@ -43,6 +43,8 @@ export type Conversation = {
   title: string;
   /** The column allows null, but a conversation without a project takes no turns. */
   projectId: string | null;
+  /** The signal it was started from to analyse, or null. */
+  signalId: string | null;
   createdAt: string;
   updatedAt: string;
   archivedAt: string | null;
@@ -176,6 +178,7 @@ function toConversation(row: typeof conversations.$inferSelect): Conversation {
     id: row.id,
     title: row.title,
     projectId: row.projectId,
+    signalId: row.signalId,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     archivedAt: row.archivedAt?.toISOString() ?? null,

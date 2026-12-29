@@ -5,12 +5,14 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   analysisPrompt,
+  createApprovalStore,
   createContextStore,
   createConversationStore,
   createDocumentService,
   createDocumentStore,
   createKnowledgeService,
   createProjectStore,
+  createRunHistoryStore,
   createRunStore,
   createSignalStore,
   MAX_PROMPT_CHARS,
@@ -41,6 +43,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createRedactor } from "../src/chat/projection";
 import { chatRunSpec } from "../src/chat/run-spec";
 import { csrfHeader } from "../src/csrf";
+import { createHistoryApi } from "../src/history/api";
 import { createSignalApi } from "../src/signals/api";
 import type { Analyses, Analysis } from "../src/signals/client";
 
@@ -286,6 +289,38 @@ describe("starting an analysis", () => {
         one.conversationId,
       ]),
     ).rejects.toThrow(/cannot change/);
+  });
+
+  it("names the signal in the exported conversation, with its text once", async () => {
+    const marker = randomUUID();
+    const signalId = await captured(`${marker} ${post("good")}`);
+    const { runId, conversationId } = await start(signalId);
+    await read(signalId, runId);
+    const projects = createProjectStore(db);
+    const history = createHistoryApi({
+      config,
+      owners: () => createOwnerStore(db),
+      history: () => createRunHistoryStore(db),
+      runs: () => createRunStore(db),
+      approvals: () => createApprovalStore(db),
+      projects: () => projects,
+      context: () => createContextStore(db),
+      conversations: () => createConversationStore(db),
+      workspace: () => Promise.resolve(workspace),
+      redact: createRedactor([]),
+    });
+    const exported = (project: string) =>
+      history.exportConversation(
+        request(undefined, project),
+        params({ conversationId }),
+      );
+    expect((await exported(second)).status).toBe(404);
+    const text = await (await exported(first)).text();
+    expect(JSON.parse(text)).toMatchObject({
+      conversation: { id: conversationId, startedFromSignalId: signalId },
+      branches: [{ messageCount: 2, messages: [{ role: "user" }, {}] }],
+    });
+    expect(text.split(marker)).toHaveLength(2);
   });
 
   it("starts one run for a repeated request", async () => {

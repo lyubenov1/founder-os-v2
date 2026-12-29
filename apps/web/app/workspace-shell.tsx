@@ -1,29 +1,25 @@
 "use client";
 
 import {
-  Activity,
-  BookCheck,
+  Command,
   Diamond,
-  History,
-  FileText,
   LayoutDashboard,
-  Lightbulb,
   LogOut,
-  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
-  Radio,
-  Rocket,
-  Search,
-  Settings,
-  ShieldCheck,
   SunMoon,
 } from "lucide-react";
+import { CommandPalette, isMac, opensPalette } from "./command-palette";
 import { PendingCount } from "./pending-count";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { csrfHeader } from "../src/csrf";
 import type { ThemePreference } from "../src/theme-preference";
+import {
+  pageHref,
+  workspacePages,
+  type WorkspacePageId,
+} from "./workspace-pages";
 
 export function WorkspaceShell({
   title,
@@ -37,19 +33,7 @@ export function WorkspaceShell({
   title: string;
   children: ReactNode;
   themePreference: ThemePreference;
-  page?:
-    | "overview"
-    | "chat"
-    | "documents"
-    | "search"
-    | "signals"
-    | "opportunities"
-    | "ventures"
-    | "runs"
-    | "approvals"
-    | "memory"
-    | "settings"
-    | "onboarding";
+  page?: WorkspacePageId | "onboarding";
   onboardingPending?: boolean;
   topbarControl?: ReactNode;
 }) {
@@ -62,7 +46,24 @@ export function WorkspaceShell({
   useEffect(() => {
     setMounted(true);
   }, []);
-  // Carried between Chat, Documents, Search and Signals. Each page checks it on the server.
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const commandsOffered = mounted && !onboardingPending;
+  useEffect(() => {
+    if (!commandsOffered) return;
+    const onKey = (event: KeyboardEvent) => {
+      // Never over another open dialog, or itself.
+      if (
+        !opensPalette(event, isMac()) ||
+        document.querySelector("dialog[open]")
+      )
+        return;
+      event.preventDefault();
+      setPaletteOpen(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [commandsOffered]);
+  // Carried between the pages of a project. Each page checks it on the server.
   const project = useSearchParams().get("project") ?? "";
   const projectQuery = /^[0-9a-f-]{36}$/i.test(project)
     ? `?project=${project}`
@@ -96,8 +97,6 @@ export function WorkspaceShell({
     setSigningOut(false);
   }
 
-  const landingPage = onboardingPending ? "onboarding" : "overview";
-  const landingLabel = onboardingPending ? "Onboarding" : "Overview";
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
 
   return (
@@ -116,122 +115,30 @@ export function WorkspaceShell({
           <div className="nav-heading side-label" aria-hidden="true">
             Workspace
           </div>
-          <a
-            href={onboardingPending ? "/onboarding" : "/"}
-            aria-current={page === landingPage ? "page" : undefined}
-            title={collapsed ? landingLabel : undefined}
-          >
-            <LayoutDashboard size={17} aria-hidden="true" />
-            <span className="side-label">{landingLabel}</span>
-          </a>
-          {!onboardingPending && (
+          {onboardingPending && (
             <a
-              href={`/chat${projectQuery}`}
-              aria-current={page === "chat" ? "page" : undefined}
-              title={collapsed ? "AI Chat" : undefined}
+              href="/onboarding"
+              aria-current={page === "onboarding" ? "page" : undefined}
+              title={collapsed ? "Onboarding" : undefined}
             >
-              <MessageSquare size={17} aria-hidden="true" />
-              <span className="side-label">AI Chat</span>
+              <LayoutDashboard size={17} aria-hidden="true" />
+              <span className="side-label">Onboarding</span>
             </a>
           )}
-          {!onboardingPending && (
-            <a
-              href={`/documents${projectQuery}`}
-              aria-current={page === "documents" ? "page" : undefined}
-              title={collapsed ? "Documents" : undefined}
-            >
-              <FileText size={17} aria-hidden="true" />
-              <span className="side-label">Documents</span>
-            </a>
-          )}
-          {!onboardingPending && (
-            <a
-              href={`/search${projectQuery}`}
-              aria-current={page === "search" ? "page" : undefined}
-              title={collapsed ? "Search" : undefined}
-            >
-              <Search size={17} aria-hidden="true" />
-              <span className="side-label">Search</span>
-            </a>
-          )}
-          {!onboardingPending && (
-            <a
-              href={`/signals${projectQuery}`}
-              aria-current={page === "signals" ? "page" : undefined}
-              title={collapsed ? "Signals" : undefined}
-            >
-              <Radio size={17} aria-hidden="true" />
-              <span className="side-label">Signals</span>
-            </a>
-          )}
-          {!onboardingPending && (
-            <a
-              href={`/opportunities${projectQuery}`}
-              aria-current={page === "opportunities" ? "page" : undefined}
-              title={collapsed ? "Opportunities" : undefined}
-            >
-              <Lightbulb size={17} aria-hidden="true" />
-              <span className="side-label">Opportunities</span>
-            </a>
-          )}
-          {!onboardingPending && (
-            <a
-              href={`/ventures${projectQuery}`}
-              aria-current={page === "ventures" ? "page" : undefined}
-              title={collapsed ? "Ventures" : undefined}
-            >
-              <Rocket size={17} aria-hidden="true" />
-              <span className="side-label">Ventures</span>
-            </a>
-          )}
-          {!onboardingPending && (
-            <a
-              href={`/runs${projectQuery}`}
-              aria-current={page === "runs" ? "page" : undefined}
-              title={collapsed ? "Runs" : undefined}
-            >
-              <History size={17} aria-hidden="true" />
-              <span className="side-label">Runs</span>
-            </a>
-          )}
-          {!onboardingPending && (
-            <a
-              href={`/approvals${projectQuery}`}
-              aria-current={page === "approvals" ? "page" : undefined}
-              title={collapsed ? "Approvals" : undefined}
-            >
-              <ShieldCheck size={17} aria-hidden="true" />
-              <span className="side-label">Approvals</span>
-              <PendingCount project={project} />
-            </a>
-          )}
-          {!onboardingPending && (
-            <a
-              href={`/memory${projectQuery}`}
-              aria-current={page === "memory" ? "page" : undefined}
-              title={collapsed ? "Knowledge review" : undefined}
-            >
-              <BookCheck size={17} aria-hidden="true" />
-              <span className="side-label">Knowledge review</span>
-            </a>
-          )}
-          {!onboardingPending && (
-            <a
-              href={page === "overview" ? "#runtime" : "/#runtime"}
-              title={collapsed ? "Local runtime" : undefined}
-            >
-              <Activity size={17} aria-hidden="true" />
-              <span className="side-label">Local runtime</span>
-            </a>
-          )}
-          <a
-            href="/settings"
-            aria-current={page === "settings" ? "page" : undefined}
-            title={collapsed ? "Settings" : undefined}
-          >
-            <Settings size={17} aria-hidden="true" />
-            <span className="side-label">Settings</span>
-          </a>
+          {workspacePages
+            .filter((entry) => !onboardingPending || "always" in entry)
+            .map((entry) => (
+              <a
+                key={entry.id}
+                href={pageHref(entry, projectQuery, page)}
+                aria-current={page === entry.id ? "page" : undefined}
+                title={collapsed ? entry.label : undefined}
+              >
+                <entry.icon size={17} aria-hidden="true" />
+                <span className="side-label">{entry.label}</span>
+                {entry.id === "approvals" && <PendingCount project={project} />}
+              </a>
+            ))}
         </nav>
         <div className="sidebar-footer">
           <label className="appearance">
@@ -278,18 +185,47 @@ export function WorkspaceShell({
             <ToggleIcon size={18} aria-hidden="true" />
           </button>
           <div className="breadcrumbs">
-            <span>Workspace</span>
+            <span className="breadcrumb-root">Workspace</span>
             <span className="breadcrumb-divider" aria-hidden="true">
               /
             </span>
             <span>{title}</span>
           </div>
+          {!onboardingPending && (
+            <div className="topbar-actions">
+              <button
+                type="button"
+                className="secondary-button"
+                aria-keyshortcuts={
+                  mounted ? (isMac() ? "Meta+K" : "Control+K") : undefined
+                }
+                title="Commands"
+                disabled={!mounted}
+                onClick={() => setPaletteOpen(true)}
+              >
+                <Command size={15} aria-hidden="true" />
+                <span className="topbar-label">Commands</span>
+                {mounted && (
+                  <kbd className="topbar-label" aria-hidden="true">
+                    {isMac() ? "⌘K" : "Ctrl K"}
+                  </kbd>
+                )}
+              </button>
+            </div>
+          )}
           {topbarControl}
         </header>
         <main className="workspace-main" id="main-content" tabIndex={-1}>
           {children}
         </main>
       </div>
+      {paletteOpen && (
+        <CommandPalette
+          projectQuery={projectQuery}
+          page={page}
+          onClose={() => setPaletteOpen(false)}
+        />
+      )}
     </div>
   );
 }

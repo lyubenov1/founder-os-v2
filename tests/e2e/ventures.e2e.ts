@@ -127,6 +127,10 @@ test("owner turns a validated opportunity into a venture and plans it", async ({
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("New stage").selectOption({ label: "Venture" });
   await expect(dialog.getByText("can no longer change")).toBeVisible();
+  // The command palette does not open over the decision.
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(dialog.getByLabel("New stage")).toBeVisible();
   await dialog.getByLabel("Rationale").fill("Four customers wait for it.");
   await accessible(page);
   await dialog.getByRole("button", { name: "Record decision" }).click();
@@ -174,6 +178,16 @@ test("owner turns a validated opportunity into a venture and plans it", async ({
   // An edit typed before another tab saved is kept, and says so.
   await task.getByText("Edit", { exact: true }).click();
   await task.getByLabel("Notes").fill("Mine");
+  // The command palette opens over the edit and leaves it as it was.
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await palette.getByRole("combobox").fill("vent");
+  await expect(
+    palette.getByRole("option", { name: "Ventures", selected: true }),
+  ).toBeVisible();
+  await palette.getByRole("combobox").press("Escape");
+  await expect(task.getByLabel("Notes")).toBeFocused();
+  await expect(task.getByLabel("Notes")).toHaveValue("Mine");
   const other = await page.context().newPage();
   await other.goto(page.url());
   await other.getByRole("tab", { name: "Tasks and milestones" }).click();

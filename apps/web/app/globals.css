@@ -357,6 +357,23 @@ time {
   font-size: 13px;
 }
 
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.topbar .topbar-actions ~ * {
+  margin-inline-start: 0;
+}
+
+.topbar-actions kbd {
+  color: var(--secondary);
+  font: inherit;
+  font-weight: 400;
+}
+
 .status-dot {
   flex: 0 0 auto;
   width: 7px;
@@ -1852,6 +1869,65 @@ html:has(.documents > .form-message:not(:empty)) {
 
 .metric-values tbody th {
   white-space: nowrap;
+}
+
+.command-palette {
+  margin-top: 12vh;
+  padding: 12px;
+}
+
+.command-entry {
+  display: flex;
+  gap: 8px;
+}
+
+.command-entry input {
+  flex: 1;
+  min-width: 0;
+}
+
+.command-palette ul {
+  display: grid;
+  gap: 2px;
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.command-palette li {
+  padding: 7px 9px;
+  border-radius: 6px;
+  color: var(--secondary);
+  cursor: pointer;
+}
+
+.command-palette li:hover {
+  background: var(--hover);
+}
+
+/* The bar also shows without background colors. */
+.command-palette li[aria-selected="true"] {
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+@media (max-width: 900px) {
+  .topbar-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* Leaves the project choice on one line with the buttons. */
+  .breadcrumb-root,
+  .breadcrumb-divider {
+    display: none;
+  }
 }
 
 /* Runs and Approvals pages */

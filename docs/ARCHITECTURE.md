@@ -69,6 +69,8 @@ Search is full text unless you configure a local embedding service. Then text an
 
 Limits: text search has no stemming, so inflected forms and languages written without spaces match poorly. Outside changes are found after the next reconcile, and by meaning only once they are embedded. Search by meaning has no relevance cut-off.
 
+The command palette (Cmd+K on a Mac, Ctrl+K elsewhere, or the Commands button) lists the pages of the side bar from the same list, New chat and signal capture, and hands typed words to this page. It searches nothing itself and is not offered before onboarding is done.
+
 ## Run context
 
 On the Documents page the owner marks documents as constraints or preferences and can turn the owner profile on for a project. In chat, preferences and the profile can be left out of a turn and other documents added. Constraints are always sent.

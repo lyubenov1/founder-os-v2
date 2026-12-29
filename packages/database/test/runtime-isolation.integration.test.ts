@@ -71,6 +71,24 @@ it("isolates two checkouts from each other and from inherited settings", async (
   await cli("db:down");
 }, 180_000);
 
+it("keeps its database when a restart changed the device number", async () => {
+  await cli("db:up");
+  await sql("CREATE TABLE kept (n int)");
+  const before = await containers();
+  await cli("db:down");
+  const { path } = await receipt();
+  const saved = JSON.parse(await readFile(path, "utf8")) as { scope: string };
+  const scope = JSON.parse(saved.scope) as string[];
+  scope[2] = String(Number(scope[2]) + 1);
+  const changed = JSON.stringify({ ...saved, scope: JSON.stringify(scope) });
+  await writeFile(path, changed);
+  await cli("db:up");
+  expect(await containers()).toEqual(before);
+  expect(await sql("SELECT to_regclass('kept') IS NOT NULL")).toBe("t");
+  expect(await readFile(path, "utf8")).toBe(changed);
+  await cli("db:down");
+}, 180_000);
+
 it("refuses an occupied database port and leaves its listener alone", async () => {
   await cli("db:up");
   await cli("db:down");

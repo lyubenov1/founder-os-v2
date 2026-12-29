@@ -2,10 +2,13 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import {
   chmod,
+  cp,
   mkdir,
   mkdtemp,
   readdir,
+  readFile,
   realpath,
+  rename,
   rm,
   symlink,
   writeFile,
@@ -224,3 +227,102 @@ it.each([true, false])(
     }
   },
 );
+
+/** A checkout with a real receipt, made against the stand-in daemon. */
+async function recorded(
+  check: (checkout: { root: string; path: string }) => Promise<void>,
+) {
+  const parent = await realpath(
+    await mkdtemp(join(tmpdir(), "founderos-runtime-")),
+  );
+  const root = join(parent, "checkout");
+  await mkdir(root);
+  const server = createServer();
+  const docker = await fakeDocker(parent, true);
+  try {
+    await new Promise<void>((done) => server.listen(docker.socketPath, done));
+    await openRuntime({ root, create: true });
+    await check({
+      root,
+      path: join(root, ".founderos", "runtime", "daemon-0123456789.json"),
+    });
+  } finally {
+    docker.restore();
+    server.close();
+    await rm(parent, { recursive: true, force: true });
+  }
+}
+
+/** Rewrites one recorded field, as if the receipt had been made elsewhere. */
+async function rewrite(
+  path: string,
+  change: (receipt: { scope: string; daemon: string }) => void,
+) {
+  const receipt = JSON.parse(await readFile(path, "utf8")) as {
+    scope: string;
+    daemon: string;
+  };
+  change(receipt);
+  await writeFile(path, JSON.stringify(receipt));
+}
+
+const foreign =
+  /^Runtime receipt is invalid or belongs to a different checkout or daemon\.$/;
+
+it("accepts its receipt after the device number changed, and leaves it as it is", async () => {
+  await recorded(async ({ root, path }) => {
+    const { webPort } = (await openRuntime({ root }))!;
+    await rewrite(path, (receipt) => {
+      const scope = JSON.parse(receipt.scope) as string[];
+      scope[2] = String(Number(scope[2]) + 1);
+      receipt.scope = JSON.stringify(scope);
+    });
+    const before = await readFile(path, "utf8");
+    expect((await openRuntime({ root, create: true }))?.webPort).toBe(webPort);
+    expect(await readFile(path, "utf8")).toBe(before);
+  });
+});
+
+it.each<[string, (scope: unknown[]) => unknown]>([
+  ["another checkout path", ([, ...rest]) => ["/other", ...rest]],
+  ["another owner path", ([a, , ...rest]) => [a, "/other", ...rest]],
+  ["another inode", ([a, b, device]) => [a, b, device, "1"]],
+  ["no inode", (scope) => scope.slice(0, 3)],
+  ["an extra part", (scope) => [...scope, "1"]],
+  ["no device number", ([a, b, , inode]) => [a, b, "", inode]],
+  ["a device that is not a number", ([a, b, , inode]) => [a, b, "x1", inode]],
+  ["a device of another type", ([a, b, , inode]) => [a, b, 1, inode]],
+  ["a scope that is not a list", () => null],
+])("refuses a receipt with %s", async (_, change) => {
+  await recorded(async ({ root, path }) => {
+    await rewrite(path, (receipt) => {
+      receipt.scope = JSON.stringify(
+        change(JSON.parse(receipt.scope) as unknown[]),
+      );
+    });
+    await expect(openRuntime({ root })).rejects.toThrow(foreign);
+  });
+});
+
+it("refuses a receipt of another daemon", async () => {
+  await recorded(async ({ root, path }) => {
+    await rewrite(path, (receipt) => {
+      receipt.daemon = "daemon-9876543210";
+    });
+    await expect(openRuntime({ root })).rejects.toThrow(foreign);
+  });
+});
+
+it("refuses a copied checkout, also at the original's path, and takes the original back", async () => {
+  await recorded(async ({ root }) => {
+    const copy = `${root}-copy`;
+    await cp(root, copy, { recursive: true });
+    await expect(openRuntime({ root: copy })).rejects.toThrow(foreign);
+    await rename(root, `${root}-original`);
+    await rename(copy, root);
+    await expect(openRuntime({ root })).rejects.toThrow(foreign);
+    await rename(root, copy);
+    await rename(`${root}-original`, root);
+    expect(await openRuntime({ root })).toBeDefined();
+  });
+});

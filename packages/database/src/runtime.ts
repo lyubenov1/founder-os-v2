@@ -305,18 +305,25 @@ async function dockerClient(root: string, held: () => Server | undefined) {
   return { run, daemon, socket };
 }
 
+/**
+ * The recorded device number may differ: the system can assign another one at a
+ * mount, so a restart can change it for the same folder. Path, inode and daemon
+ * may not.
+ */
 function parseReceipt(
   value: string,
-  scope: string,
+  scope: (device: string) => string,
   daemon: string,
   disposable: boolean,
 ): Receipt {
   let r: Receipt;
   try {
     r = JSON.parse(value) as Receipt;
+    const device = String((JSON.parse(r.scope) as unknown[])[2]);
     if (
       r.version === 1 &&
-      r.scope === scope &&
+      /^\d+$/.test(device) &&
+      r.scope === scope(device) &&
       r.daemon === daemon &&
       uuid.test(r.id) &&
       secret.test(r.password.dev) &&
@@ -408,12 +415,8 @@ export async function openRuntime({
   root = await realpath(root);
   const owner = await realpath(fixture ?? root);
   const identity = await stat(owner, { bigint: true });
-  const scope = JSON.stringify([
-    root,
-    owner,
-    String(identity.dev),
-    String(identity.ino),
-  ]);
+  const scope = (device: string) =>
+    JSON.stringify([root, owner, device, String(identity.ino)]);
   const directory = join(owner, ".founderos", "runtime");
   // Check each component before opening state; never follow workspace symlinks.
   if (
@@ -434,7 +437,7 @@ export async function openRuntime({
     }
     const proposed: Receipt = {
       version: 1,
-      scope,
+      scope: scope(String(identity.dev)),
       daemon,
       id: randomUUID(),
       password: {

@@ -1,5 +1,8 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect } from "@playwright/test";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { test } from "./fixtures.js";
 
 test("owner searches a document, opens it, excludes and includes it", async ({
@@ -227,4 +230,79 @@ test("search lists matching records apart and comes back with Back", async ({
   await words.press("Enter");
   await expect(status).toHaveText("No matches.");
   await expect(records).toBeHidden();
+});
+
+test.describe("with an embedding service", () => {
+  test.use({
+    // eslint-disable-next-line no-empty-pattern -- Playwright needs the pattern
+    embeddingsUrl: async ({}, use) => {
+      const server = createServer((request, response) => {
+        void (async () => {
+          let body = "";
+          for await (const part of request) body += String(part);
+          const { input } = JSON.parse(body) as { input: string[] };
+          // Birds point one way, whatever their name, and other text another.
+          const vectors = input.map((text) =>
+            /bird|pelican/i.test(text) ? [1, 0, 0, 0] : [0, 1, 0, 0],
+          );
+          response.end(
+            JSON.stringify({
+              data: vectors.map((embedding, index) => ({ index, embedding })),
+            }),
+          );
+        })();
+      });
+      server.listen(0, "127.0.0.1");
+      await once(server, "listening");
+      const { port } = server.address() as AddressInfo;
+      await use(`http://127.0.0.1:${port}/v1/embeddings`);
+      server.closeAllConnections();
+      server.close();
+    },
+  });
+
+  test("search finds a passage by its meaning", async ({ page, slot }) => {
+    await page.goto(`${slot.origin}/onboarding`);
+    const input = page.getByLabel("One-time code");
+    const { tracing } = page.context();
+    // Keep the one-time code out of the trace.
+    await tracing.stopChunk();
+    try {
+      await input.fill(await slot.issueOwnerCode());
+    } finally {
+      await tracing.startChunk();
+    }
+    await input.press("Enter");
+    await page.getByRole("button", { name: "Skip for now" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Founder dashboard" }),
+    ).toBeVisible();
+
+    await page.goto(`${slot.origin}/documents`);
+    const status = page.getByRole("main").getByRole("status").first();
+    await page.getByLabel("New file").fill("knowledge/notes.md");
+    await page.getByRole("button", { name: "Start" }).click();
+    await page
+      .getByRole("textbox", { name: "Markdown text" })
+      .fill("A pelican lands.\n");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(status).toHaveText("Saved.");
+
+    // No word of the search is in the document. The index follows the save.
+    const words = page.getByLabel("Words");
+    await expect(async () => {
+      await page.goto(`${slot.origin}/search`);
+      await expect(
+        page.getByRole("button", { name: "Search", exact: true }),
+      ).toBeEnabled();
+      await words.fill("bird");
+      await words.press("Enter");
+      await expect(
+        page.getByText("Searching by words and by meaning."),
+      ).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 60_000 });
+    const results = page.getByRole("region", { name: "Results" });
+    await expect(results.getByText("A pelican lands.")).toBeVisible();
+    await expect(results.getByText("Similar in meaning")).toBeVisible();
+  });
 });

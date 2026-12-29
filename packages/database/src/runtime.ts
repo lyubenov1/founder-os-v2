@@ -408,10 +408,13 @@ export async function openRuntime({
   create = false,
   root = checkoutRoot,
   fixture,
+  // As long as a slow connection needs, unlike every other Docker command.
+  imagePullMs = 30 * 60_000,
 }: {
   create?: boolean;
   root?: string;
   fixture?: string;
+  imagePullMs?: number;
 } = {}) {
   root = await realpath(root);
   const owner = await realpath(fixture ?? root);
@@ -872,8 +875,7 @@ export async function openRuntime({
       run(["image", "inspect", "--format", "{{.Id}}", image]);
     const imageId = await inspect().catch(async () => {
       console.log("Downloading the database image. This can take minutes.");
-      // As long as a slow connection needs, unlike every other Docker command.
-      await run(["image", "pull", image], undefined, 30 * 60_000).catch(() => {
+      await run(["image", "pull", image], undefined, imagePullMs).catch(() => {
         throw new RuntimeError(
           "Could not download the database image. Check the connection and Docker, then run the command again.",
         );

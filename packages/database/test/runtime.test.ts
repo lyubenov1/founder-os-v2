@@ -115,7 +115,7 @@ it("refuses a workspace reached through a symlink, including a missing leaf", as
 });
 
 /** Puts a stand-in Docker client first on PATH; info answers only when `answers`. */
-async function fakeDocker(root: string, answers: boolean) {
+async function fakeDocker(root: string, answers: boolean, cases = "") {
   const bin = join(root, "bin");
   const socketPath = join(root, "docker.sock");
   await mkdir(join(root, ".founderos", "runtime"), {
@@ -129,6 +129,7 @@ async function fakeDocker(root: string, answers: boolean) {
 case "$*" in
   context*) echo "unix://${socketPath}" ;;
   *info*) [ "${answers}" = true ] || { echo "Cannot connect: secret-detail" >&2; exit 1; }; echo daemon-0123456789 ;;
+  ${cases}
   *) exit 1 ;;
 esac
 `,
@@ -265,6 +266,36 @@ async function rewrite(
   change(receipt);
   await writeFile(path, JSON.stringify(receipt));
 }
+
+it("ends an image download that takes longer than its limit", async () => {
+  const root = await realpath(
+    await mkdtemp(join(tmpdir(), "founderos-runtime-")),
+  );
+  const server = createServer();
+  // The image is not there yet, and its download never ends.
+  const docker = await fakeDocker(
+    root,
+    true,
+    `*" image pull "*) echo $$ > "${join(root, "pull.pid")}"; exec sleep 60 ;;
+  *" config --images"*) echo "example/db@sha256:${"0".repeat(64)}" ;;
+  *" ps "*|*" volume ls "*|*" network ls "*) ;;`,
+  );
+  const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+  try {
+    await new Promise<void>((done) => server.listen(docker.socketPath, done));
+    const runtime = await openRuntime({ root, create: true, imagePullMs: 500 });
+    await expect(
+      runtime!.exclusive("dev", () => runtime!.start("dev")),
+    ).rejects.toThrow(/^Could not download the database image\./);
+    const pid = Number(await readFile(join(root, "pull.pid"), "utf8"));
+    expect(() => process.kill(pid, 0)).toThrow();
+  } finally {
+    log.mockRestore();
+    docker.restore();
+    server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+}, 20_000);
 
 const foreign =
   /^Runtime receipt is invalid or belongs to a different checkout or daemon\.$/;

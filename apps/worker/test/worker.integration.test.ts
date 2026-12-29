@@ -5,6 +5,7 @@ import { createProjectStore } from "@founderos/agents";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { connect, createServer, type AddressInfo, type Socket } from "node:net";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -296,6 +297,47 @@ describe("durable worker against PostgreSQL", () => {
       await next.outputContaining("founderos_worker_started");
     } finally {
       await Promise.all(workers.map((worker) => worker.stop()));
+    }
+  }, 60_000);
+
+  // Last: the killed worker leaves its registry entry behind.
+  it("ends by itself when the database never answers during its shutdown", async () => {
+    // Passes everything on to the database until it falls silent.
+    const sockets: Socket[] = [];
+    const relay = createServer((client) => {
+      const upstream = connect(config.port, config.host);
+      sockets.push(client, upstream);
+      for (const socket of [client, upstream]) socket.on("error", () => {});
+      client.pipe(upstream).pipe(client);
+    });
+    relay.listen(0, "127.0.0.1");
+    await once(relay, "listening");
+    // The worker's limit of 30 seconds, made short.
+    const shorten = `const set = globalThis.setTimeout;
+      globalThis.setTimeout = (run, ms, ...rest) =>
+        set(run, ms === 30_000 ? 1_000 : ms, ...rest);`;
+    const worker = launchWith(
+      {
+        env: {
+          FOUNDEROS_DB_PORT: String((relay.address() as AddressInfo).port),
+          NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(shorten)}`,
+        },
+      },
+      "../dist/cli.js",
+      "start",
+    );
+    try {
+      await worker.outputContaining("founderos_worker_started");
+      for (const socket of sockets) socket.unpipe().pause();
+      const at = Date.now();
+      expect(await worker.stop("SIGTERM")).toEqual({ code: 1, signal: null });
+      expect(worker.output()).toContain("founderos_worker_shutdown_timed_out");
+      // The run queue alone would take 10 seconds.
+      expect(Date.now() - at).toBeLessThan(9_000);
+    } finally {
+      await worker.stop();
+      for (const socket of sockets) socket.destroy();
+      relay.close();
     }
   }, 60_000);
 });

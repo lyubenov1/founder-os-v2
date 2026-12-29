@@ -13,10 +13,17 @@ export const test = base.extend<{
   fixtureProvider: boolean;
   /** Configures plan sign-in with an empty plan folder; nothing signs in. */
   planDir: boolean;
+  /** A stand-in embedding service of the test, with 4 dimensions. */
+  embeddingsUrl: string | null;
 }>({
   fixtureProvider: [false, { option: true }],
   planDir: [false, { option: true }],
-  slot: async ({ page, fixtureProvider, planDir }, use, info) => {
+  embeddingsUrl: [null, { option: true }],
+  slot: async (
+    { page, fixtureProvider, planDir, embeddingsUrl },
+    use,
+    info,
+  ) => {
     const directory = await makeFixtureDirectory();
     const events: string[] = [];
     const log = (event: string) => events.push(event);
@@ -27,6 +34,7 @@ export const test = base.extend<{
       slot = await createSlot(directory, log, {
         fixtureProvider,
         planDir,
+        embeddingsUrl,
       });
       const { origin } = slot;
       // The fixture only exercises local assets and endpoints.

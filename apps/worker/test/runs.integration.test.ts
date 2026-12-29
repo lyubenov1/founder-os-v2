@@ -994,6 +994,32 @@ describe("run supervisor with the fixture provider", () => {
     }
   });
 
+  it("rejects an invalid job and goes on with the branch", async () => {
+    const first = await startTurn("reply");
+    const invalid = [{ runId: "not-a-run" }, {}, { runId: first.runId, x: 1 }];
+    const ids = [];
+    for (const data of invalid)
+      ids.push(
+        await boss.send(runQueue, data, {
+          singletonKey: `branch:${first.branchId}`,
+        }),
+      );
+    const second = await startTurn("reply", first.branchId);
+    const { instance } = await supervisor("thr_invalid");
+    active.push(instance);
+    try {
+      for (const id of ids)
+        expect(await jobOutput(id!)).toEqual({
+          outcome: "rejected",
+          code: "invalid_run_job",
+        });
+      await runIn(["succeeded"], first.runId);
+      await runIn(["succeeded"], second.runId);
+    } finally {
+      await stopAll();
+    }
+  });
+
   it("starts a branch's turns in order when the queue delivers a later turn's job first", async () => {
     // pg-boss orders jobs by transaction start, the store by message
     // position, so concurrent sends can reach the queue in reverse order.

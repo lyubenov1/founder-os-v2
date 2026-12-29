@@ -679,3 +679,64 @@ test("switching projects keeps conversations and streams apart", async ({
   await reply.getByRole("button", { name: "Stop" }).click();
   await expectState(reply, "Cancelled");
 });
+
+test("a streaming reply is not drawn again for every piece of text", async ({
+  page,
+  slot,
+}) => {
+  // No worker runs. The page gets a scripted stream of many small pieces.
+  await page.addInitScript(() => {
+    class ScriptedSource extends EventTarget {
+      static readonly CLOSED = 2;
+      readyState = 1;
+      onopen: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(url: string) {
+        super();
+        const runId = /runs\/([^/]+)/.exec(url)![1];
+        let seq = 0;
+        const timer = setInterval(() => {
+          seq += 1;
+          const data = JSON.stringify({
+            seq,
+            runId,
+            type: "message.delta",
+            messageId: "m",
+            text: `w${seq} `,
+          });
+          this.dispatchEvent(new MessageEvent("run_event", { data }));
+          if (seq === 150) clearInterval(timer);
+        }, 10);
+        this.close = () => clearInterval(timer);
+      }
+      close: () => void;
+    }
+    Object.assign(window, { EventSource: ScriptedSource });
+    const drawn: { text: string; at: number }[] = [];
+    Object.assign(window, { drawn });
+    new MutationObserver(() => {
+      const text =
+        /w1 .*/.exec(
+          document.querySelector('[data-role="assistant"]')?.textContent ?? "",
+        )?.[0] ?? "";
+      if (text && text !== drawn.at(-1)?.text)
+        drawn.push({ text, at: performance.now() });
+    }).observe(document, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+  });
+  await signInAndFinishSetup(page, slot.origin, await slot.issueOwnerCode());
+  await page.goto(`${slot.origin}/chat`);
+  await send(page, "fixture:stream");
+  await expect(replies(page).first()).toContainText("w150");
+  const drawn = await page.evaluate(
+    () =>
+      (window as unknown as { drawn: { text: string; at: number }[] }).drawn,
+  );
+  const elapsed = drawn.at(-1)!.at - drawn[0]!.at;
+  // The text grows while it streams, at most once in 150 ms.
+  expect(drawn.length).toBeGreaterThan(2);
+  expect(drawn.length).toBeLessThanOrEqual(elapsed / 150 + 2);
+});

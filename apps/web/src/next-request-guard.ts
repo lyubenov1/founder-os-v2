@@ -1,5 +1,6 @@
 import { Server, ServerResponse, type IncomingMessage } from "node:http";
 import { localWebConfig } from "@founderos/security";
+import { signInQueryHeader } from "./sign-in-query.ts";
 
 // Preloaded into every Next process. The app's own checks cover only its
 // routes; Next answers its internal endpoints before them, and in development
@@ -30,6 +31,19 @@ function allowed({ headers, url = "" }: IncomingMessage) {
   );
 }
 
+/**
+ * Next writes the address of each request to its development log and trace
+ * file. The one-time code of a sign-in must not be there, so a query that has
+ * one goes on in a header, which only the callback reads.
+ */
+function hideSignInCode(request: IncomingMessage) {
+  const { url = "" } = request;
+  const at = url.indexOf("?");
+  if (at < 0 || !new URLSearchParams(url.slice(at)).has("code")) return;
+  request.headers[signInQueryHeader] = url.slice(at);
+  request.url = url.slice(0, at);
+}
+
 const events = new Set([
   "request",
   "checkContinue",
@@ -45,6 +59,7 @@ Server.prototype.emit = function (
   ...args: unknown[]
 ) {
   if (!events.has(event) || allowed(args[0] as IncomingMessage)) {
+    if (event === "request") hideSignInCode(args[0] as IncomingMessage);
     return Reflect.apply(emit, this, [event, ...args]) as boolean;
   }
   const target = args[1] as ServerResponse | { destroy(): void };

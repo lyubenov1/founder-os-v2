@@ -214,7 +214,7 @@ These bind all changes. Each describes current behavior unless it says "rule". [
 
 **Local access**
 
-- The web app listens on loopback only. Every request is checked for its Host, and app routes also for Origin and Fetch Metadata; changes also need a same-origin header. The callback of the plan sign-in arrives from another site, so it and its landing page check Host but not Origin; the callback also checks the state of its sign-in. The sign-in code lasts 10 minutes, a session 12 hours.
+- The web app listens on loopback only. Every request is checked for its Host, and app routes also for Origin and Fetch Metadata; changes also need a same-origin header. The callback of the plan sign-in arrives from another site, so it and its landing page check Host but not Origin; the callback also checks the state of its sign-in. Its one-time code is taken out of the address before Next.js records it. The owner's sign-in code lasts 10 minutes, a session 12 hours.
 - Rule: every read and write, including streams, is authorized on the server. Never add a public tunnel. An open event stream checks its session about every second and ends after sign-out or expiry, or when the database gives no answer for 10 seconds; the run continues.
 - Every page has a Content-Security-Policy: only scripts with the page's nonce, and scripts these load, run, and pages connect only to the app itself. Inline styles are allowed; the development server also allows `eval`.
 - Not protected against: other processes of your user account, which can read the workspace, `.founderos/` and the plan tokens, and other services on local ports in the same browser profile, which receive the session cookie. The app does not encrypt its files.

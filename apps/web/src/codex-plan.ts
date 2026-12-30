@@ -34,6 +34,7 @@ import { logFailure } from "./log-failure";
 import { csrfHeader } from "./csrf";
 import { webOwnerStore } from "./live-auth";
 import { readOwnerSession } from "./owner-session";
+import { signInQueryHeader } from "./sign-in-query";
 
 /**
  * FounderOS's own Sign in with ChatGPT connection.
@@ -187,7 +188,10 @@ export function createCodexPlanRoutes(
   async function callback(request: Request): Promise<Response> {
     const planDir = deps.planDir;
     if (!planDir) return settingsRedirect(config, "error");
-    const params = new URL(request.url).searchParams;
+    // The request guard moves a query with a code out of the address.
+    const params = new URLSearchParams(
+      request.headers.get(signInQueryHeader) ?? new URL(request.url).search,
+    );
     const attempt = takeAttempt(params.get("state"));
     if (!attempt) return settingsRedirect(config, "error");
     const startedAt = signOuts;

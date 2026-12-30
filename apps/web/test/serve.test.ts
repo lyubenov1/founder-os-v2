@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { localWebConfig, probeRuntimeWeb } from "@founderos/security";
 import { expect, it } from "vitest";
+import { signInQueryHeader } from "../src/sign-in-query";
 
 async function listening(server: Server) {
   server.listen(0, "127.0.0.1");
@@ -133,6 +134,47 @@ it("refuses foreign hosts and cross-site calls to Next's internal endpoints", as
     expect(
       await status("/", { ...socket, Host: `evil.example:${port}` }),
     ).toBeUndefined();
+  } finally {
+    child.kill();
+    await once(child, "exit");
+  }
+}, 30_000);
+
+it("moves a query with a sign-in code out of the address", async () => {
+  const reserved = createServer();
+  const port = await listening(reserved);
+  reserved.close();
+  await once(reserved, "close");
+  const guard = new URL("../src/next-request-guard.ts", import.meta.url).href;
+  const child = spawn(
+    process.execPath,
+    [
+      `--import=${guard}`,
+      "--input-type=module",
+      "--eval",
+      `import { createServer } from "node:http";
+       createServer(({ url, headers }, response) =>
+         response.end(JSON.stringify([url, headers["${signInQueryHeader}"]])),
+       ).listen(${port}, "127.0.0.1", () => console.log("ready"));`,
+    ],
+    {
+      env: { ...process.env, FOUNDEROS_WEB_PORT: port },
+      stdio: ["ignore", "pipe", "inherit"],
+    },
+  );
+  const seen = async (path: string): Promise<unknown> =>
+    (await fetch(`http://127.0.0.1:${port}${path}`)).json();
+  try {
+    await once(child.stdout, "data");
+    const callback = "/api/codex-plan/callback";
+    for (const query of [
+      "?code=made-up&state=x",
+      "?state=x&code=made-up",
+      "?state=x&%63ode=made-up",
+    ])
+      expect(await seen(callback + query)).toEqual([callback, query]);
+    for (const path of ["/", `${callback}?error=x&state=y`, "/search?q=code"])
+      expect(await seen(path)).toEqual([path, null]);
   } finally {
     child.kill();
     await once(child, "exit");

@@ -46,6 +46,7 @@ import {
   readPlanConnectionSummary,
 } from "../src/codex-plan";
 import { readProviderStatusForEnv } from "../src/provider-status";
+import { signInQueryHeader } from "../src/sign-in-query";
 
 const config = localWebConfig({ FOUNDEROS_WEB_PORT: "3107" });
 const token = "b".repeat(64);
@@ -203,7 +204,10 @@ it("starts dynamic registration only for the signed-in owner", async () => {
   expect(location.searchParams.get("nonce")).toBeTruthy();
 });
 
-it("completes the callback, verifies identity and stores the profile server-side", async () => {
+it.each([
+  ["in the address", false],
+  ["moved to a header by the request guard", true],
+])("completes the callback with its query %s", async (_, moved) => {
   const dir = await planDir();
   const fake = harness();
   const routes = routesFor(dir, fake.fetchImpl);
@@ -215,10 +219,12 @@ it("completes the callback, verifies identity and stores the profile server-side
   const state = authorize.searchParams.get("state") ?? "";
   fake.setExpectedNonce(authorize.searchParams.get("nonce") ?? "");
 
+  const path = "/api/codex-plan/callback";
+  const query = `?code=code-1&state=${state}&client_id=oaiapp_issued`;
   const callback = await routes.callback(
-    localRequest(
-      `/api/codex-plan/callback?code=code-1&state=${state}&client_id=oaiapp_issued`,
-    ),
+    moved
+      ? localRequest(path, { [signInQueryHeader]: query })
+      : localRequest(path + query),
   );
   expect(callback.status).toBe(302);
   expect(callback.headers.get("location")).toContain("outcome=connected");

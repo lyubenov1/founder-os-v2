@@ -24,6 +24,8 @@ FounderOS is a local-first application that runs on your own machine. Today it p
 
 ## Development setup
 
+These steps are for the owner and for people with written permission, because the [licence](LICENSE) allows no other use.
+
 It runs on macOS or Linux. You need Git, Node.js 24.24.0 ([`.node-version`](.node-version)), pnpm 10.34.9 ([`package.json`](package.json)) and Docker Engine 25 or later (on Linux, 28 or later) with Compose 2.24 or later. No provider account is needed.
 
 ```sh

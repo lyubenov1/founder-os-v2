@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { test } from "./fixtures.js";
+import { signIn, test } from "./fixtures.js";
 
 /* The page policy in a real browser, on the built app. */
 
@@ -13,19 +13,7 @@ test("pages run under their policy and refuse injected scripts", async ({
     if (/Content Security Policy/i.test(message.text()))
       violations.push(message.text());
   });
-  await page.goto(`${slot.origin}/onboarding`);
-  const { tracing } = page.context();
-  await tracing.stopChunk();
-  try {
-    await page.getByLabel("One-time code").fill(await slot.issueOwnerCode());
-  } finally {
-    await tracing.startChunk();
-  }
-  await page.getByLabel("One-time code").press("Enter");
-  await page.getByRole("button", { name: "Skip for now" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Founder dashboard" }),
-  ).toBeVisible();
+  await signIn(page, slot);
   const nonces = new Set<string>();
   const paths = [
     "/",

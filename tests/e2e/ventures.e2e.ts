@@ -1,6 +1,6 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
-import { test } from "./fixtures.js";
+import { signIn, test } from "./fixtures.js";
 
 async function accessible(page: Page) {
   const { violations } = await new AxeBuilder({ page })
@@ -15,27 +15,6 @@ const overflow = (page: Page) =>
     const root = document.documentElement;
     return root.scrollWidth - root.clientWidth;
   });
-
-async function signIn(
-  page: Page,
-  slot: { origin: string; issueOwnerCode: () => Promise<string> },
-) {
-  await page.goto(`${slot.origin}/onboarding`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(await slot.issueOwnerCode());
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
-  await page.getByRole("button", { name: "Skip for now" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Founder dashboard" }),
-  ).toBeVisible();
-}
 
 /** Sends a request from the page, as its own scripts do. */
 const send = (page: Page, method: string, path: string, body: object) =>

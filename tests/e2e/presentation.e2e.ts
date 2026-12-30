@@ -1,27 +1,7 @@
 import { expect, type Page } from "@playwright/test";
-import { test } from "./fixtures.js";
+import { enterOwnerCode, signIn, test, type Slot } from "./fixtures.js";
 
 test.use({ fixtureProvider: true });
-
-type Slot = { origin: string; issueOwnerCode: () => Promise<string> };
-
-async function signIn(page: Page, slot: Slot) {
-  await page.goto(`${slot.origin}/onboarding`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(await slot.issueOwnerCode());
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
-  await page.getByRole("button", { name: "Skip for now" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Founder dashboard" }),
-  ).toBeVisible();
-}
 
 test("a code of the wrong shape is called a wrong code", async ({
   page,
@@ -255,7 +235,7 @@ test("starter preferences can be loaded again and an edit is not lost unasked", 
       ? route.fulfill({ status: 503, json: {} })
       : route.fallback(),
   );
-  await openOnboarding(page, slot);
+  await enterOwnerCode(page, slot);
   const panel = page.getByRole("region", { name: "Starter preferences" });
   await expect(panel).not.toContainText("Optional files");
   await panel.getByRole("button", { name: "Try again" }).click();
@@ -290,24 +270,9 @@ test("starter preferences can be loaded again and an edit is not lost unasked", 
   expect(dialogs).toEqual(["confirm"]);
 });
 
-/** Signs in on the onboarding page, which stays open. */
-async function openOnboarding(page: Page, slot: Slot) {
-  await page.goto(`${slot.origin}/onboarding`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(await slot.issueOwnerCode());
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
-}
-
 /** Edits a starter text without adding it, and accepts every question. */
 async function editStarter(page: Page, slot: Slot) {
-  await openOnboarding(page, slot);
+  await enterOwnerCode(page, slot);
   const strategy = page.getByRole("textbox", { name: "brain/strategy.md" });
   await strategy.fill("# Strategy\n\nNot added yet.\n");
   const dialogs: string[] = [];

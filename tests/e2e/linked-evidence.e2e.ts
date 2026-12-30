@@ -1,6 +1,6 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
-import { test } from "./fixtures.js";
+import { signIn, test } from "./fixtures.js";
 
 async function accessible(page: Page) {
   const { violations } = await new AxeBuilder({ page })
@@ -13,18 +13,7 @@ test("owner goes from a captured signal to an active opportunity", async ({
   page,
   slot,
 }) => {
-  await page.goto(`${slot.origin}/onboarding`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(await slot.issueOwnerCode());
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
-  await page.getByRole("button", { name: "Skip for now" }).click();
+  await signIn(page, slot);
   const card = (title: string) =>
     page.locator(".activity-card").filter({ hasText: title });
   await expect(card("Captured signals")).toContainText("0Nothing captured yet");

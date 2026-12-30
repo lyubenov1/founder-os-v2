@@ -1,21 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
-import { test } from "./fixtures.js";
-
-async function enterCode(page: Page, origin: string, code: string) {
-  await page.goto(`${origin}/onboarding`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(code);
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
-}
+import { enterOwnerCode, signIn, test } from "./fixtures.js";
 
 const overflow = (page: Page) =>
   page.evaluate(() => {
@@ -33,7 +19,7 @@ test("the command palette goes to pages, filters, searches and gives focus back"
   const button = page.getByRole("button", { name: "Commands" });
 
   // Not offered before setup is done.
-  await enterCode(page, slot.origin, await slot.issueOwnerCode());
+  await enterOwnerCode(page, slot);
   const skip = page.getByRole("button", { name: "Skip for now" });
   await expect(skip).toBeEnabled();
   await expect(button).toHaveCount(0);
@@ -164,11 +150,7 @@ test("a signal is captured from any page, once, and typed text is not lost", asy
   page,
   slot,
 }, info) => {
-  await enterCode(page, slot.origin, await slot.issueOwnerCode());
-  await page.getByRole("button", { name: "Skip for now" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Founder dashboard" }),
-  ).toBeVisible();
+  await signIn(page, slot);
   // One answer to each dialog that asks before leaving: stay.
   const asked: string[] = [];
   page.on("dialog", (dialog) => {
@@ -212,7 +194,7 @@ test("a signal is captured from any page, once, and typed text is not lost", asy
   await page.context().clearCookies();
   await page.getByRole("button", { name: "Refresh status" }).click();
   await expect(page.getByLabel("One-time code")).toBeVisible();
-  await enterCode(page, slot.origin, await slot.issueOwnerCode());
+  await enterOwnerCode(page, slot);
   await expect(
     page.getByRole("heading", { name: "Set up your workspace" }),
   ).toBeVisible();

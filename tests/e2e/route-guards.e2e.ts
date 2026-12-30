@@ -4,7 +4,7 @@ import { request as send, type IncomingHttpHeaders } from "node:http";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
-import { test } from "./fixtures.js";
+import { signIn, test } from "./fixtures.js";
 
 /*
  * Every API route over real HTTP, taken from the route files, so a new route
@@ -110,19 +110,7 @@ test("every API route refuses foreign requests over HTTP", async ({
   slot,
 }, info) => {
   test.skip(info.project.name !== "desktop", "No browser layout involved");
-  await page.goto(`${slot.origin}/onboarding`);
-  const { tracing } = page.context();
-  await tracing.stopChunk();
-  try {
-    await page.getByLabel("One-time code").fill(await slot.issueOwnerCode());
-  } finally {
-    await tracing.startChunk();
-  }
-  await page.getByLabel("One-time code").press("Enter");
-  await page.getByRole("button", { name: "Skip for now" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Founder dashboard" }),
-  ).toBeVisible();
+  await signIn(page, slot);
   const { port, host } = new URL(slot.origin);
   const cookie = (await page.context().cookies(slot.origin))
     .map(({ name, value }) => `${name}=${value}`)

@@ -1,6 +1,6 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Locator, type Page } from "@playwright/test";
-import { test } from "./fixtures.js";
+import { fillOwnerCode, test } from "./fixtures.js";
 
 async function scan(page: Page) {
   const { violations } = await new AxeBuilder({ page })
@@ -96,7 +96,6 @@ test("owner can use the empty workspace without a provider", async ({
     await expect(onboarding).toHaveCount(0);
     await page.goto(`${slot.origin}/settings`);
     await scan(page);
-    const code = await slot.issueOwnerCode();
     const input = page.getByLabel("One-time code");
     // Enter cannot be retried here: before hydration nothing prevents the
     // form's native submit, which the JSON sign-in route rejects and
@@ -104,16 +103,7 @@ test("owner can use the empty workspace without a provider", async ({
     // wait for the component's own post-mount signal (its effect runs only
     // once the submit handler is attached) before filling or pressing.
     await expect(page.locator("form")).toHaveAttribute("data-hydrated", "true");
-    const { tracing } = page.context();
-    // Discard the pre-sign-in chunk and keep the code out of the raw trace too.
-    await tracing.stopChunk();
-    try {
-      await input.fill(code);
-    } catch {
-      throw new Error("Could not fill the one-time owner code.");
-    } finally {
-      await tracing.startChunk();
-    }
+    await fillOwnerCode(page, slot);
     await input.press("Enter");
     await expect(onboarding).toBeVisible();
   });

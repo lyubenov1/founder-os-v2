@@ -1,6 +1,6 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
-import { test } from "./fixtures.js";
+import { signIn, test } from "./fixtures.js";
 
 /* The replies are scripts of the test provider; no model is involved. */
 
@@ -21,18 +21,7 @@ test("owner reviews a drafted analysis and saves parts of it", async ({
   slot,
 }) => {
   await slot.startWorker();
-  await page.goto(`${slot.origin}/onboarding`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(await slot.issueOwnerCode());
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
-  await page.getByRole("button", { name: "Skip for now" }).click();
+  await signIn(page, slot);
 
   await capture(
     page,
@@ -159,18 +148,7 @@ test("a reply that is not in the asked form gives no draft", async ({
   slot,
 }) => {
   await slot.startWorker();
-  await page.goto(`${slot.origin}/onboarding`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(await slot.issueOwnerCode());
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
-  await page.getByRole("button", { name: "Skip for now" }).click();
+  await signIn(page, slot);
   await capture(page, "Odd post", "Some words. fixture:analysis-malformed");
   const panel = page.getByRole("region", { name: "Analysis" });
   const sendButton = panel.getByRole("button", { name: "Send for analysis" });

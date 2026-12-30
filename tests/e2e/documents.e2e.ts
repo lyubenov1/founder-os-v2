@@ -2,24 +2,14 @@ import { link, readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect } from "@playwright/test";
-import { test } from "./fixtures.js";
+import { enterOwnerCode, test } from "./fixtures.js";
 
 test("owner adds preferences, edits the profile and resolves a conflict", async ({
   page,
   slot,
 }) => {
   const workspace = await slot.workspaceLocation();
-  await page.goto(`${slot.origin}/onboarding`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(await slot.issueOwnerCode());
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
+  await enterOwnerCode(page, slot);
   const strategy = page.getByRole("textbox", { name: "brain/strategy.md" });
   const configuration = page.getByRole("textbox", {
     name: "brain/configuration.md",

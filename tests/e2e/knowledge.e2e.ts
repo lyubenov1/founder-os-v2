@@ -1,6 +1,6 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect } from "@playwright/test";
-import { test } from "./fixtures.js";
+import { signIn, test } from "./fixtures.js";
 
 test.use({ fixtureProvider: true });
 
@@ -9,21 +9,7 @@ test("owner reviews a chat message into a document and undoes it", async ({
   slot,
 }) => {
   await slot.startWorker();
-  await page.goto(`${slot.origin}/onboarding`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(await slot.issueOwnerCode());
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
-  await page.getByRole("button", { name: "Skip for now" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Founder dashboard" }),
-  ).toBeVisible();
+  await signIn(page, slot);
 
   await page.goto(`${slot.origin}/chat`);
   await page.getByRole("textbox", { name: "Message" }).fill("fixture:stream");

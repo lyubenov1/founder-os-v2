@@ -2,7 +2,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { test } from "./fixtures.js";
+import { signIn, test } from "./fixtures.js";
 
 test.use({ fixtureProvider: true });
 
@@ -10,30 +10,12 @@ async function scan(page: Page) {
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 }
 
-async function signIn(page: Page, origin: string, code: string) {
-  await page.goto(`${origin}/onboarding`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(code);
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
-  await page.getByRole("button", { name: "Skip for now" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Founder dashboard" }),
-  ).toBeVisible();
-}
-
 test("owner denies a waiting action from Approvals and finds the run", async ({
   page,
   slot,
 }) => {
   await slot.startWorker();
-  await signIn(page, slot.origin, await slot.issueOwnerCode());
+  await signIn(page, slot);
 
   await page.goto(`${slot.origin}/chat`);
   await page.getByRole("textbox", { name: "Message" }).fill("fixture:approval");
@@ -76,7 +58,7 @@ test("Approvals offers only Deny for a file change it cannot show completely", a
   slot,
 }, info) => {
   await slot.startWorker();
-  await signIn(page, slot.origin, await slot.issueOwnerCode());
+  await signIn(page, slot);
   await page.goto(`${slot.origin}/chat`);
   await page
     .getByRole("textbox", { name: "Message" })
@@ -114,7 +96,7 @@ test("a failed run shows its stored message in chat and on its page", async ({
   // it has no script for with its own stored message.
   const message = "No fixture script has this name.";
   await slot.startWorker();
-  await signIn(page, slot.origin, await slot.issueOwnerCode());
+  await signIn(page, slot);
 
   await page.goto(`${slot.origin}/chat`);
   await page
@@ -147,7 +129,7 @@ test("all projects lead to an approval waiting in a second project", async ({
   slot,
 }) => {
   await slot.startWorker();
-  await signIn(page, slot.origin, await slot.issueOwnerCode());
+  await signIn(page, slot);
   await page.goto(`${slot.origin}/chat`);
   await page.getByRole("button", { name: "New project" }).click();
   await page.getByRole("textbox", { name: "Project name" }).fill("Second");
@@ -188,7 +170,7 @@ test("owner exports a whole conversation from the chat page", async ({
   slot,
 }, info) => {
   await slot.startWorker();
-  await signIn(page, slot.origin, await slot.issueOwnerCode());
+  await signIn(page, slot);
   await page.goto(`${slot.origin}/chat`);
   const exporter = page.getByText("Export", { exact: true });
   await expect(page.getByText("No conversations yet.")).toBeVisible();
@@ -251,7 +233,7 @@ test("a live turn says which project it waits for, and can be stopped", async ({
 }, info) => {
   // No worker runs, and no message reaches a provider: the test turns the two
   // queued test runs into live ones, the first of them running.
-  await signIn(page, slot.origin, await slot.issueOwnerCode());
+  await signIn(page, slot);
   const second = randomUUID();
   await page.evaluate(async (id) => {
     await fetch("/api/projects", {

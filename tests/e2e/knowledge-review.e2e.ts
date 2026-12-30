@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { test } from "./fixtures.js";
+import { signIn, test, type Slot } from "./fixtures.js";
 
 /** One request as the page would send it; its JSON answer. */
 async function send(page: Page, method: string, path: string, body?: unknown) {
@@ -25,25 +25,8 @@ async function send(page: Page, method: string, path: string, body?: unknown) {
 }
 
 /** Signs in and records one decision to propose from. */
-async function setUp(
-  page: Page,
-  slot: { origin: string; issueOwnerCode: () => Promise<string> },
-) {
-  await page.goto(`${slot.origin}/onboarding`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(await slot.issueOwnerCode());
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
-  await page.getByRole("button", { name: "Skip for now" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Founder dashboard" }),
-  ).toBeVisible();
+async function setUp(page: Page, slot: Slot) {
+  await signIn(page, slot);
 
   const { projects } = await send(page, "GET", "/api/projects");
   const project = (projects as { id: string }[])[0]!.id;

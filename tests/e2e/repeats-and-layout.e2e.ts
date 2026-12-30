@@ -1,25 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { test } from "./fixtures.js";
-
-type Slot = { origin: string; issueOwnerCode: () => Promise<string> };
-
-async function signIn(page: Page, slot: Slot) {
-  await page.goto(`${slot.origin}/onboarding`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(await slot.issueOwnerCode());
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
-  await page.getByRole("button", { name: "Skip for now" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Founder dashboard" }),
-  ).toBeVisible();
-}
+import { signIn, test } from "./fixtures.js";
 
 /** Calls the API from the page, as the owner's browser would. */
 async function api<T>(

@@ -1,6 +1,6 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Locator, type Page } from "@playwright/test";
-import { test } from "./fixtures.js";
+import { enterOwnerCode, test, type Slot } from "./fixtures.js";
 
 /*
  * The chat workspace UI with the fixture provider. The page is driven
@@ -25,18 +25,8 @@ async function scan(page: Page) {
   ).toEqual([]);
 }
 
-async function signInAndFinishSetup(page: Page, origin: string, code: string) {
-  await page.goto(`${origin}/chat`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(code);
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
+async function signInAndFinishSetup(page: Page, slot: Slot) {
+  await enterOwnerCode(page, slot, "/chat");
   await expect(
     page.getByRole("heading", { name: "Set up your workspace" }),
   ).toBeVisible();
@@ -85,7 +75,7 @@ test("owner chats with the fixture provider through the chat UI", async ({
   });
 
   await slot.startWorker();
-  await signInAndFinishSetup(page, slot.origin, await slot.issueOwnerCode());
+  await signInAndFinishSetup(page, slot);
 
   await test.step("Open chat: providers show their real status", async () => {
     await page
@@ -229,7 +219,7 @@ test("Overview counts a real run while it is in progress", async ({
   slot,
 }) => {
   // The active-run count comes from the runs table, not a sample.
-  await signInAndFinishSetup(page, slot.origin, await slot.issueOwnerCode());
+  await signInAndFinishSetup(page, slot);
   const runs = page
     .getByRole("region", { name: "Workspace activity" })
     .locator(".activity-card")
@@ -287,7 +277,7 @@ test("Overview counts a real run while it is in progress", async ({
 });
 
 test("chat keyboard pass and unknown conversation", async ({ page, slot }) => {
-  await signInAndFinishSetup(page, slot.origin, await slot.issueOwnerCode());
+  await signInAndFinishSetup(page, slot);
   await page.goto(`${slot.origin}/chat`);
   // The list is fetched by the client, so the page has hydrated once it shows.
   await expect(page.getByText("No conversations yet.")).toBeVisible();
@@ -333,7 +323,7 @@ test("owner renames a conversation and the name stays", async ({
   slot,
 }) => {
   await slot.startWorker();
-  await signInAndFinishSetup(page, slot.origin, await slot.issueOwnerCode());
+  await signInAndFinishSetup(page, slot);
   await page.goto(`${slot.origin}/chat`);
   await expect(page.getByText("No conversations yet.")).toBeVisible();
   await send(page, "fixture:stream");
@@ -458,7 +448,7 @@ test("a hostile reply renders inert and makes no outside request", async ({
   });
 
   await slot.startWorker();
-  await signInAndFinishSetup(page, slot.origin, await slot.issueOwnerCode());
+  await signInAndFinishSetup(page, slot);
   await page.goto(`${slot.origin}/chat`);
   await expect(page.getByText("No conversations yet.")).toBeVisible();
   await send(page, "fixture:markdown");
@@ -497,7 +487,7 @@ test("approval prompt shows the action, and only denies one it cannot show compl
     void dialog.dismiss();
   });
   await slot.startWorker();
-  await signInAndFinishSetup(page, slot.origin, await slot.issueOwnerCode());
+  await signInAndFinishSetup(page, slot);
   await page.goto(`${slot.origin}/chat`);
   await expect(page.getByText("No conversations yet.")).toBeVisible();
 
@@ -596,7 +586,7 @@ test("switching projects keeps conversations and streams apart", async ({
   slot,
 }) => {
   await slot.startWorker();
-  await signInAndFinishSetup(page, slot.origin, await slot.issueOwnerCode());
+  await signInAndFinishSetup(page, slot);
   await page.goto(`${slot.origin}/chat`);
   await expect(page.getByText("No conversations yet.")).toBeVisible();
   const first = page.url();
@@ -727,7 +717,7 @@ test("a streaming reply is not drawn again for every piece of text", async ({
       subtree: true,
     });
   });
-  await signInAndFinishSetup(page, slot.origin, await slot.issueOwnerCode());
+  await signInAndFinishSetup(page, slot);
   await page.goto(`${slot.origin}/chat`);
   await send(page, "fixture:stream");
   await expect(replies(page).first()).toContainText("w150");

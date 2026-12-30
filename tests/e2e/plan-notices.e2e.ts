@@ -1,6 +1,6 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect } from "@playwright/test";
-import { test } from "./fixtures.js";
+import { signIn, test } from "./fixtures.js";
 
 // Plan sign-in is configured with an empty plan folder; nothing signs in and
 // no request leaves this computer.
@@ -10,21 +10,7 @@ test("Settings shows the privacy notice before plan sign-in starts", async ({
   page,
   slot,
 }) => {
-  await page.goto(`${slot.origin}/onboarding`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(await slot.issueOwnerCode());
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
-  await page.getByRole("button", { name: "Skip for now" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Founder dashboard" }),
-  ).toBeVisible();
+  await signIn(page, slot);
 
   await page.goto(`${slot.origin}/settings`);
   const notice = page.getByRole("region", { name: "Privacy notice" });
@@ -38,12 +24,12 @@ test("Settings shows the privacy notice before plan sign-in starts", async ({
   await expect(
     notice.getByRole("heading", { name: "Privacy notice", level: 5 }),
   ).toBeVisible();
-  const signIn = page.getByRole("link", { name: "Continue with ChatGPT" });
-  await expect(signIn).toBeVisible();
+  const connect = page.getByRole("link", { name: "Continue with ChatGPT" });
+  await expect(connect).toBeVisible();
   // The notice comes first, on the page the server renders.
   const order = await notice.evaluate(
     (element, link) => element.compareDocumentPosition(link),
-    await signIn.elementHandle(),
+    await connect.elementHandle(),
   );
   // 4 is DOCUMENT_POSITION_FOLLOWING.
   expect(order & 4).toBe(4);

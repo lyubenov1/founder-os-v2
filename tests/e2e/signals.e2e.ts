@@ -1,26 +1,12 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect } from "@playwright/test";
-import { test } from "./fixtures.js";
+import { signIn, test } from "./fixtures.js";
 
 test("owner captures a signal, adds a claim, assesses it and saves an insight", async ({
   page,
   slot,
 }) => {
-  await page.goto(`${slot.origin}/onboarding`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(await slot.issueOwnerCode());
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
-  await page.getByRole("button", { name: "Skip for now" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Founder dashboard" }),
-  ).toBeVisible();
+  await signIn(page, slot);
 
   await page.getByRole("link", { name: "Signals", exact: true }).click();
   await expect(page.getByText("No signals captured")).toBeVisible();
@@ -119,18 +105,7 @@ test("the list keeps its view in the address and typed text asks before leaving"
   page,
   slot,
 }) => {
-  await page.goto(`${slot.origin}/onboarding`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(await slot.issueOwnerCode());
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
-  await page.getByRole("button", { name: "Skip for now" }).click();
+  await signIn(page, slot);
   await page.getByRole("link", { name: "Signals", exact: true }).click();
   const capture = page.getByRole("button", { name: "Capture", exact: true });
   // Not by label: the typed text would count as part of it.
@@ -238,18 +213,7 @@ test("text and clicks wait until the page script is ready", async ({
   page,
   slot,
 }) => {
-  await page.goto(`${slot.origin}/onboarding`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(await slot.issueOwnerCode());
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
-  await page.getByRole("button", { name: "Skip for now" }).click();
+  await signIn(page, slot);
   await page.getByRole("link", { name: "Signals", exact: true }).click();
   await expect(page).toHaveURL(/project=/);
   await page.route("**/_next/static/**", async (route) => {

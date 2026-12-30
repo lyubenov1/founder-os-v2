@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { test } from "./fixtures.js";
+import { enterOwnerCode, test, type Slot } from "./fixtures.js";
 
 /*
  * The chat API in a real browser with the fixture provider. The page
@@ -11,18 +11,8 @@ test.use({ fixtureProvider: true });
 
 type Seen = { seq: number; type: string };
 
-async function signIn(page: Page, origin: string, code: string) {
-  await page.goto(`${origin}/settings`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(code);
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
+async function openSetup(page: Page, slot: Slot) {
+  await enterOwnerCode(page, slot, "/settings");
   await expect(
     page.getByRole("heading", { name: "Set up your workspace" }),
   ).toBeVisible();
@@ -104,7 +94,7 @@ test("chat events survive a server restart and a page refresh without cancelling
   slot,
 }) => {
   await slot.startWorker();
-  await signIn(page, slot.origin, await slot.issueOwnerCode());
+  await openSetup(page, slot);
 
   const created = await api(page, "POST", "/api/conversations", {
     title: "Reconnect test",
@@ -205,7 +195,7 @@ test("a click before the page script is ready still leaves setup", async ({
   page,
   slot,
 }) => {
-  await signIn(page, slot.origin, await slot.issueOwnerCode());
+  await openSetup(page, slot);
   await page.route("**/_next/static/**", async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 3_000));
     await route.continue();

@@ -1,28 +1,8 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
-import { test } from "./fixtures.js";
+import { enterOwnerCode, signIn, test, type Slot } from "./fixtures.js";
 
 test.use({ fixtureProvider: true });
-
-type Slot = { origin: string; issueOwnerCode: () => Promise<string> };
-
-async function signIn(page: Page, slot: Slot) {
-  await page.goto(`${slot.origin}/onboarding`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(await slot.issueOwnerCode());
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
-  await page.getByRole("button", { name: "Skip for now" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Founder dashboard" }),
-  ).toBeVisible();
-}
 
 /** Calls the API as the signed-in page does; `page` keeps its own state. */
 async function api<T>(page: Page, method: string, path: string, body?: object) {
@@ -687,17 +667,7 @@ test("added and copied starter files go with the next turn as preferences", asyn
   slot,
 }) => {
   await slot.startWorker();
-  await page.goto(`${slot.origin}/onboarding`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(await slot.issueOwnerCode());
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
+  await enterOwnerCode(page, slot);
   const starter = page.getByRole("region", { name: "Starter preferences" });
   await expect(starter).toContainText("go with each chat turn");
   await starter

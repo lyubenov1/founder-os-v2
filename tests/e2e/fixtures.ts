@@ -1,4 +1,4 @@
-import { test as base } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
 import { recordBrowserDiagnostics, writeDiagnostics } from "./diagnostics.js";
 import {
   createSlot,
@@ -77,3 +77,39 @@ export const test = base.extend<{
     }
   },
 });
+
+export type Slot = { origin: string; issueOwnerCode: () => Promise<string> };
+
+/** Fills in the one-time code and keeps it out of the trace and of errors. */
+export async function fillOwnerCode(page: Page, slot: Slot) {
+  const { tracing } = page.context();
+  const code = await slot.issueOwnerCode();
+  await tracing.stopChunk();
+  try {
+    await page.getByLabel("One-time code").fill(code);
+  } catch {
+    throw new Error("Could not fill the one-time owner code.");
+  } finally {
+    await tracing.startChunk();
+  }
+}
+
+/** Opens a page and signs in there. Setup, which follows, stays open. */
+export async function enterOwnerCode(
+  page: Page,
+  slot: Slot,
+  path = "/onboarding",
+) {
+  await page.goto(`${slot.origin}${path}`);
+  await fillOwnerCode(page, slot);
+  await page.getByLabel("One-time code").press("Enter");
+}
+
+/** Signs in and skips setup. */
+export async function signIn(page: Page, slot: Slot) {
+  await enterOwnerCode(page, slot);
+  await page.getByRole("button", { name: "Skip for now" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Founder dashboard" }),
+  ).toBeVisible();
+}

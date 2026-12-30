@@ -3,27 +3,13 @@ import { expect } from "@playwright/test";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { test } from "./fixtures.js";
+import { signIn, test } from "./fixtures.js";
 
 test("owner searches a document, opens it, excludes and includes it", async ({
   page,
   slot,
 }) => {
-  await page.goto(`${slot.origin}/onboarding`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(await slot.issueOwnerCode());
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
-  await page.getByRole("button", { name: "Skip for now" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Founder dashboard" }),
-  ).toBeVisible();
+  await signIn(page, slot);
 
   // A project list that cannot be loaded is said, and can be retried.
   await page.route("**/api/projects", (route) => route.abort());
@@ -138,18 +124,7 @@ test("search lists matching records apart and comes back with Back", async ({
   page,
   slot,
 }) => {
-  await page.goto(`${slot.origin}/onboarding`);
-  const input = page.getByLabel("One-time code");
-  const { tracing } = page.context();
-  // Keep the one-time code out of the trace.
-  await tracing.stopChunk();
-  try {
-    await input.fill(await slot.issueOwnerCode());
-  } finally {
-    await tracing.startChunk();
-  }
-  await input.press("Enter");
-  await page.getByRole("button", { name: "Skip for now" }).click();
+  await signIn(page, slot);
 
   // A signal, an insight and an opportunity, each with its own word.
   await page.getByRole("link", { name: "Signals", exact: true }).click();
@@ -268,21 +243,7 @@ test.describe("with an embedding service", () => {
   });
 
   test("search finds a passage by its meaning", async ({ page, slot }) => {
-    await page.goto(`${slot.origin}/onboarding`);
-    const input = page.getByLabel("One-time code");
-    const { tracing } = page.context();
-    // Keep the one-time code out of the trace.
-    await tracing.stopChunk();
-    try {
-      await input.fill(await slot.issueOwnerCode());
-    } finally {
-      await tracing.startChunk();
-    }
-    await input.press("Enter");
-    await page.getByRole("button", { name: "Skip for now" }).click();
-    await expect(
-      page.getByRole("heading", { name: "Founder dashboard" }),
-    ).toBeVisible();
+    await signIn(page, slot);
 
     await page.goto(`${slot.origin}/documents`);
     const status = page.getByRole("main").getByRole("status").first();

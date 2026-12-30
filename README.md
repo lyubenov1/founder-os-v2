@@ -54,6 +54,8 @@ pnpm format:check && pnpm build && pnpm lint && pnpm typecheck && pnpm test
 
 Integration and browser tests need Docker: see [local development](docs/LOCAL_DEVELOPMENT.md#database).
 
+Dependabot proposes updates of npm packages and GitHub Actions every week. [Its configuration](.github/dependabot.yml) says what to update by hand instead.
+
 ## Documentation
 
 - [Architecture and safety rules](docs/ARCHITECTURE.md)

@@ -1,0 +1,38 @@
+# Weekly pull requests for newer versions. Nothing merges them automatically.
+#
+# Update these by hand, because each is pinned together with something else:
+# - The app's Codex: a new version must be retested first, see "Codex runtime" in
+#   docs/PROVIDER_COMPATIBILITY.md.
+# - Node: .node-version, `engines` in package.json and the README must agree, and
+#   the major version of @types/node follows them.
+# - pnpm in package.json and gitleaks in ci.yml: each is pinned with a checksum.
+# - The database image with pgvector: docker-compose.yml pins it by version and
+#   digest, and existing data must keep working. So there is no docker-compose
+#   entry here.
+version: 2
+updates:
+  # Also covers pnpm: every package in pnpm-workspace.yaml and the one lockfile.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    # A new major version gets a pull request of its own.
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Without `update-types`, this also stops security updates.
+      - dependency-name: "@openai/codex*"
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  # Updates the pinned commit and the version comment after it.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns: ["*"]

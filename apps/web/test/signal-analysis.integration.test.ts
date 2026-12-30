@@ -10,6 +10,7 @@ import {
   createConversationStore,
   createDocumentService,
   createDocumentStore,
+  createGrowthStore,
   createKnowledgeService,
   createOpportunityStore,
   createProjectStore,
@@ -953,6 +954,42 @@ describe("accepting from a draft", () => {
       revision: 2,
       modelOrigin: origin,
     });
+
+    // A lead shows the name, so it says the same.
+    const growth = createGrowthStore(db);
+    const [companyId, leadId] = [randomUUID(), randomUUID()];
+    expect(
+      await growth.addCompany(project, {
+        id: companyId,
+        fields: {
+          name: "Example Ltd",
+          domain: "example.com",
+          profile: "",
+          source: "Its website",
+        },
+      }),
+    ).toEqual(ok);
+    expect(
+      await growth.addLead(project, {
+        id: leadId,
+        companyId,
+        contactId: null,
+        opportunityId: id,
+        fields: {
+          buyingSignal: "",
+          signalSource: "",
+          observedOn: null,
+          criteria: "",
+          confidence: null,
+          fit: "",
+        },
+      }),
+    ).toEqual(ok);
+    const subject = { id, name: "Else", modelOrigin: origin };
+    expect(await growth.overview(project)).toMatchObject({
+      subjects: [subject],
+    });
+    expect(await growth.getLead(project, leadId)).toMatchObject({ subject });
   });
 
   it("labels no opportunity for a link, or for what came later", async () => {

@@ -21,6 +21,7 @@ import {
 } from "../../src/opportunities/client";
 import {
   listAddress as signalsAddress,
+  MODEL_WORDS,
   type InsightList,
   type SignalList,
 } from "../../src/signals/client";
@@ -515,6 +516,7 @@ function RecordGroups({
                 {item.name}
               </a>{" "}
               · {STAGE_LABELS[item.stage]}
+              {item.modelOrigin && <p>{MODEL_WORDS}.</p>}
               {item.problem && <p>{item.problem}</p>}
             </li>
           ))}

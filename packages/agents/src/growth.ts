@@ -21,7 +21,6 @@ import {
   doNotContact,
   lockAndCheckMarks,
   marksOf,
-  type Reader,
 } from "./growth-marks.js";
 import { createGrowthRecordStore } from "./growth-records.js";
 import {
@@ -31,7 +30,8 @@ import {
   type InteractionType,
   type LeadStage,
 } from "./growth-rules.js";
-import { rejected, type Tx } from "./opportunity-shared.js";
+import { modelOrigins } from "./opportunity-links.js";
+import { rejected, type Source, type Tx } from "./opportunity-shared.js";
 import { isUuid } from "./project-scope.js";
 import { holds } from "./venture-shared.js";
 
@@ -78,8 +78,8 @@ const toContact = (row: typeof contacts.$inferSelect, marks: Mark[]) => ({
 });
 
 /** The project's opportunities, each named as the venture it became, if any. */
-async function subjectsOf(source: Reader, projectId: string) {
-  return source
+async function subjectsOf(source: Source, projectId: string) {
+  const rows = await source
     .select({
       id: opportunities.id,
       stage: opportunities.stage,
@@ -104,6 +104,15 @@ async function subjectsOf(source: Reader, projectId: string) {
     )
     .where(eq(opportunities.projectId, projectId))
     .orderBy(asc(opportunities.createdAt), asc(opportunities.id));
+  const origins = await modelOrigins(
+    source,
+    rows.map((row) => row.id),
+  );
+  return rows.map((row) => ({
+    ...row,
+    /** Set if the name may contain a model's words. */
+    modelOrigin: origins.get(row.id) ?? null,
+  }));
 }
 
 const takesLeads = (stage: string) =>
@@ -297,6 +306,7 @@ export function createGrowthStore(db: Database) {
             id: subject.id,
             name: subject.name,
             ventureId: subject.ventureId,
+            modelOrigin: subject.modelOrigin,
           },
           revisions: revisionRows.map((row) => ({
             seq: row.seq,

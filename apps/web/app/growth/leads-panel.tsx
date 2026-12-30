@@ -9,6 +9,7 @@ import {
   type GrowthOverview,
 } from "../../src/growth/client";
 import { dateTime } from "../../src/opportunities/client";
+import { MODEL_WORDS } from "../../src/signals/client";
 import { Refused, text, useAddForm } from "../opportunities/add-form";
 import type { Act } from "../opportunities/opportunity-detail";
 import { leadFieldsFrom, LeadInputs } from "./lead-inputs";
@@ -60,7 +61,8 @@ function NewLead({
           </option>
           {offered.map((subject) => (
             <option key={subject.id} value={subject.id}>
-              {subject.name} ({subject.ventureId ? "venture" : "opportunity"})
+              {subject.name} ({subject.ventureId ? "venture" : "opportunity"}
+              {subject.modelOrigin && `; ${MODEL_WORDS.toLowerCase()}`})
             </option>
           ))}
         </select>
@@ -177,7 +179,10 @@ export function LeadsPanel({
                           ? "Check: same name as a do-not-contact one"
                           : "Yes"}
                     </td>
-                    <td>{subject.name}</td>
+                    <td>
+                      {subject.name}
+                      {subject.modelOrigin && <p>{MODEL_WORDS}.</p>}
+                    </td>
                     <td>{dateTime(lead.updatedAt)}</td>
                   </tr>
                 );

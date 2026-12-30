@@ -402,7 +402,12 @@ describe("leads", () => {
       targets: ["qualified", "closed"],
       company: { id: companyId },
       contact: { id: contactId },
-      subject: { id: opportunityId, name: "Invoices", ventureId: null },
+      subject: {
+        id: opportunityId,
+        name: "Invoices",
+        ventureId: null,
+        modelOrigin: null,
+      },
       fields: leadFields,
     });
     const insert = (company: string, subject: string) =>

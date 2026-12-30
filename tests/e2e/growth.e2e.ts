@@ -792,3 +792,52 @@ test("a lead whose answer was lost can be cleared for a new entry", async ({
   await expect(rows).toHaveCount(4);
   await expect(signal).toHaveValue("");
 });
+
+test("a lead says that the name it shows may hold a model's words", async ({
+  page,
+  slot,
+}) => {
+  await signIn(page, slot);
+  const { leadId } = await entered(page);
+  // The label is tested with the records; this adds it to what the page gets.
+  const modelOrigin = { signalId: "signal", insightId: "insight" };
+  await page.route(/\/api\/growth(\/[^/?]+)?(\?|$)/, async (route) => {
+    const response = await route.fetch();
+    const found = (await response.json()) as {
+      subject?: object;
+      subjects?: object[];
+    };
+    await route.fulfill({
+      response,
+      json: {
+        ...found,
+        ...(found.subject && { subject: { ...found.subject, modelOrigin } }),
+        ...(found.subjects && {
+          subjects: found.subjects.map((item) => ({ ...item, modelOrigin })),
+        }),
+      },
+    });
+  });
+  const words = "May contain a model’s words";
+  await page.goto(`${slot.origin}/growth`);
+  const leads = page.getByRole("tabpanel", { name: "Leads" });
+  await expect(leads.getByRole("cell", { name: words })).toBeVisible();
+  await leads.getByText("New lead", { exact: true }).click();
+  await leads.getByLabel("For the opportunity or venture").selectOption({
+    label: "Invoice chasing (opportunity; may contain a model’s words)",
+  });
+  await presentable(page);
+  await page.getByRole("tab", { name: "Counts" }).click();
+  await expect(
+    page.getByRole("article", { name: "Invoice chasing" }),
+  ).toContainText(`${words}.`);
+
+  await page.goto(`${slot.origin}/growth/${leadId}`);
+  await expect(
+    page.getByRole("tabpanel", { name: "Lead" }).getByText(`${words}: it goes`),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "an insight with that label" }),
+  ).toHaveAttribute("href", /^\/signals\/signal/);
+  await presentable(page);
+});

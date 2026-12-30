@@ -22,6 +22,7 @@ import {
 import { projectQuery } from "../../src/ventures/client";
 import { Refused, text, useAddForm } from "../opportunities/add-form";
 import type { Act } from "../opportunities/opportunity-detail";
+import { ModelOriginNote } from "../opportunities/model-origin";
 import { FieldList } from "../opportunities/record-panel";
 import { Tabs } from "../tabs";
 import { EditItem } from "../ventures/edit-item";
@@ -159,6 +160,7 @@ function LeadPanel({
           {subject.name}
         </a>
       </p>
+      <ModelOriginNote origin={subject.modelOrigin} query={query} />
       <p>
         Company:{" "}
         <a className="provider-link" href={recordAddress(query, company.id)}>

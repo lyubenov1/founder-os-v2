@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
@@ -30,6 +30,8 @@ type Running = {
   exit: Promise<void>;
   ready: boolean;
   ended: boolean;
+  /** The system error code it printed last, such as EADDRINUSE. */
+  errorCode?: string;
 };
 
 async function stop(process: Running | undefined, signal: NodeJS.Signals) {
@@ -65,7 +67,6 @@ export async function createSlot(
     HOME: directory,
     TMPDIR: directory,
     NEXT_TELEMETRY_DISABLED: "1",
-    FOUNDEROS_WEB_PORT: String(await freeLoopbackPort()),
     FOUNDEROS_WORKSPACE_DIR: workspace,
     ...(options.fixtureProvider && { FOUNDEROS_FIXTURE_PROVIDER: "1" }),
     ...(options.planDir && {
@@ -77,7 +78,11 @@ export async function createSlot(
       FOUNDEROS_EMBEDDINGS_DIMENSION: "4",
     }),
   };
-  const { port, origin } = localWebConfig(env);
+  async function chooseAddress() {
+    const FOUNDEROS_WEB_PORT = String(await freeLoopbackPort());
+    return localWebConfig({ FOUNDEROS_WEB_PORT });
+  }
+  let address = await chooseAddress();
   let webProcess: Running | undefined;
   let worker: Running | undefined;
   let database: TestDatabase | undefined;
@@ -99,6 +104,7 @@ export async function createSlot(
       cwd,
       env: {
         ...env,
+        FOUNDEROS_WEB_PORT: address.port,
         FOUNDEROS_DB_HOST: config.host,
         FOUNDEROS_DB_PORT: String(config.port),
         FOUNDEROS_DB_NAME: config.database,
@@ -129,8 +135,13 @@ export async function createSlot(
           running.ready = true;
           log(`${name}: ready`);
         } else if (line.trim()) {
-          // Child output can include URLs, settings or user data. Log only the stream.
-          log(`${name}: ${channel} message`);
+          // Child output can include URLs, settings or user data. Log only the
+          // stream, and the code of a system error.
+          const code = line
+            .match(/\bE[A-Z0-9]+\b/g)
+            ?.find((word) => word in constants.errno);
+          if (code) running.errorCode = code;
+          log(`${name}: ${channel} message${code ? ` (${code})` : ""}`);
         }
       });
     }
@@ -148,13 +159,15 @@ export async function createSlot(
         "--hostname",
         "127.0.0.1",
         "--port",
-        port,
+        address.port,
       ],
       /Ready in /,
     );
     for (let attempt = 0; attempt < 100; attempt++) {
       if (webProcess.ended)
-        throw new Error("Fixture web process exited during startup.");
+        throw new Error(
+          `Fixture web process exited during startup (${webProcess.errorCode ?? "no error code"}).`,
+        );
       if (webProcess.ready) return;
       await delay(100);
     }
@@ -162,7 +175,9 @@ export async function createSlot(
   }
 
   return {
-    origin,
+    get origin() {
+      return address.origin;
+    },
     async prepare() {
       // Next itself loads per-app env files. The root .env is not used by these entry points.
       const files = await readdir(web);
@@ -193,7 +208,16 @@ export async function createSlot(
       } catch {
         throw new Error("Fixture database migration failed.");
       }
-      await startWeb();
+      try {
+        await startWeb();
+      } catch (error) {
+        // Another process can take the port before the web server has it. No
+        // page is open yet, so another port is as good.
+        if (!webProcess?.ended || webProcess.errorCode !== "EADDRINUSE")
+          throw error;
+        address = await chooseAddress();
+        await startWeb();
+      }
     },
     workspaceLocation: () => realpath(workspace),
     async issueOwnerCode() {

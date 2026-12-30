@@ -36,10 +36,10 @@ export const test = base.extend<{
         planDir,
         embeddingsUrl,
       });
-      const { origin } = slot;
+      const current = slot;
       // The fixture only exercises local assets and endpoints.
       await page.context().route(
-        (url) => url.origin !== origin,
+        (url) => url.origin !== current.origin,
         (route) => route.abort(),
       );
       recordBrowserDiagnostics(page, log);

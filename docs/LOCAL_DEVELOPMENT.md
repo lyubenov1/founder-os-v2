@@ -32,7 +32,7 @@ Browsers send cookies to every port of a host. Run other loopback services in th
 
 ## Database
 
-PostgreSQL 18.7 with pgvector 0.8.7 runs in Docker Compose, pinned by digest in [docker-compose.yml](../docker-compose.yml). You need a local Docker Engine with Compose v2; on Linux, Engine 28 or later.
+PostgreSQL 18.7 with pgvector 0.8.7 runs in Docker Compose, pinned by digest in [docker-compose.yml](../docker-compose.yml). You need a local Docker Engine 25 or later with Compose 2.24 or later; on Linux, Engine 28 or later.
 
 | Command                                | Effect                                                                                                      |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------- |

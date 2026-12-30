@@ -8,6 +8,7 @@ import {
 } from "../src/doctor.js";
 import {
   exposesLoopbackPorts,
+  olderThan,
   pinnedVersions,
   pnpmFromUserAgent,
   versionIn,
@@ -182,6 +183,14 @@ describe("version parsing", () => {
     expect(exposesLoopbackPorts("27.5.1", "linux")).toBe(true);
     expect(exposesLoopbackPorts("28.0.0", "linux")).toBe(false);
     expect(exposesLoopbackPorts("27.5.1", "darwin")).toBe(false);
+  });
+
+  it("compares the major version first, then the minor", () => {
+    expect(olderThan("24.0.9", 25)).toBe(true);
+    expect(olderThan("25.0.0", 25)).toBe(false);
+    expect(olderThan("2.9.0", 2, 24)).toBe(true);
+    expect(olderThan("2.24.0", 2, 24)).toBe(false);
+    expect(olderThan("5.0.1", 2, 24)).toBe(false);
   });
 
   it("reads pnpm's version from the user agent it gives scripts", () => {

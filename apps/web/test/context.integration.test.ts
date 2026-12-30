@@ -153,7 +153,7 @@ async function turn(
 ) {
   const response = await api.startTurn(
     request(`/api/branches/${branchId}/turns`, {
-      content: "fixture:stream",
+      content: "fixture:markdown",
       providerId: "fixture",
       ...(modelId === undefined ? {} : { modelId }),
       context: { add: [], leaveOut: [], ...choice },
@@ -467,7 +467,7 @@ describe("recorded run context", () => {
     return said;
   }
 
-  // Each turn starts and stops a worker, about 3 seconds, so these take longer.
+  // Each turn starts and stops a worker, so these take longer.
   it("forecasts the session the run then gets after a change", async () => {
     const liked = await document(first, "liked-forecast", "Brief answers.");
     await context().setRole(workspace.id, first, liked.id, "preference");

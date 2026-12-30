@@ -8,8 +8,8 @@ x-postgres:
     POSTGRES_USER: ${FOUNDEROS_DB_USER:-founderos}
     POSTGRES_DB: ${FOUNDEROS_DB_NAME:-founderos}
     POSTGRES_PASSWORD: ${FOUNDEROS_DB_PASSWORD:?Run pnpm db:up instead of Compose}
-  healthcheck:
-    # TCP probe: the image's initialization server listens only on a Unix socket.
+  # TCP probe: the image's initialization server listens only on a Unix socket.
+  healthcheck: &healthcheck
     test:
       [
         "CMD-SHELL",
@@ -32,6 +32,10 @@ services:
   # when the container stops. Tests create a separate database per test file.
   db-test:
     <<: *postgres
+    healthcheck:
+      <<: *healthcheck
+      # Without this, a current Docker Engine waits 5 seconds before the first probe.
+      start_interval: 500ms
     profiles: [test]
     ports:
       - "127.0.0.1:${FOUNDEROS_TEST_DB_PORT:-55500}:5432"

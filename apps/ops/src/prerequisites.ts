@@ -48,12 +48,19 @@ export function exposesLoopbackPorts(
   engine: string,
   platform: NodeJS.Platform = process.platform,
 ) {
-  return platform === "linux" && Number(engine.split(".")[0]) < 28;
+  return platform === "linux" && olderThan(engine, 28);
+}
+
+/** Whether a version is older than the first one that works. */
+export function olderThan(version: string, major: number, minor = 0) {
+  const [ownMajor = 0, ownMinor = 0] = version.split(".").map(Number);
+  return ownMajor < major || (ownMajor === major && ownMinor < minor);
 }
 
 /**
  * Checks the tools a fresh checkout needs: the pinned Node and pnpm, Git, and
- * a running Docker Engine with Compose v2.
+ * a running Docker Engine with Compose. The test database's health check sets
+ * the oldest versions.
  */
 export async function checkPrerequisites(): Promise<Check[]> {
   const pinned = await pinnedVersions();
@@ -114,7 +121,7 @@ export async function checkPrerequisites(): Promise<Check[]> {
       status: "fail",
       detail: "Not found.",
       action:
-        "Install Docker Desktop or another Docker Engine with Compose v2.",
+        "Install Docker Desktop or another Docker Engine with Compose 2.24 or later.",
     });
   } else if (!versionIn(docker)) {
     checks.push({
@@ -135,21 +142,28 @@ export async function checkPrerequisites(): Promise<Check[]> {
             detail: `Engine ${engine} lets other machines on the network reach ports published on 127.0.0.1.`,
             action: "Update to Docker Engine 28 or later.",
           }
-        : { group, name: "Docker", status: "ok", detail: `Engine ${engine}` },
+        : olderThan(engine, 25)
+          ? {
+              group,
+              name: "Docker",
+              status: "fail",
+              detail: `Engine ${engine} is too old.`,
+              action: "Update to Docker Engine 25 or later.",
+            }
+          : { group, name: "Docker", status: "ok", detail: `Engine ${engine}` },
     );
     const compose = versionIn(
       await version("docker", ["compose", "version", "--short"]),
     );
-    const major = Number(compose?.split(".")[0] ?? 0);
     checks.push(
-      major >= 2
-        ? { group, name: "Docker Compose", status: "ok", detail: compose! }
+      compose && !olderThan(compose, 2, 24)
+        ? { group, name: "Docker Compose", status: "ok", detail: compose }
         : {
             group,
             name: "Docker Compose",
             status: "fail",
             detail: compose ? `${compose} is too old.` : "Not found.",
-            action: "Install Docker Compose v2.",
+            action: "Install Docker Compose 2.24 or later.",
           },
     );
   }

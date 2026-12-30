@@ -62,7 +62,13 @@ type Frame = TranscriptMessage | "exit" | "approval" | "interrupt";
 async function runningChildren(homes: string[]) {
   const lists = await Promise.all(
     homes.map((home) =>
-      readFile(join(home, "fake-children.pid"), "utf8").catch(() => ""),
+      readFile(join(home, "fake-children.pid"), "utf8").catch(
+        (cause: NodeJS.ErrnoException) => {
+          // Most fake servers start no command.
+          if (cause.code === "ENOENT") return "";
+          throw cause;
+        },
+      ),
     ),
   );
   return lists
@@ -1755,6 +1761,9 @@ it.each([
     expect(started.split("\n").filter(Boolean)).toEqual(
       probe ? ["running ", "running "] : ["running "],
     );
+    // Every server recorded its command, so the check after each test sees it.
+    const children = await readFile(join(home, "fake-children.pid"), "utf8");
+    expect(children.trim().split("\n")).toHaveLength(probe ? 3 : 2);
   },
   15_000,
 );

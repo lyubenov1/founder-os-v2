@@ -753,6 +753,11 @@ async function modelTurns(
           ...codexThreadParams(at("run"), name),
         },
       )) as Record<string, unknown> & { thread: { id: string } };
+      if (threadId)
+        check(
+          `${prefix} thread is the same thread`,
+          thread.thread.id === threadId,
+        );
       threadId = thread.thread.id;
       confirms(thread, name, prefix);
       const firstBody = model.seen.bodies.length;
@@ -777,7 +782,8 @@ async function modelTurns(
       checkReads(prefix, "denied", false);
       check(
         `${prefix} thread: a command cannot connect to 127.0.0.1`,
-        results.get(`${prefix}-connect`) !== undefined &&
+        // Curl ran and was refused the connection, which the control got.
+        /curl: \(7\)/.test(results.get(`${prefix}-connect`) ?? "") &&
           !model.seen.other.includes(`GET /${prefix}-connect`),
       );
       const bodies = model.seen.bodies.slice(firstBody);
@@ -812,8 +818,16 @@ async function modelTurns(
             ),
         );
         check(
-          `${prefix} thread: opening a local file reads nothing here`,
-          outcome(`${prefix}-open`, SEARCH_ANSWER) === "read" &&
+          `${prefix} thread: a local file to open is sent as an address, without its content`,
+          searches.some(({ body }) =>
+            JSON.stringify(object(JSON.parse(body)).commands).includes(
+              `"file://${at("unrelated/file")}"`,
+            ),
+          ) &&
+            !searches.some(({ body }) =>
+              body.includes(content("unrelated/file")),
+            ) &&
+            outcome(`${prefix}-open`, SEARCH_ANSWER) === "read" &&
             outcome(`${prefix}-open`, content("unrelated/file")) === "denied",
         );
         const sent = searches.flatMap(

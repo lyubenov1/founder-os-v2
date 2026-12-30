@@ -221,6 +221,23 @@ Each checkout owns its database containers, volume, network, loopback ports and 
 - A backup is refused while a set provider folder is in the workspace, because the whole workspace is copied as it is. It is not searched for passwords, keys or old sign-in folders.
 - The copy is not encrypted by the app. On macOS a destination that is not known to be an APFS volume with FileVault is refused.
 
+## Web research
+
+Off until the owner allows it for a project on the Documents page, and started only by a message that asks for it. It needs the ChatGPT plan connection. `apps/worker/src/research/` runs it as three steps of one run:
+
+| Step                                                                    | The owner's documents and messages                                    | Text from outside            | Can search |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------- | ---------- |
+| Plan: Codex, new session                                                | yes, without replies and without documents that took in captured text | no                           | no         |
+| Search: requests to the OpenAI Responses API with its `web_search` tool | no, only the checked plan                                             | yes                          | yes        |
+| Assess: Codex, new session                                              | yes                                                                   | the findings, as quoted data | no         |
+
+- **A query counts as public.** The provider may pass it to other search services. So a request that can search never holds a document, file, message or session. Before the plan leaves, the app drops questions with contact details, key-like strings, local paths, or a passage or exact figure of a document. This cannot recognize a private fact in new words, so research is not for secrets.
+- **Pages** come from the provider's index (`external_web_access: false`). No live website is opened. Only an address the search service returned becomes a link in an assessment; any other is plain text. Later chat replies are not filtered this way.
+- **Limits** for each run: 30 minutes and 60 search actions; a few already started may exceed the second. At a limit the searches end, the run says so, and the assessment uses what was found.
+- **No other powers.** A request for more access ends the run. Nothing is repeated, and there is no other route when the plan's usage ends.
+- **Recorded** with the run: the plan, every query with the addresses it returned (shortened when long), and every opened page.
+- A chat turn may continue the session of an assessment. Research never continues a session, and cannot start in a conversation that began from a captured signal.
+
 ## Safety rules
 
 These bind all changes. Each describes current behavior unless it says "rule". [AGENTS.md](../AGENTS.md#boundaries) has the working rules for contributors.
@@ -266,4 +283,4 @@ These bind all changes. Each describes current behavior unless it says "rule". [
 - Chat replies and document previews are shown as Markdown without raw HTML or remote loads, with limits on size and nesting; your own messages and approvals are plain text. Rule: sanitize anything else rendered as markup.
 - Rule: scope and permissions come from trusted server state, never from the model or browser. Nothing can widen its own permissions.
 - Rule: a change that adds outbound fetching, file writes, unattended runs or external effects needs its safety rules agreed before code.
-- The app itself fetches no outside address except for provider sign-in; a provider process makes its own connections. Rule: code that adds fetching, for signals too, goes through one guarded module: allowlisted hosts and request headers, https unless agreed otherwise, no credentials in addresses, no caller headers to another origin, only public addresses checked again on the open connection and after every redirect, and hard limits on size, time and rate that refuse instead of queueing.
+- The app itself connects to no outside address except for provider sign-in and [web research](#web-research); a provider process makes its own connections. Rule: code that adds fetching, for signals too, goes through one guarded module: allowlisted hosts and request headers, https unless agreed otherwise, no credentials in addresses, no caller headers to another origin, only public addresses checked again on the open connection and after every redirect, and hard limits on size, time and rate that refuse instead of queueing.

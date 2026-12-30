@@ -5,9 +5,9 @@ export function CountsPanel({ subjects }: { subjects: readonly Subject[] }) {
   return (
     <section className="panel detail-panel" aria-label="Counts">
       <p>
-        Time window: everything recorded so far. A lead counts once. It is
-        contacted when a sent message is recorded; what followed is counted from
-        the day of its first message, as a part of the contacted leads. N/A
+        Time window: everything recorded so far, as corrected. A lead counts
+        once, by what came first: your message, or that they wrote on their own.
+        What followed is counted from that day, as a part of the same group. N/A
         means that there is nothing to divide by.
       </p>
       {subjects.length === 0 ? (
@@ -18,12 +18,20 @@ export function CountsPanel({ subjects }: { subjects: readonly Subject[] }) {
             shareText(part, counts.contacted);
           const facts = {
             Leads: counts.leads,
-            "Contacted, of leads": shareText(counts.contacted, counts.leads),
+            "Contacted by you first, of leads": shareText(
+              counts.contacted,
+              counts.leads,
+            ),
             "Replied, of contacted": ofContacted(counts.replied),
             "Positive reply, of contacted": ofContacted(counts.positive),
             "Meeting, of contacted": ofContacted(counts.meetings),
             "Converted, of contacted": ofContacted(counts.converted),
             "Opted out, of contacted": ofContacted(counts.optedOut),
+            "Wrote first, of leads": shareText(counts.inbound, counts.leads),
+            "Converted, of those who wrote first": shareText(
+              counts.inboundConverted,
+              counts.inbound,
+            ),
             "First and last day counted": counts.from
               ? `${counts.from} to ${counts.to}`
               : "N/A",

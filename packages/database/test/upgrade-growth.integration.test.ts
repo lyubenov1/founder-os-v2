@@ -91,3 +91,70 @@ it("keeps existing records when leads are added, and a rerun does nothing", asyn
   expect(await read()).toEqual(before);
   expect(await rows("growth_leads")).toEqual(lead);
 });
+
+it("keeps recorded interactions when corrections are added", async () => {
+  const older = await createTestDatabase();
+  const olderPool = createPool(older.config, {
+    applicationName: "founderos-test-upgrade-corrections",
+  });
+  try {
+    const added = (await readMigrations()).find(({ tag }) =>
+      tag.endsWith("_correct_growth_records"),
+    )!;
+    const before = await migrationsThrough(added.index - 1);
+    try {
+      await runMigrations(olderPool, before.folder);
+    } finally {
+      await before.remove();
+    }
+    const [workspace, owner, subject, company, lead, reply] = Array.from(
+      { length: 6 },
+      () => randomUUID(),
+    );
+    for (const [statement, values] of [
+      ["INSERT INTO workspaces (id) VALUES ($1)", [workspace]],
+      [
+        "INSERT INTO projects (id, workspace_id, name, is_initial) VALUES ($1, $2, 'Old', true)",
+        [owner, workspace],
+      ],
+      [
+        "INSERT INTO opportunities (id, project_id, stage, decision_seq) VALUES ($1, $2, 'validated', 1)",
+        [subject, owner],
+      ],
+      [
+        "INSERT INTO growth_companies (id, project_id, name, domain, source) VALUES ($1, $2, 'Example', 'example.com', 'x')",
+        [company, owner],
+      ],
+      [
+        "INSERT INTO growth_leads (id, project_id, company_id, opportunity_id) VALUES ($1, $2, $3, $4)",
+        [lead, owner, company, subject],
+      ],
+      [
+        "INSERT INTO growth_interactions (id, lead_id, type, occurred_on, note) VALUES ($1, $2, 'reply', '2026-01-05', 'Yes')",
+        [reply, lead],
+      ],
+    ] as const) {
+      await olderPool.query(statement, [...values]);
+    }
+    const read = async () =>
+      (
+        await olderPool.query<{ id: string }>(
+          "SELECT * FROM growth_interactions",
+        )
+      ).rows;
+    const recorded = await read();
+    expect(await runMigrations(olderPool)).toMatchObject({
+      applied: expect.arrayContaining([added.tag]) as unknown,
+    });
+    expect(await read()).toEqual(recorded);
+    await olderPool.query(
+      "INSERT INTO growth_corrections (interaction_id, seq, note, reason) VALUES ($1, 1, '', 'x')",
+      [reply],
+    );
+    expect(await runMigrations(olderPool)).toMatchObject({ applied: [] });
+    expect(await read()).toEqual(recorded);
+  } finally {
+    await olderPool.end();
+    await older.drop();
+  }
+});

@@ -42,6 +42,7 @@ const LEAD_ACTIONS = {
   edit_draft: "editDraft",
   approve: "approve",
   record: "record",
+  correct: "correct",
 } as const;
 
 /** The method an action names and its input, or null when there is none. */

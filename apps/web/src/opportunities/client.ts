@@ -135,6 +135,8 @@ const ERRORS: Record<string, string> = {
   too_many_rows: "The file has more than 1000 rows. Split it.",
   duplicate:
     "Another record has this web address, email or profile page already. Nothing was saved.",
+  possible_duplicate:
+    "The company has a contact of this name already. Nothing was saved.",
   identifier_fixed:
     "A saved web address, email or profile page cannot change. Nothing was saved.",
   do_not_contact:
@@ -147,7 +149,7 @@ const ERRORS: Record<string, string> = {
   already_sent: "This version is recorded as sent already.",
   future_date: "The day is in the future. Nothing was recorded.",
   record_required:
-    "This stage needs a recorded interaction first: a sent message, a reply or a conversion.",
+    "This stage needs a recorded interaction first: a sent message, a reply, that they wrote first, or a conversion. After reopening, only what happened since then counts.",
   sign_in_required:
     "Your session ended. Sign in again in another tab, then try again here.",
 };

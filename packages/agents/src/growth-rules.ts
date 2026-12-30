@@ -50,6 +50,25 @@ export function normalizeEmail(typed: string) {
   return host ? `${parts[1]!.toLowerCase()}@${host}` : null;
 }
 
+/**
+ * Whether two names may be the same person's: without regard to case, accents,
+ * punctuation between the parts and their order.
+ */
+export function sameName(one: string, other: string) {
+  const [a, b] = [one, other].map((name) =>
+    name
+      .replace(/['’‘ʼ`´]/g, "")
+      .normalize("NFKD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter(Boolean)
+      .sort()
+      .join(" "),
+  );
+  return a === b;
+}
+
 export const LEAD_STAGES = [
   "new",
   "qualified",
@@ -62,16 +81,18 @@ export const LEAD_STAGES = [
 export type LeadStage = (typeof LEAD_STAGES)[number];
 
 /**
- * One step forward, or closed. A draft that is not good enough goes back, and
- * a closed lead can be opened again. The database allows the same moves.
+ * One step forward, or closed. A draft that is not good enough goes back, a
+ * lead who wrote needs no new draft, and a closed lead can be opened again.
+ * A converted lead closes only when its conversion was corrected. The database
+ * allows the same moves.
  */
 export const LEAD_TARGETS: Record<LeadStage, readonly LeadStage[]> = {
   new: ["qualified", "closed"],
-  qualified: ["draft_ready", "closed"],
+  qualified: ["draft_ready", "replied", "closed"],
   draft_ready: ["contacted", "qualified", "closed"],
   contacted: ["replied", "closed"],
   replied: ["converted", "closed"],
-  converted: [],
+  converted: ["closed"],
   closed: ["qualified"],
 };
 
@@ -95,6 +116,8 @@ export function recipientOf(
 
 export const INTERACTION_TYPES = [
   "sent",
+  /** They wrote first, without a message of the owner. */
+  "inquiry",
   "reply",
   "positive_reply",
   "meeting",
@@ -106,33 +129,47 @@ export type InteractionType = (typeof INTERACTION_TYPES)[number];
 type Dated = { type: InteractionType; occurredOn: string };
 
 /**
- * How many leads were contacted and what followed. A lead counts once, however
- * often it replied. What followed counts only from the day of the first
- * message, so each number is a part of the contacted leads.
+ * How many leads were contacted or wrote first, and what followed. A lead
+ * counts once, however often it replied, and in one of the two groups: by what
+ * came first, and as having written first on the same day. What followed counts
+ * only from that day, so each number is a part of its group.
  */
 export function countLeads(leads: readonly (readonly Dated[])[]) {
-  const contacted = leads.flatMap((interactions) => {
-    const sent = interactions
-      .filter((item) => item.type === "sent")
-      .map((item) => item.occurredOn)
-      .sort();
-    return sent[0]
-      ? [interactions.filter((item) => item.occurredOn >= sent[0]!)]
-      : [];
-  });
-  const having = (...types: InteractionType[]) =>
-    contacted.filter((items) => items.some((item) => types.includes(item.type)))
+  const contacted: (readonly Dated[])[] = [];
+  const inbound: (readonly Dated[])[] = [];
+  for (const interactions of leads) {
+    const first = (type: InteractionType) =>
+      interactions
+        .filter((item) => item.type === type)
+        .map((item) => item.occurredOn)
+        .sort()[0];
+    const [sent, inquiry] = [first("sent"), first("inquiry")];
+    const start = [sent, inquiry].filter((day) => day !== undefined).sort()[0];
+    if (start === undefined) continue;
+    (inquiry === start ? inbound : contacted).push(
+      interactions.filter((item) => item.occurredOn >= start),
+    );
+  }
+  const having = (
+    group: readonly (readonly Dated[])[],
+    ...types: InteractionType[]
+  ) =>
+    group.filter((items) => items.some((item) => types.includes(item.type)))
       .length;
-  const days = contacted.flat().map((item) => item.occurredOn);
-  days.sort();
+  const days = [...contacted, ...inbound]
+    .flat()
+    .map((item) => item.occurredOn)
+    .sort();
   return {
     leads: leads.length,
     contacted: contacted.length,
-    replied: having("reply", "positive_reply"),
-    positive: having("positive_reply"),
-    meetings: having("meeting"),
-    converted: having("conversion"),
-    optedOut: having("opt_out"),
+    replied: having(contacted, "reply", "positive_reply"),
+    positive: having(contacted, "positive_reply"),
+    meetings: having(contacted, "meeting"),
+    converted: having(contacted, "conversion"),
+    optedOut: having(contacted, "opt_out"),
+    inbound: inbound.length,
+    inboundConverted: having(inbound, "conversion"),
     /** The days of the first and the last interaction counted. */
     from: days[0] ?? null,
     to: days.at(-1) ?? null,

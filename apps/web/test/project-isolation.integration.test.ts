@@ -64,6 +64,7 @@ const ventureId = randomUUID();
 const companyId = randomUUID();
 const contactId = randomUUID();
 const leadId = randomUUID();
+const interactionId = randomUUID();
 let proposalId: string;
 let documentId: string;
 let documentRevision: string;
@@ -347,6 +348,10 @@ beforeAll(async () => {
     "INSERT INTO growth_lead_revisions (lead_id, seq, fields) VALUES ($1, 1, '{}')",
     [leadId],
   );
+  await pool.query(
+    "INSERT INTO growth_interactions (id, lead_id, type, occurred_on, note) VALUES ($1, $2, 'reply', '2026-01-02', '')",
+    [interactionId, leadId],
+  );
   ownOpportunityId = await idOf(opportunities.create(send(own, opportunity())));
   proposalId = await idOf(
     knowledge.create(
@@ -466,6 +471,18 @@ const recordCalls: Calls = {
       }),
       params({ leadId }),
     ),
+  "correct interaction": (p) =>
+    growth.actOnLead(
+      send(p, {
+        action: "correct",
+        interactionId,
+        expectedSeq: 0,
+        contactId,
+        happened: null,
+        reason: "x",
+      }),
+      params({ leadId }),
+    ),
   "mark contact": (p) =>
     growth.act(
       send(p, {
@@ -485,6 +502,7 @@ const recordCalls: Calls = {
         action: "add_contact",
         id: randomUUID(),
         companyId,
+        otherThan: [],
         fields: {
           name: "x",
           role: "",
@@ -644,6 +662,7 @@ describe("another project's records", () => {
       companyId,
       contactId,
       leadId,
+      interactionId,
       proposalId,
       documentId,
       runId,

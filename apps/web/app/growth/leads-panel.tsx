@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  contactOption,
   LEAD_STAGE_LABELS,
   leadName,
   markOn,
@@ -93,7 +94,7 @@ function NewLead({
             .filter((contact) => contact.companyId === companyId)
             .map((contact) => (
               <option key={contact.id} value={contact.id}>
-                {contact.name} ({contact.email ?? contact.profile})
+                {contactOption(contact)}
               </option>
             ))}
         </select>
@@ -170,7 +171,11 @@ export function LeadsPanel({
                     </th>
                     <td>{LEAD_STAGE_LABELS[lead.stage]}</td>
                     <td>
-                      {markOn(company, contact) ? "Do not contact" : "Yes"}
+                      {markOn(company, contact)
+                        ? "Do not contact"
+                        : contact?.markedNamesake
+                          ? "Check: same name as a do-not-contact one"
+                          : "Yes"}
                     </td>
                     <td>{subject.name}</td>
                     <td>{dateTime(lead.updatedAt)}</td>

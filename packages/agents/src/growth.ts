@@ -1,5 +1,5 @@
 import { schema, type Database } from "@founderos/database/connection";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { createDraftStore, draftsOf } from "./growth-drafts.js";
 import {
   leadAddSchema,
@@ -8,6 +8,13 @@ import {
   leadMoveSchema,
   type LeadFields,
 } from "./growth-inputs.js";
+import {
+  createCorrectionStore,
+  hasStanding,
+  interactionsOf,
+  sinceReopened,
+  standing,
+} from "./growth-interactions.js";
 import { changeLead, type Lead } from "./growth-lead-shared.js";
 import {
   createMarkStore,
@@ -20,6 +27,7 @@ import { createGrowthRecordStore } from "./growth-records.js";
 import {
   countLeads,
   LEAD_TARGETS,
+  sameName,
   type InteractionType,
   type LeadStage,
 } from "./growth-rules.js";
@@ -39,7 +47,6 @@ const {
   growthLeads: leads,
   growthLeadRevisions: revisions,
   growthLeadMoves: moves,
-  growthInteractions: interactions,
   opportunities,
   opportunityRevisions,
   ventures,
@@ -104,29 +111,57 @@ const takesLeads = (stage: string) =>
 
 /** What the records must show before a lead can hold a stage, or null. */
 async function moveProblem(tx: Tx, lead: Lead, to: LeadStage) {
+  const from = lead.stage as LeadStage;
+  const { current, earlier } = await sinceReopened(tx, lead);
   if (to === "draft_ready") {
     if (await lockAndCheckMarks(tx, lead.companyId, lead.contactId)) {
       return rejected("do_not_contact");
     }
-    const approved = (await draftsOf(tx, lead)).some((item) => item.approved);
+    // One that was used before the lead was reopened cannot be sent again.
+    const approved = (await draftsOf(tx, lead)).some(
+      (draft) =>
+        draft.approved &&
+        !earlier.some(
+          (item) =>
+            item.draftId === draft.id && item.draftVersion === draft.version,
+        ),
+    );
     return approved ? null : rejected("approval_required");
+  }
+  if (from === "converted") {
+    return hasStanding([...earlier, ...current], "conversion")
+      ? rejected("not_allowed")
+      : null;
   }
   const needed: Partial<Record<LeadStage, InteractionType[]>> = {
     contacted: ["sent"],
-    replied: ["reply", "positive_reply"],
+    // Without a message of the owner there is nothing to reply to.
+    replied:
+      from === "qualified" && !hasStanding([...earlier, ...current], "sent")
+        ? ["inquiry"]
+        : from === "qualified"
+          ? ["inquiry", "reply", "positive_reply"]
+          : ["reply", "positive_reply"],
     converted: ["conversion"],
   };
   const types = needed[to];
-  if (!types) return null;
-  const [row] = await tx
-    .select({ id: interactions.id })
-    .from(interactions)
-    .where(
-      and(eq(interactions.leadId, lead.id), inArray(interactions.type, types)),
-    )
-    .limit(1);
-  return row ? null : rejected("record_required");
+  return !types || hasStanding(current, ...types)
+    ? null
+    : rejected("record_required");
 }
+
+/** Adds to each contact whether another of its name there is marked. */
+const withNamesakes = (people: ReturnType<typeof toContact>[]) =>
+  people.map((person) => ({
+    ...person,
+    markedNamesake: people.some(
+      (other) =>
+        other.id !== person.id &&
+        other.companyId === person.companyId &&
+        other.doNotContact.marked &&
+        sameName(other.name, person.name),
+    ),
+  }));
 
 const snapshot = {
   isolationLevel: "repeatable read",
@@ -138,6 +173,7 @@ export function createGrowthStore(db: Database) {
     ...createGrowthRecordStore(db),
     ...createMarkStore(db),
     ...createDraftStore(db),
+    ...createCorrectionStore(db),
 
     /** Everything the project's list page shows, read from one snapshot. */
     async overview(projectId: string) {
@@ -165,23 +201,10 @@ export function createGrowthStore(db: Database) {
           .from(leads)
           .where(eq(leads.projectId, projectId))
           .orderBy(asc(leads.createdAt), asc(leads.id));
-        const interactionRows = await tx
-          .select({
-            leadId: interactions.leadId,
-            type: interactions.type,
-            occurredOn: interactions.occurredOn,
-          })
-          .from(interactions)
-          .where(
-            inArray(
-              interactions.leadId,
-              leadRows.map((row) => row.id),
-            ),
-          );
-        const recorded = new Map<string, typeof interactionRows>();
-        for (const row of interactionRows) {
-          recorded.set(row.leadId, [...(recorded.get(row.leadId) ?? []), row]);
-        }
+        const happened = await interactionsOf(
+          tx,
+          leadRows.map((row) => row.id),
+        );
         const subjects = (await subjectsOf(tx, projectId)).flatMap(
           ({ stage, ...subject }) => {
             const own = leadRows.filter(
@@ -192,14 +215,18 @@ export function createGrowthStore(db: Database) {
               ...subject,
               takesLeads: takesLeads(stage),
               counts: countLeads(
-                own.map((lead) => recorded.get(lead.id) ?? []),
+                own.map((lead) =>
+                  standing(happened.filter((item) => item.leadId === lead.id)),
+                ),
               ),
             };
           },
         );
         return {
           companies: companyRows.map((row) => toCompany(row, marks)),
-          contacts: contactRows.map((row) => toContact(row, marks)),
+          contacts: withNamesakes(
+            contactRows.map((row) => toContact(row, marks)),
+          ),
           leads: leadRows.map((row) => ({
             id: row.id,
             companyId: row.companyId,
@@ -233,7 +260,9 @@ export function createGrowthStore(db: Database) {
           .orderBy(sql`lower(${contacts.name})`, asc(contacts.id));
         const contactIds = contactRows.map((row) => row.id);
         const marks = await marksOf(tx, [lead.companyId], contactIds);
-        const people = contactRows.map((row) => toContact(row, marks));
+        const people = withNamesakes(
+          contactRows.map((row) => toContact(row, marks)),
+        );
         const subject = (await subjectsOf(tx, projectId)).find(
           (item) => item.id === lead.opportunityId,
         )!;
@@ -247,15 +276,7 @@ export function createGrowthStore(db: Database) {
           .from(moves)
           .where(eq(moves.leadId, id))
           .orderBy(asc(moves.seq));
-        const interactionRows = await tx
-          .select()
-          .from(interactions)
-          .where(eq(interactions.leadId, id))
-          .orderBy(
-            asc(interactions.occurredOn),
-            asc(interactions.createdAt),
-            asc(interactions.id),
-          );
+        const happened = await interactionsOf(tx, [id]);
         const stage = lead.stage as LeadStage;
         return {
           id: lead.id,
@@ -263,19 +284,15 @@ export function createGrowthStore(db: Database) {
           fields: revisionRows.at(-1)!.fields as LeadFields,
           stage,
           moveSeq: lead.moveSeq,
-          targets: LEAD_TARGETS[stage],
+          targets:
+            stage === "converted" && hasStanding(happened, "conversion")
+              ? []
+              : LEAD_TARGETS[stage],
           createdAt: lead.createdAt.toISOString(),
           company: toCompany(company!, marks),
           contact: people.find((item) => item.id === lead.contactId) ?? null,
           /** Who could be named as the contact while there is none. */
-          contacts: lead.contactId
-            ? []
-            : people.map(({ id, name, email, profile }) => ({
-                id,
-                name,
-                email,
-                profile,
-              })),
+          contacts: lead.contactId ? [] : people,
           subject: {
             id: subject.id,
             name: subject.name,
@@ -294,14 +311,13 @@ export function createGrowthStore(db: Database) {
             createdAt: row.createdAt.toISOString(),
           })),
           drafts: await draftsOf(tx, lead),
-          interactions: interactionRows.map((row) => ({
-            id: row.id,
-            type: row.type,
-            occurredOn: row.occurredOn,
-            note: row.note,
-            draftId: row.draftId,
-            draftVersion: row.draftVersion,
-            createdAt: row.createdAt.toISOString(),
+          interactions: happened.map((item) => ({
+            ...item,
+            createdAt: item.createdAt.toISOString(),
+            corrections: item.corrections.map((correction) => ({
+              ...correction,
+              createdAt: correction.createdAt.toISOString(),
+            })),
           })),
         };
       }, snapshot);
@@ -430,9 +446,14 @@ export function createGrowthStore(db: Database) {
         const problem = await moveProblem(tx, lead, to);
         if (problem) return problem;
         const seq = lead.moveSeq + 1;
-        await tx
-          .insert(moves)
-          .values({ leadId: lead.id, seq, fromStage: from, toStage: to, note });
+        await tx.insert(moves).values({
+          leadId: lead.id,
+          seq,
+          fromStage: from,
+          toStage: to,
+          note,
+          createdAt: sql`clock_timestamp()`,
+        });
         await tx
           .update(leads)
           .set({ stage: to, moveSeq: seq })

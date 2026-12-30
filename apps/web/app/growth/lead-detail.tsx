@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  contactOption,
   LEAD_LABELS,
+  NAMESAKE_WARNING,
   LEAD_STAGE_LABELS,
   leadName,
   leadTexts,
@@ -44,6 +46,13 @@ const NEEDS: Partial<Record<LeadStage, string>> = {
   converted: "needs a recorded conversion",
 };
 
+const need = (from: LeadStage, to: LeadStage) =>
+  from === "qualified" && to === "replied"
+    ? " (needs a record that they wrote first, or a reply to a message you sent)"
+    : NEEDS[to]
+      ? ` (${NEEDS[to]})`
+      : "";
+
 function StageForm({ found, act }: { found: GrowthLead; act: Act }) {
   const form = usePinnedForm(act, found.moveSeq, (data, _id, moveSeq) => ({
     action: "move",
@@ -69,7 +78,7 @@ function StageForm({ found, act }: { found: GrowthLead; act: Act }) {
           {found.targets.map((stage) => (
             <option key={stage} value={stage}>
               {LEAD_STAGE_LABELS[stage]}
-              {NEEDS[stage] && ` (${NEEDS[stage]})`}
+              {need(found.stage, stage)}
             </option>
           ))}
         </select>
@@ -78,6 +87,12 @@ function StageForm({ found, act }: { found: GrowthLead; act: Act }) {
         Note (optional)
         <textarea name="note" rows={2} maxLength={5000} />
       </label>
+      {found.moves.some((move) => move.from === "closed") && (
+        <p>
+          This lead was reopened. For a later stage, only what happened since
+          then counts.
+        </p>
+      )}
       <PinnedSubmit form={form} label="Change stage" />
     </form>
   );
@@ -106,7 +121,7 @@ function ContactForm({ found, act }: { found: GrowthLead; act: Act }) {
           </option>
           {found.contacts.map((contact) => (
             <option key={contact.id} value={contact.id}>
-              {contact.name} ({contact.email ?? contact.profile})
+              {contactOption(contact)}
             </option>
           ))}
         </select>
@@ -306,6 +321,12 @@ export function LeadDetailView({
             can be approved or recorded as sent; the history stays readable.
           </p>
         )}
+        {found.contact?.markedNamesake &&
+          !found.contact.doNotContact.marked && (
+            <p>
+              <strong>Check first.</strong> {NAMESAKE_WARNING}
+            </p>
+          )}
       </div>
       {failed && <p role="alert">{failed}</p>}
       <Tabs

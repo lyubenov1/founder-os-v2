@@ -65,7 +65,12 @@ async function newContact(
   projectId = project,
 ) {
   const id = randomUUID();
-  const sent = { id, companyId, fields: { ...contactFields, ...fields } };
+  const sent = {
+    id,
+    companyId,
+    otherThan: [],
+    fields: { ...contactFields, ...fields },
+  };
   expect(await store.addContact(projectId, sent)).toEqual(ok);
   return id;
 }
@@ -145,6 +150,26 @@ const mark = (
     reason: "They asked for it.",
   });
 
+const correct = async (
+  leadId: string,
+  interactionId: string,
+  happened: object | null,
+  expectedSeq = 0,
+) =>
+  store.correct(project, leadId, {
+    interactionId,
+    expectedSeq,
+    contactId: (await store.getLead(project, leadId))?.contact?.id ?? null,
+    happened,
+    reason: "Typed in the wrong lead.",
+  });
+
+const happened = (type: string, occurredOn = "2026-01-05") => ({
+  type,
+  occurredOn,
+  note: "",
+});
+
 const move = (leadId: string, to: string, expectedMove: number) =>
   store.moveLead(project, leadId, { to, expectedMove, note: "" });
 
@@ -201,6 +226,7 @@ describe("companies and contacts", () => {
       await store.addContact(project, {
         id: randomUUID(),
         companyId: elsewhere,
+        otherThan: [],
         fields: { ...contactFields, name: "A.", email: "ADA@example.com" },
       }),
     ).toEqual({ ...refused("duplicate"), existingId: contactId });
@@ -223,6 +249,7 @@ describe("companies and contacts", () => {
       store.addContact(project, {
         id: randomUUID(),
         companyId: company!.id,
+        otherThan: [],
         fields: contactFields,
       });
     const people = await Promise.all([person(), person()]);
@@ -246,14 +273,14 @@ describe("companies and contacts", () => {
   it("tell pages apart by their query, and keep the letters of an address", async () => {
     const companyId = await newCompany();
     const page = (user: string) => ({
+      name: user,
       email: "",
       profile: `social.example/find?user=${user}`,
     });
     await newContact(companyId, page("Ada"));
     await newContact(companyId, page("Bo"));
     const { contacts } = await store.overview(project);
-    // They share a name, so their order is not fixed.
-    expect(contacts.map((contact) => contact.profile).sort()).toEqual([
+    expect(contacts.map((contact) => contact.profile)).toEqual([
       "social.example/find?user=Ada",
       "social.example/find?user=Bo",
     ]);
@@ -277,6 +304,7 @@ describe("companies and contacts", () => {
       await store.addContact(project, {
         id: randomUUID(),
         companyId,
+        otherThan: [],
         fields: dotted,
       }),
     ).toEqual(refused("invalid_input"));
@@ -285,6 +313,7 @@ describe("companies and contacts", () => {
       await store.addContact(project, {
         id: randomUUID(),
         companyId,
+        otherThan: [],
         fields: long,
       }),
     ).toEqual(refused("invalid_input"));
@@ -313,7 +342,10 @@ describe("companies and contacts", () => {
     const first = await newContact(companyId, {
       profile: "social.example/ada",
     });
-    const second = await newContact(companyId, { email: "bo@example.com" });
+    const second = await newContact(companyId, {
+      name: "Bo",
+      email: "bo@example.com",
+    });
     const edit = (id: string, expectedRevision: number, fields: object) =>
       store.editContact(project, {
         id,
@@ -422,7 +454,10 @@ describe("leads", () => {
     const companyId = await newCompany();
     const id = await newLead(companyId, null);
     const contactId = await newContact(companyId);
-    const second = await newContact(companyId, { email: "bo@example.com" });
+    const second = await newContact(companyId, {
+      name: "Bo",
+      email: "bo@example.com",
+    });
     const stranger = await newContact(
       await newCompany({ domain: "example.org" }),
       { email: "cy@example.org" },
@@ -747,6 +782,7 @@ describe("do-not-contact", () => {
     const companyId = await newCompany();
     for (let round = 0; round < 8; round += 1) {
       const contactId = await newContact(companyId, {
+        name: `Person ${round}`,
         email: `p${round}@example.com`,
       });
       const leadId = await newLead(companyId, contactId);
@@ -830,12 +866,307 @@ describe("do-not-contact", () => {
   });
 });
 
+describe("a contact with the name of another at the company", () => {
+  const again = (companyId: string, otherThan: string[], fields: object = {}) =>
+    store.addContact(project, {
+      id: randomUUID(),
+      companyId,
+      otherThan,
+      fields: {
+        ...contactFields,
+        email: "",
+        profile: "social.example/ada",
+        ...fields,
+      },
+    });
+  const possible = (...existingIds: string[]) => ({
+    ...refused("possible_duplicate"),
+    existingIds,
+  });
+
+  it("is refused until the owner says that it is someone else", async () => {
+    const companyId = await newCompany();
+    const contactId = await newContact(companyId);
+    expect(await mark({ contactId })).toEqual(ok);
+    const name = { name: "EXAMPLE, Ada" };
+    expect(await again(companyId, [], name)).toEqual(possible(contactId));
+    expect(await again(companyId, [randomUUID()])).toEqual(possible(contactId));
+    expect((await store.overview(project)).contacts).toHaveLength(1);
+
+    // At another company it is not compared.
+    const elsewhere = await newCompany({ domain: "example.org" });
+    expect(
+      await again(elsewhere, [], { profile: "social.example/other" }),
+    ).toEqual(ok);
+
+    // The same identifier stays a duplicate, whatever the owner says.
+    expect(
+      await again(companyId, [contactId], { email: "ada@example.com" }),
+    ).toEqual({ ...refused("duplicate"), existingId: contactId });
+    expect(await again(companyId, [contactId])).toEqual(ok);
+    const { contacts } = await store.overview(project);
+    expect(
+      contacts
+        .filter((person) => person.companyId === companyId)
+        .map((person) => [person.id === contactId, person.markedNamesake])
+        .sort(),
+    ).toEqual([
+      [false, true],
+      [true, false],
+    ]);
+    // A third one names both.
+    const third = await again(companyId, [contactId], {
+      profile: "social.example/third",
+    });
+    expect(third).toMatchObject(refused("possible_duplicate"));
+  });
+
+  it("is seen when both are entered at the same moment", async () => {
+    const companyId = await newCompany();
+    const both = await Promise.all([
+      again(companyId, []),
+      again(companyId, [], { profile: "", email: "ada@example.com" }),
+    ]);
+    const [kept] = (await store.overview(project)).contacts;
+    expect(both).toContainEqual({ status: "ok", id: kept!.id });
+    expect(both).toContainEqual(possible(kept!.id));
+  });
+
+  it("can be the same one, which takes the identifier and keeps its mark", async () => {
+    const { companyId, contactId, leadId } = await prepared();
+    expect(await mark({ contactId })).toEqual(ok);
+    expect(await again(companyId, [])).toEqual(possible(contactId));
+    const profile = "social.example/ada";
+    expect(
+      await store.editContact(project, {
+        id: contactId,
+        expectedRevision: 1,
+        fields: { ...contactFields, profile },
+      }),
+    ).toEqual(ok);
+    const draftId = await newDraft(leadId, { channel: "profile" });
+    expect(
+      await approve(leadId, draftId, {
+        channel: "profile",
+        recipient: profile,
+      }),
+    ).toEqual(refused("do_not_contact"));
+    expect(await again(companyId, [contactId])).toEqual({
+      ...refused("duplicate"),
+      existingId: contactId,
+    });
+  });
+});
+
+describe("corrections", () => {
+  it("keep what was recorded, and the last one holds", async () => {
+    const { leadId } = await prepared();
+    const id = randomUUID();
+    await record(leadId, "reply", { id, note: "Said yes" });
+    const both = await Promise.all([
+      correct(leadId, id, happened("meeting", "2026-01-04")),
+      correct(leadId, id, happened("positive_reply")),
+    ]);
+    expect(both).toContainEqual(ok);
+    expect(both).toContainEqual(refused("stale"));
+    expect(
+      await correct(leadId, id, happened("reply", "2999-01-01"), 1),
+    ).toEqual(refused("future_date"));
+    expect(await correct(leadId, id, null, 1)).toEqual(ok);
+    // That it did not happen is final, in the database too.
+    expect(await correct(leadId, id, happened("reply"), 2)).toEqual(
+      refused("not_allowed"),
+    );
+    await expect(
+      pool.query(
+        "INSERT INTO growth_corrections (interaction_id, seq, note, reason) VALUES ($1, 3, '', 'x')",
+        [id],
+      ),
+    ).rejects.toMatchObject(KEPT);
+    expect((await lead(leadId)).interactions).toMatchObject([
+      {
+        id,
+        type: null,
+        occurredOn: null,
+        recorded: { type: "reply", occurredOn: "2026-01-05", note: "Said yes" },
+        corrections: [{ seq: 1 }, { seq: 2, type: null }],
+      },
+    ]);
+  });
+
+  it("leave a sent message one, of the same draft", async () => {
+    const { leadId, draftId } = await prepared();
+    await approve(leadId, draftId);
+    const [message, reply] = [randomUUID(), randomUUID()];
+    await record(leadId, "sent", { id: message, draftId, draftVersion: 1 });
+    await record(leadId, "reply", { id: reply });
+    const no = refused("not_allowed");
+    expect(await correct(leadId, message, happened("reply"))).toEqual(no);
+    expect(await correct(leadId, reply, happened("sent"))).toEqual(no);
+    for (const [id, type] of [
+      [message, "reply"],
+      [reply, "sent"],
+    ]) {
+      await expect(
+        pool.query(
+          "INSERT INTO growth_corrections (interaction_id, seq, type, occurred_on, note, reason) VALUES ($1, 1, $2, '2026-01-05', '', 'x')",
+          [id, type],
+        ),
+      ).rejects.toMatchObject(KEPT);
+    }
+    expect(await correct(leadId, message, null)).toEqual(ok);
+    // The approval was used; sending needs a new version.
+    expect(await sent(leadId, draftId)).toEqual(refused("already_sent"));
+  });
+
+  it("decide what counts and what a stage can rest on", async () => {
+    const { leadId, draftId } = await prepared();
+    await approve(leadId, draftId);
+    await move(leadId, "qualified", 0);
+    await move(leadId, "draft_ready", 1);
+    const [message, reply, conversion] = [
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+    ];
+    await record(leadId, "sent", { id: message, draftId, draftVersion: 1 });
+    await move(leadId, "contacted", 2);
+    await record(leadId, "meeting", { id: reply });
+    expect(await move(leadId, "replied", 3)).toEqual(
+      refused("record_required"),
+    );
+    await correct(leadId, reply, happened("reply"));
+    expect(await move(leadId, "replied", 3)).toEqual(ok);
+    await record(leadId, "conversion", { id: conversion });
+    expect(await move(leadId, "converted", 4)).toEqual(ok);
+    const counts = async () =>
+      (await store.overview(project)).subjects[0]!.counts;
+    expect(await counts()).toMatchObject({
+      contacted: 1,
+      replied: 1,
+      meetings: 0,
+      converted: 1,
+    });
+
+    // A converted lead closes only when the conversion was a mistake.
+    expect(await move(leadId, "closed", 5)).toEqual(refused("not_allowed"));
+    expect((await lead(leadId)).targets).toEqual([]);
+    expect(await correct(leadId, conversion, null)).toEqual(ok);
+    expect(await lead(leadId)).toMatchObject({
+      stage: "converted",
+      targets: ["closed"],
+    });
+    expect(await counts()).toMatchObject({ contacted: 1, converted: 0 });
+    expect(await correct(leadId, message, null)).toEqual(ok);
+    expect(await counts()).toMatchObject({ contacted: 0, replied: 0 });
+    expect(await move(leadId, "closed", 5)).toEqual(ok);
+  });
+
+  it("never lift do-not-contact, and set it for an opt-out", async () => {
+    const { leadId, draftId } = await prepared();
+    await approve(leadId, draftId);
+    const [first, second] = [randomUUID(), randomUUID()];
+    await record(leadId, "reply", { id: first });
+    const marked = async () => (await lead(leadId)).contact!.doNotContact;
+    expect(await correct(leadId, first, happened("opt_out"))).toEqual(ok);
+    expect(await marked()).toMatchObject({ marked: true, seq: 1 });
+    expect(await correct(leadId, first, happened("reply"), 1)).toEqual(ok);
+    await record(leadId, "opt_out", { id: second });
+    expect(await correct(leadId, second, null)).toEqual(ok);
+    expect(await marked()).toMatchObject({ marked: true, seq: 1 });
+    expect(await sent(leadId, draftId)).toEqual(refused("do_not_contact"));
+  });
+
+  it("do not mark another contact than the owner saw", async () => {
+    const companyId = await newCompany();
+    const leadId = await newLead(companyId, null);
+    const id = randomUUID();
+    await record(leadId, "reply", { id });
+    const contactId = await newContact(companyId);
+    await store.setContact(project, leadId, { contactId });
+    const change = {
+      interactionId: id,
+      expectedSeq: 0,
+      contactId: null,
+      happened: happened("opt_out"),
+      reason: "x",
+    };
+    expect(await store.correct(project, leadId, change)).toEqual(
+      refused("stale"),
+    );
+  });
+});
+
+it("takes a lead who wrote first to converted without a sent message", async () => {
+  const leadId = await newLead(await newCompany(), null);
+  await move(leadId, "qualified", 0);
+  await record(leadId, "reply");
+  expect(await move(leadId, "replied", 1)).toEqual(refused("record_required"));
+  expect(await record(leadId, "inquiry")).toEqual(ok);
+  expect(await move(leadId, "replied", 1)).toEqual(ok);
+  await record(leadId, "conversion", { occurredOn: "2026-01-09" });
+  expect(await move(leadId, "converted", 2)).toEqual(ok);
+  expect((await store.overview(project)).subjects[0]!.counts).toMatchObject({
+    leads: 1,
+    contacted: 0,
+    converted: 0,
+    inbound: 1,
+    inboundConverted: 1,
+  });
+});
+
+it("takes a reopened lead further on a late reply to the earlier message", async () => {
+  const today = new Date().toLocaleDateString("sv-SE");
+  const { leadId, draftId } = await prepared();
+  await approve(leadId, draftId);
+  await sent(leadId, draftId);
+  await move(leadId, "closed", 0);
+  await move(leadId, "qualified", 1);
+  expect(await move(leadId, "replied", 2)).toEqual(refused("record_required"));
+  await record(leadId, "reply", { occurredOn: today });
+  expect(await move(leadId, "replied", 2)).toEqual(ok);
+});
+
+it("does not advance a reopened lead on what happened before", async () => {
+  const today = new Date().toLocaleDateString("sv-SE");
+  const { leadId, draftId } = await prepared();
+  await approve(leadId, draftId);
+  await sent(leadId, draftId);
+  await record(leadId, "inquiry");
+  await record(leadId, "reply");
+  await move(leadId, "closed", 0);
+  await move(leadId, "qualified", 1);
+  const required = refused("record_required");
+  // The approved text was sent before, so a new one is needed.
+  expect(await move(leadId, "draft_ready", 2)).toEqual(
+    refused("approval_required"),
+  );
+  expect(await move(leadId, "replied", 2)).toEqual(required);
+  // Recorded now, but of a day before it was reopened.
+  await record(leadId, "inquiry", { occurredOn: "2026-01-20" });
+  expect(await move(leadId, "replied", 2)).toEqual(required);
+
+  const next = await newDraft(leadId);
+  await approve(leadId, next);
+  expect(await move(leadId, "draft_ready", 2)).toEqual(ok);
+  expect(await move(leadId, "contacted", 3)).toEqual(required);
+  await record(leadId, "sent", {
+    draftId: next,
+    draftVersion: 1,
+    occurredOn: today,
+  });
+  expect(await move(leadId, "contacted", 3)).toEqual(ok);
+  expect(await move(leadId, "replied", 4)).toEqual(required);
+  await record(leadId, "reply", { occurredOn: today });
+  expect(await move(leadId, "replied", 4)).toEqual(ok);
+});
+
 it("refuses an interaction or decision dated in the future", async () => {
   const { leadId } = await prepared();
   expect(await record(leadId, "reply", { occurredOn: "2999-01-01" })).toEqual(
     refused("future_date"),
   );
-  // Nor a decision on contact, which cannot be corrected either.
+  // Nor a decision on contact.
   expect(
     await store.mark(project, {
       id: randomUUID(),
@@ -875,6 +1206,15 @@ it("counts leads per opportunity from the recorded interactions", async () => {
 
 it("answers not found for another project's records", async () => {
   const { leadId, draftId, companyId, contactId } = await prepared();
+  const interactionId = randomUUID();
+  await record(leadId, "reply", { id: interactionId });
+  const correction = {
+    interactionId,
+    expectedSeq: 0,
+    contactId,
+    happened: null,
+    reason: "x",
+  };
   expect(await store.getLead(other, leadId)).toBeNull();
   const elsewhere = await storedOpportunity(pool, other);
   const theirs = await newCompany({ domain: "example.net" }, other);
@@ -894,6 +1234,7 @@ it("answers not found for another project's records", async () => {
     store.addContact(other, {
       id: randomUUID(),
       companyId,
+      otherThan: [],
       fields: contactFields,
     }),
     store.editContact(other, {
@@ -930,6 +1271,7 @@ it("answers not found for another project's records", async () => {
       channel: "email",
       recipient: "ada@example.com",
     }),
+    store.correct(other, leadId, correction),
     store.record(other, leadId, {
       id: randomUUID(),
       type: "reply",
@@ -951,12 +1293,17 @@ it("answers not found for another project's records", async () => {
   const second = await newLead(companyId, contactId);
   expect(await approve(second, draftId)).toEqual(refused("not_found"));
   expect(await sent(second, draftId)).toEqual(refused("not_found"));
+  expect(await store.correct(project, second, correction)).toEqual(
+    refused("not_found"),
+  );
 });
 
 it("refuses to rewrite, move or delete records in the database", async () => {
   const { leadId, draftId, contactId } = await prepared();
   expect(await approve(leadId, draftId)).toEqual(ok);
   expect(await sent(leadId, draftId)).toEqual(ok);
+  const [message] = (await lead(leadId)).interactions;
+  expect(await correct(leadId, message!.id, null)).toEqual(ok);
   expect(await move(leadId, "closed", 0)).toEqual(ok);
   expect(await mark({ contactId })).toEqual(ok);
   const changes = {
@@ -970,6 +1317,7 @@ it("refuses to rewrite, move or delete records in the database", async () => {
     growth_draft_versions: "body = 'x'",
     growth_approvals: "recipient = 'x'",
     growth_interactions: "note = 'x'",
+    growth_corrections: "reason = 'x'",
   };
   for (const [table, change] of Object.entries(changes)) {
     // A row trigger proves nothing on an empty table.

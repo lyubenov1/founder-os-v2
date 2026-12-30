@@ -1,7 +1,12 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import type { Company, Contact, GrowthOverview } from "../../src/growth/client";
+import {
+  NAMESAKE_WARNING,
+  type Company,
+  type Contact,
+  type GrowthOverview,
+} from "../../src/growth/client";
 import type { ApiError } from "../../src/opportunities/client";
 import { Refused, text, useAddForm } from "../opportunities/add-form";
 import type { Act } from "../opportunities/opportunity-detail";
@@ -175,6 +180,11 @@ function ContactCard({
       <p>Profile page: {contact.profile ?? "Unknown"}</p>
       <p>Source: {contact.source}</p>
       {covered && <p>Covered by the do-not-contact mark of the company.</p>}
+      {contact.markedNamesake && !contact.doNotContact.marked && (
+        <p>
+          <strong>Check first.</strong> {NAMESAKE_WARNING}
+        </p>
+      )}
       <MarkPanel
         target={{ companyId: null, contactId: contact.id }}
         name={contact.name}
@@ -209,10 +219,19 @@ function CompanyCard({
 }) {
   const [editHere, editLink] = useDuplicate(act);
   const [addHere, addLink] = useDuplicate(act);
-  const form = useAddForm(addHere, (data, id) => ({
+  /** The contacts of the same name that the last attempt was refused for. */
+  const [alike, setAlike] = useState<string[]>([]);
+  const addPerson: Act = async (input) => {
+    const error: (ApiError & { existingIds?: string[] }) | null =
+      await addHere(input);
+    if (error?.existingIds) setAlike(error.existingIds);
+    return error;
+  };
+  const form = useAddForm(addPerson, (data, id) => ({
     action: "add_contact",
     id,
     companyId: company.id,
+    otherThan: data.has("someoneElse") ? alike : [],
     fields: contactFields(data),
   }));
   return (
@@ -254,9 +273,39 @@ function CompanyCard({
           aria-label={`New contact at ${company.name}`}
           onChange={form.onChange}
           onSubmit={form.onSubmit}
+          onReset={() => setAlike([])}
         >
           <p>Enter an email address, a profile page or both.</p>
           <ContactInputs />
+          {alike.length > 0 && (
+            <>
+              <p>
+                If it is the same person, do not add them again. A missing
+                address can be added there with Edit, so that do-not-contact
+                covers it:
+              </p>
+              <ul className="document-list">
+                {contacts
+                  .filter((contact) => alike.includes(contact.id))
+                  .map((contact) => (
+                    <li key={contact.id}>
+                      <a
+                        className="provider-link"
+                        href={`#record-${contact.id}`}
+                      >
+                        {contact.name} ({contact.email ?? contact.profile})
+                      </a>
+                      {contact.doNotContact.marked && ", do not contact"}
+                    </li>
+                  ))}
+              </ul>
+              <label className="inline">
+                {/* A tick is about the people listed, and not about later ones. */}
+                <input key={alike.join()} type="checkbox" name="someoneElse" />{" "}
+                This is someone else with the same name
+              </label>
+            </>
+          )}
           <button
             type="submit"
             className="secondary-button"

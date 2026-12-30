@@ -100,13 +100,21 @@ async function lockTarget(tx: Tx, projectId: string, target: Target) {
   return doNotContact(found, id);
 }
 
-/** Marks for an opt-out; one that is marked already stays as it is. */
+/**
+ * Marks the contact of a lead that opted out, or its company when it names no
+ * contact. One that is marked already stays as it is.
+ */
 export async function markOptOut(
   tx: Tx,
   projectId: string,
-  target: Target,
+  lead: Target,
   decidedOn: string,
 ) {
+  const { contactId } = lead;
+  const target = {
+    companyId: contactId ? null : lead.companyId,
+    contactId,
+  };
   const current = (await lockTarget(tx, projectId, target))!;
   if (current.marked) return;
   await tx.insert(marks).values({
@@ -120,7 +128,7 @@ export async function markOptOut(
 }
 
 /** The day on this machine, which is the owner's. */
-export const today = () => new Date().toLocaleDateString("sv-SE");
+export const dayOf = (at = new Date()) => at.toLocaleDateString("sv-SE");
 
 export function createMarkStore(db: Database) {
   return {
@@ -130,7 +138,7 @@ export function createMarkStore(db: Database) {
       if (!parsed.success) return rejected("invalid_input");
       if (!isUuid(projectId)) return rejected("not_found");
       const { expectedSeq, decision, ...rest } = parsed.data;
-      if (rest.decidedOn > today()) return rejected("future_date");
+      if (rest.decidedOn > dayOf()) return rejected("future_date");
       const sent = { ...rest, action: decision };
       return db.transaction(async (tx) => {
         const current = await lockTarget(tx, projectId, sent);

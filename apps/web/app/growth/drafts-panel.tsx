@@ -186,7 +186,9 @@ function DraftCard({
       </p>
       <p>
         {sent
-          ? `Recorded as sent on ${sent.occurredOn}.`
+          ? sent.occurredOn
+            ? `Recorded as sent on ${sent.occurredOn}.`
+            : "Recorded as sent, and corrected: it was not. To send it, save a new version and approve that."
           : draft.approved
             ? `Approved: this version, for ${draft.recipient}, by this channel.`
             : "Not approved."}

@@ -7,6 +7,7 @@ import {
   normalizeEmail,
   normalizeProfile,
   recipientOf,
+  sameName,
 } from "../src/growth-rules.js";
 
 describe("identifiers", () => {
@@ -61,6 +62,21 @@ describe("identifiers", () => {
   });
 });
 
+it.each([
+  ["Ada Example", "ada  EXAMPLE", true],
+  ["Example, Ada", "Ada Example", true],
+  ["Zoë Müller", "Zoe\u0308 Mu\u0308ller", true],
+  ["Zoë Müller", "Zoe Muller", true],
+  ["Мария Иванова", "мария иванова", true],
+  ["Ada O’Brien", "Ada OBrien", true],
+  ["Ada O´Brien", "Ada OBrien", true],
+  ["Jean-Luc Example", "Jean Luc Example", true],
+  ["Ada Example", "Ada B. Example", false],
+  ["Ada Example", "Bo Example", false],
+])("reads %j and %j as one name: %j", (one, other, same) => {
+  expect(sameName(one, other)).toBe(same);
+});
+
 it("moves one step forward, back from a draft, to closed and out of it", () => {
   const allowed = LEAD_STAGES.flatMap((from) =>
     LEAD_TARGETS[from].map((to) => `${from} ${to}`),
@@ -69,6 +85,7 @@ it("moves one step forward, back from a draft, to closed and out of it", () => {
     "new qualified",
     "new closed",
     "qualified draft_ready",
+    "qualified replied",
     "qualified closed",
     "draft_ready contacted",
     "draft_ready qualified",
@@ -77,6 +94,7 @@ it("moves one step forward, back from a draft, to closed and out of it", () => {
     "contacted closed",
     "replied converted",
     "replied closed",
+    "converted closed",
     "closed qualified",
   ]);
 });
@@ -121,8 +139,29 @@ describe("counts", () => {
       meetings: 0,
       converted: 0,
       optedOut: 1,
+      inbound: 0,
+      inboundConverted: 0,
       from: "2026-01-02",
       to: "2026-01-08",
+    });
+  });
+
+  it("counts a lead who wrote first apart from the contacted ones", () => {
+    expect(
+      countLeads([
+        [on("inquiry", "2026-01-02"), on("conversion", "2026-01-09")],
+        // The owner's later answer does not make it a contacted lead.
+        [on("inquiry", "2026-01-03"), on("sent", "2026-01-03")],
+        [on("sent", "2026-01-01"), on("inquiry", "2026-01-05")],
+      ]),
+    ).toMatchObject({
+      leads: 3,
+      contacted: 1,
+      converted: 0,
+      inbound: 2,
+      inboundConverted: 1,
+      from: "2026-01-01",
+      to: "2026-01-09",
     });
   });
 

@@ -66,6 +66,8 @@ export const companyEditSchema = z.strictObject({
 export const contactAddSchema = z.strictObject({
   id,
   companyId: id,
+  /** Contacts of the same name that the owner says are other people. */
+  otherThan: z.array(id).max(1000),
   fields: contactFields,
 });
 export const contactEditSchema = z.strictObject({
@@ -158,3 +160,20 @@ export const interactionSchema = z
       (sent.type === "sent") === (sent.draftId !== null) &&
       (sent.type === "sent") === (sent.draftVersion !== null),
   );
+
+export const correctionSchema = z.strictObject({
+  interactionId: id,
+  /** Number of the last correction the owner saw, or 0. */
+  expectedSeq: z.number().int().min(0),
+  /** The lead's contact the owner saw, as for a new record. */
+  contactId: id.nullable(),
+  /** Null when it did not happen. */
+  happened: z
+    .strictObject({
+      type: z.enum(INTERACTION_TYPES),
+      occurredOn: date,
+      note: optional,
+    })
+    .nullable(),
+  reason: required,
+});

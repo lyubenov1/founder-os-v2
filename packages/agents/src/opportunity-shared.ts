@@ -50,6 +50,7 @@ export type OpportunityRejection =
   /** The stage needs an interaction that is not recorded. */
   | "record_required"
   | "future_date"
+  | "possible_duplicate"
   | ImportFileProblem;
 
 export const rejected = (reason: OpportunityRejection) => ({

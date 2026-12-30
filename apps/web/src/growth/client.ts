@@ -12,7 +12,9 @@ export type Contact = GrowthOverview["contacts"][number];
 export type Subject = GrowthOverview["subjects"][number];
 export type LeadStage = GrowthLead["stage"];
 export type Draft = GrowthLead["drafts"][number];
-export type InteractionType = GrowthLead["interactions"][number]["type"];
+export type InteractionType = NonNullable<
+  GrowthLead["interactions"][number]["type"]
+>;
 
 export const LEAD_STAGE_LABELS: Record<LeadStage, string> = {
   new: "New",
@@ -32,6 +34,7 @@ export const CHANNEL_LABELS: Record<Draft["channel"], string> = {
 
 export const INTERACTION_LABELS: Record<InteractionType, string> = {
   sent: "Message sent",
+  inquiry: "They wrote first, on their own",
   reply: "Reply",
   positive_reply: "Positive reply",
   meeting: "Meeting",
@@ -65,6 +68,20 @@ export const leadName = (
   company: { name: string },
   contact: { name: string } | null | undefined,
 ) => (contact ? `${contact.name}, ${company.name}` : company.name);
+
+/** A contact in a list to choose from, with what to know before choosing. */
+export const contactOption = (contact: Contact) =>
+  `${contact.name} (${contact.email ?? contact.profile})${
+    contact.doNotContact.marked
+      ? ", do not contact"
+      : contact.markedNamesake
+        ? ", same name as a do-not-contact one"
+        : ""
+  }`;
+
+/** Shown wherever a contact has the name of a marked one at the company. */
+export const NAMESAKE_WARNING =
+  "Another contact of this name at the company is marked do-not-contact. Make sure that this is someone else before you write.";
 
 /** Where the list page shows a company or a contact. */
 export const recordAddress = (query: string, id: string) =>

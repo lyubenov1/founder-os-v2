@@ -6,15 +6,18 @@ import {
   contactAddSchema,
   contactEditSchema,
 } from "./growth-inputs.js";
-import { rejected } from "./opportunity-shared.js";
 import type { Reader } from "./growth-marks.js";
+import { sameName } from "./growth-rules.js";
+import { rejected, type Tx } from "./opportunity-shared.js";
 import { isUuid } from "./project-scope.js";
 import { sqlStateOf } from "./sql-state.js";
 import { holds } from "./venture-shared.js";
 
 /*
  * Companies and contacts. The database keeps each identifier once in a
- * project, so of two entries at the same moment one is refused.
+ * project, so of two entries at the same moment one is refused. A contact with
+ * the name of another at the company is added only when the owner says that it
+ * is someone else; nothing is ever merged.
  */
 
 const { growthCompanies: companies, growthContacts: contacts } = schema;
@@ -64,6 +67,7 @@ const fixed = (was: string | null | undefined, sent: string | null) =>
 export function createGrowthRecordStore(db: Database) {
   /** Adds the row, or says which record has the ID or an identifier. */
   async function add(
+    tx: Tx,
     projectId: string,
     table: typeof companies | typeof contacts,
     row: { id: string } & Identifiers,
@@ -71,26 +75,21 @@ export function createGrowthRecordStore(db: Database) {
     // Both tables take the columns that `row` was built for.
     const target = table as typeof companies;
     const values = { ...row, projectId } as typeof companies.$inferInsert;
-    return db.transaction(async (tx) => {
-      const [added] = await tx
-        .insert(target)
-        .values(values)
-        .onConflictDoNothing()
-        .returning({ id: target.id });
-      if (added) return { status: "ok" as const, id: row.id };
-      const [kept] = await tx
-        .select()
-        .from(target)
-        .where(eq(target.id, row.id));
-      if (kept) {
-        if (kept.projectId !== projectId) return rejected("conflict");
-        return holds(kept, values)
-          ? { status: "ok" as const, id: row.id }
-          : rejected("already_added");
-      }
-      const existing = await duplicateOf(tx, table, projectId, row.id, row);
-      return existing ? duplicate(existing) : rejected("conflict");
-    });
+    const [added] = await tx
+      .insert(target)
+      .values(values)
+      .onConflictDoNothing()
+      .returning({ id: target.id });
+    if (added) return { status: "ok" as const, id: row.id };
+    const [kept] = await tx.select().from(target).where(eq(target.id, row.id));
+    if (kept) {
+      if (kept.projectId !== projectId) return rejected("conflict");
+      return holds(kept, values)
+        ? { status: "ok" as const, id: row.id }
+        : rejected("already_added");
+    }
+    const existing = await duplicateOf(tx, table, projectId, row.id, row);
+    return existing ? duplicate(existing) : rejected("conflict");
   }
 
   async function edit(
@@ -148,7 +147,9 @@ export function createGrowthRecordStore(db: Database) {
         return rejected("invalid_input");
       }
       const { id, fields } = parsed.data;
-      return add(projectId, companies, { ...fields, id });
+      return db.transaction((tx) =>
+        add(tx, projectId, companies, { ...fields, id }),
+      );
     },
 
     async editCompany(projectId: string, input: unknown) {
@@ -160,18 +161,38 @@ export function createGrowthRecordStore(db: Database) {
     async addContact(projectId: string, input: unknown) {
       const parsed = contactAddSchema.safeParse(input);
       if (!parsed.success) return rejected("invalid_input");
-      const { id, companyId, fields } = parsed.data;
+      const { id, companyId, otherThan, fields } = parsed.data;
       if (!isUuid(projectId)) return rejected("not_found");
-      // A company never moves or goes away, so it needs no lock.
-      const [company] = await db
-        .select({ id: companies.id })
-        .from(companies)
-        .where(
-          and(eq(companies.id, companyId), eq(companies.projectId, projectId)),
-        );
-      if (!company) return rejected("not_found");
-      const row = { ...fields, id, companyId };
-      return add(projectId, contacts, row);
+      return db.transaction(async (tx) => {
+        // Held, so that of two entries of one name the second sees the first.
+        const [company] = await tx
+          .select({ id: companies.id })
+          .from(companies)
+          .where(
+            and(
+              eq(companies.id, companyId),
+              eq(companies.projectId, projectId),
+            ),
+          )
+          .for("no key update");
+        if (!company) return rejected("not_found");
+        const row = { ...fields, id, companyId };
+        const people = await tx
+          .select({ id: contacts.id, name: contacts.name })
+          .from(contacts)
+          .where(eq(contacts.companyId, companyId));
+        const alike = people
+          .filter(({ name }) => sameName(name, fields.name))
+          .map((person) => person.id);
+        if (
+          !people.some((person) => person.id === id) &&
+          alike.some((person) => !otherThan.includes(person)) &&
+          !(await duplicateOf(tx, contacts, projectId, id, row))
+        ) {
+          return { ...rejected("possible_duplicate"), existingIds: alike };
+        }
+        return add(tx, projectId, contacts, row);
+      });
     },
 
     async editContact(projectId: string, input: unknown) {

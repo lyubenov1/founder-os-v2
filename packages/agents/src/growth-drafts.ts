@@ -1,5 +1,5 @@
 import { schema, type Database } from "@founderos/database/connection";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import {
   approveSchema,
   draftAddSchema,
@@ -12,7 +12,7 @@ import {
   lockAndCheckMarks,
   markOptOut,
   type Reader,
-  today,
+  dayOf,
 } from "./growth-marks.js";
 import { isFinished, recipientOf, type LeadStage } from "./growth-rules.js";
 import { rejected, type Tx } from "./opportunity-shared.js";
@@ -208,9 +208,8 @@ export function createDraftStore(db: Database) {
     async record(projectId: string, leadId: string, input: unknown) {
       const parsed = interactionSchema.safeParse(input);
       if (!parsed.success) return rejected("invalid_input");
-      // It cannot be corrected later, and counts go by the day.
       const { contactId: seen, ...fields } = parsed.data;
-      if (fields.occurredOn > today()) return rejected("future_date");
+      if (fields.occurredOn > dayOf()) return rejected("future_date");
       return changeLead(db, projectId, leadId, async (tx, lead) => {
         const sent = { ...fields, leadId: lead.id };
         const [kept] = await tx
@@ -243,17 +242,12 @@ export function createDraftStore(db: Database) {
             );
           if (before) return rejected("already_sent");
         }
-        await tx.insert(interactions).values(sent);
+        // The time under the lock, so that it is in order with the moves.
+        await tx
+          .insert(interactions)
+          .values({ ...sent, createdAt: sql`clock_timestamp()` });
         if (sent.type === "opt_out") {
-          const { companyId, contactId } = lead;
-          await markOptOut(
-            tx,
-            projectId,
-            contactId
-              ? { companyId: null, contactId }
-              : { companyId, contactId: null },
-            sent.occurredOn,
-          );
+          await markOptOut(tx, projectId, lead, sent.occurredOn);
         }
         return { status: "ok" as const };
       });

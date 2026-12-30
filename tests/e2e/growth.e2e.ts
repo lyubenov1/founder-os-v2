@@ -32,29 +32,35 @@ async function presentable(page: Page) {
   await page.setViewportSize(before);
 }
 
+/** Sends a change to the API as the signed-in page does. */
+const send = (page: Page, path: string, body: object) =>
+  page.evaluate(
+    async ([path, body]) => {
+      const response = await fetch(path!, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-founderos-request": "1",
+        },
+        body: body!,
+      });
+      if (!response.ok) throw new Error(await response.text());
+      return response.json() as Promise<unknown>;
+    },
+    [path, JSON.stringify(body)],
+  );
+
 /** A synthetic opportunity, taken to validated through the API. */
-async function validated(page: Page, name: string) {
+async function validated(page: Page, name: string, query = "") {
   const [id, hypothesisId, experimentId] = [1, 2, 3].map(() =>
     crypto.randomUUID(),
   );
-  const send = (path: string, body: object) =>
-    page.evaluate(
-      async ([path, body]) => {
-        const response = await fetch(path!, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "x-founderos-request": "1",
-          },
-          body: body!,
-        });
-        if (!response.ok) throw new Error(await response.text());
-      },
-      [path, JSON.stringify(body)],
-    );
-  await send("/api/opportunities", { id, fields: { name } });
+  await send(page, `/api/opportunities${query}`, { id, fields: { name } });
   const act = (action: string, body: object) =>
-    send(`/api/opportunities/${id}/actions`, { action, ...body });
+    send(page, `/api/opportunities/${id}/actions${query}`, {
+      action,
+      ...body,
+    });
   const decide = (to: string, expectedDecision: number, extra = {}) =>
     act("decide", { to, expectedDecision, rationale: "x", ...extra });
   const move = (to: string, expectedRevision: number, extra = {}) =>
@@ -91,7 +97,56 @@ async function validated(page: Page, name: string) {
   });
   await move("completed", 3, { outcome: "met" });
   await decide("validated", 3, { confirmedEvidence: [experimentId] });
-  return { reopen: () => decide("validating", 4) };
+  return { id: id!, reopen: () => decide("validating", 4) };
+}
+
+const COMPANY = {
+  name: "Example Ltd",
+  domain: "example.com",
+  profile: "",
+  source: "Its website",
+};
+const PERSON = {
+  name: "Ada Example",
+  role: "",
+  email: "ada@example.com",
+  profile: "",
+  source: "Its team page",
+};
+
+/** A synthetic lead without a contact, entered through the API. */
+async function entered(page: Page, query = "", people: object[] = [PERSON]) {
+  const { id: opportunityId } = await validated(page, "Invoice chasing", query);
+  const [companyId, leadId] = [crypto.randomUUID(), crypto.randomUUID()];
+  const act = (action: string, body: object) =>
+    send(page, `/api/growth/actions${query}`, { action, ...body });
+  await act("add_company", { id: companyId, fields: COMPANY });
+  const contacts: string[] = [];
+  for (const fields of people) {
+    const id = crypto.randomUUID();
+    await act("add_contact", {
+      id,
+      companyId,
+      otherThan: contacts,
+      fields: { ...PERSON, ...fields },
+    });
+    contacts.push(id);
+  }
+  await act("add_lead", {
+    id: leadId,
+    companyId,
+    contactId: null,
+    opportunityId,
+    fields: {
+      buyingSignal: "They hire.",
+      signalSource: "",
+      observedOn: null,
+      criteria: "",
+      confidence: null,
+      fit: "",
+    },
+  });
+  return { leadId, contacts, act };
 }
 
 test("owner records a lead, approves a draft and is stopped by do-not-contact", async ({
@@ -273,8 +328,11 @@ test("owner records a lead, approves a draft and is stopped by do-not-contact", 
   ).toBeEnabled();
   await page.getByRole("tab", { name: "Interactions" }).click();
   const interactions = page.getByRole("tabpanel", { name: "Interactions" });
-  await interactions.getByLabel("What happened").selectOption("opt_out");
-  await interactions.getByLabel("Happened on").fill("2026-01-06");
+  const happened = interactions.getByRole("form", {
+    name: "Record an interaction",
+  });
+  await happened.getByLabel("What happened").selectOption("opt_out");
+  await happened.getByLabel("Happened on").fill("2026-01-06");
   await interactions
     .getByRole("button", { name: "Record interaction" })
     .click();
@@ -427,7 +485,7 @@ test("counts of nothing are N/A, and a missing lead says so", async ({
   await page.goto(`${slot.origin}/growth`);
   await page.getByRole("tab", { name: "Counts" }).click();
   const counts = page.getByRole("article", { name: "Invoice chasing" });
-  await expect(counts.getByText("N/A")).toHaveCount(7);
+  await expect(counts.getByText("N/A")).toHaveCount(9);
   await expect(counts).not.toContainText("%");
 
   await page.goto(`${slot.origin}/growth/${crypto.randomUUID()}`);
@@ -442,4 +500,295 @@ test("counts of nothing are N/A, and a missing lead says so", async ({
   await page.unroute("**/api/growth?*");
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByText("No leads yet.")).toBeVisible();
+});
+
+test("the same person entered twice is refused, and a namesake warned about", async ({
+  page,
+  slot,
+}) => {
+  await signIn(page, slot);
+  const { leadId, contacts, act } = await entered(page, "", [
+    {},
+    { name: "Bo Example", email: "bo@example.com" },
+  ]);
+  await act("mark", {
+    id: crypto.randomUUID(),
+    companyId: null,
+    contactId: contacts[0],
+    decision: "marked",
+    expectedSeq: 0,
+    decidedOn: "2026-01-03",
+    reason: "They asked for it.",
+  });
+  await page.goto(`${slot.origin}/growth?tab=companies`);
+  const company = page.getByRole("article", { name: "Example Ltd" });
+  await company.getByText("New contact", { exact: true }).click();
+  const form = company.getByRole("form", { name: "New contact at" });
+  await form.getByLabel("Contact name").fill("Example, Ada");
+  await form.getByLabel("Public professional").fill("social.example/ada");
+  await form.getByLabel("Source").fill("A search");
+  const add = form.getByRole("button", { name: "Add contact" });
+  await add.click();
+  await expect(form.getByRole("alert")).toContainText(
+    "has a contact of this name already",
+  );
+  const existing = form.getByRole("link", {
+    name: "Ada Example (ada@example.com)",
+  });
+  await expect(form.getByRole("listitem")).toContainText("do not contact");
+  await presentable(page);
+  await existing.click();
+  await expect(
+    company.getByRole("article", { name: "Ada Example" }),
+  ).toBeFocused();
+
+  // A tick is about the one listed, and not about the next.
+  const other = form.getByLabel("This is someone else with the same name");
+  await other.check();
+  await form.getByLabel("Contact name").fill("Bo Example");
+  await add.click();
+  await expect(form.getByRole("listitem")).toContainText("bo@example.com");
+  await expect(other).not.toBeChecked();
+  await form.getByLabel("Contact name").fill("Example, Ada");
+  await add.click();
+  await expect(existing).toBeVisible();
+  await expect(other).not.toBeChecked();
+  await other.check();
+  await add.click();
+  const second = company.getByRole("article", { name: "Example, Ada" });
+  await expect(second).toContainText("Check first.");
+  await expect(form.getByRole("checkbox")).toHaveCount(0);
+
+  // The choice of two tells them apart, and the lead says it too.
+  await page.goto(`${slot.origin}/growth/${leadId}`);
+  const choose = page.getByRole("form", { name: "Choose the contact" });
+  const select = choose.getByRole("combobox");
+  await expect(select.getByRole("option")).toHaveText([
+    "Choose…",
+    "Ada Example (ada@example.com), do not contact",
+    "Bo Example (bo@example.com)",
+    "Example, Ada (social.example/ada), same name as a do-not-contact one",
+  ]);
+  await select.selectOption({ index: 3 });
+  await choose.getByRole("button", { name: "Set contact" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Example, Ada, Example Ltd" }),
+  ).toBeVisible();
+  await expect(page.getByText("Check first.")).toBeVisible();
+  await presentable(page);
+  await page.goto(`${slot.origin}/growth`);
+  await expect(page.getByRole("row").last()).toContainText(
+    "Check: same name as a do-not-contact one",
+  );
+});
+
+test("owner chooses between two contacts of one name", async ({
+  page,
+  slot,
+}) => {
+  await signIn(page, slot);
+  const { leadId } = await entered(page, "", [
+    {},
+    { email: "ada.two@example.com" },
+  ]);
+  await page.goto(`${slot.origin}/growth/${leadId}`);
+  const choose = page.getByRole("form", { name: "Choose the contact" });
+  await choose
+    .getByRole("combobox")
+    .selectOption({ label: "Ada Example (ada.two@example.com)" });
+  await choose.getByRole("button", { name: "Set contact" }).click();
+  await expect(page.getByRole("tabpanel", { name: "Lead" })).toContainText(
+    "Ada Example, role unknown (ada.two@example.com)",
+  );
+  await expect(page.getByText("Check first.")).toHaveCount(0);
+});
+
+test("a lead who wrote first converts, and a wrong record is corrected", async ({
+  page,
+  slot,
+}) => {
+  await signIn(page, slot);
+  const { leadId } = await entered(page);
+  await page.goto(`${slot.origin}/growth/${leadId}`);
+  const lead = page.getByRole("tabpanel", { name: "Lead" });
+  const moveTo = async (stage: string, label: string) => {
+    await page.getByRole("tab", { name: "Lead" }).click();
+    await lead.getByLabel("New stage").selectOption(stage);
+    await lead.getByRole("button", { name: "Change stage" }).click();
+    await expect(
+      lead.getByRole("heading", { name: `Stage: ${label}` }),
+    ).toBeVisible();
+  };
+  const panel = page.getByRole("tabpanel", { name: "Interactions" });
+  const record = async (type: string, day: string) => {
+    await page.getByRole("tab", { name: "Interactions" }).click();
+    const form = panel.getByRole("form", { name: "Record an interaction" });
+    await form.getByLabel("What happened").selectOption(type);
+    await form.getByLabel("Happened on").fill(day);
+    await form.getByRole("button", { name: "Record interaction" }).click();
+    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  };
+  await moveTo("qualified", "Qualified");
+  await expect(
+    lead.getByRole("option", { name: "Replied (needs a record that they" }),
+  ).toBeAttached();
+  await record("inquiry", "2026-01-02");
+  await moveTo("replied", "Replied");
+  await record("conversion", "2026-01-09");
+  await moveTo("converted", "Converted");
+  await expect(lead.getByText("Converted is the last stage.")).toBeVisible();
+
+  // The conversion was a mistake: it stays readable and no longer counts.
+  await page.getByRole("tab", { name: "Interactions" }).click();
+  const item = panel.getByRole("listitem").filter({ hasText: "2026-01-09" });
+  await item.getByText("Correct", { exact: true }).click();
+  await item.getByLabel("What is right").selectOption("none");
+  await item.getByLabel("Reason for the correction").fill("Another customer.");
+  await presentable(page);
+  const elsewhere = await page.context().newPage();
+  await elsewhere.goto(page.url());
+  await elsewhere.getByRole("tab", { name: "Interactions" }).click();
+  const stale = elsewhere
+    .getByRole("tabpanel", { name: "Interactions" })
+    .getByRole("listitem")
+    .filter({ hasText: "2026-01-09" });
+  await stale.getByText("Correct", { exact: true }).click();
+  await stale.getByLabel("Reason for the correction").fill("Typed elsewhere.");
+  await item.getByRole("button", { name: "Save", exact: true }).click();
+  const corrected = panel
+    .getByRole("listitem")
+    .filter({ hasText: "Corrected (1)" });
+  await expect(corrected).toBeVisible();
+  // What was typed in another tab meanwhile stays there until discarded.
+  await stale.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(elsewhere.getByText("Saved.")).toHaveCount(0);
+  await expect(stale.getByLabel("Reason for the correction")).toHaveValue(
+    "Typed elsewhere.",
+  );
+  await expect(stale.getByRole("alert").first()).toContainText(
+    "This changed since you started",
+  );
+  await stale.getByRole("button", { name: "Discard my changes" }).click();
+  await expect(stale.getByText("Correct", { exact: true })).toHaveCount(0);
+  await elsewhere.close();
+  await corrected.getByText("Corrected (1)").click();
+  await expect(corrected).toContainText("Did not happen");
+  await expect(corrected).toContainText("2026-01-09: Conversion");
+  await expect(corrected).toContainText("Reason: Another customer.");
+  await expect(corrected.getByText("Correct", { exact: true })).toHaveCount(0);
+  await presentable(page);
+
+  // Reopened, the lead does not advance on what happened before.
+  await moveTo("closed", "Closed");
+  await moveTo("qualified", "Qualified");
+  await expect(lead.getByText("This lead was reopened.")).toBeVisible();
+  await lead.getByLabel("New stage").selectOption("replied");
+  await lead.getByRole("button", { name: "Change stage" }).click();
+  await expect(lead.getByRole("alert")).toContainText(
+    "needs a recorded interaction first",
+  );
+
+  await page.goto(`${slot.origin}/growth`);
+  await page.getByRole("tab", { name: "Counts" }).click();
+  const counts = page.getByRole("article", { name: "Invoice chasing" });
+  const fact = (name: string) =>
+    counts
+      .locator("dl > div")
+      .filter({ hasText: name })
+      .getByRole("definition");
+  await expect(fact("Wrote first, of leads")).toHaveText("1 of 1 (100%)");
+  await expect(fact("Converted, of those who wrote first")).toHaveText(
+    "0 of 1 (0%)",
+  );
+  await expect(fact("Contacted by you first")).toHaveText("0 of 1 (0%)");
+});
+
+test("typed text on a lead of another project stays through palette and capture", async ({
+  page,
+  slot,
+}) => {
+  await signIn(page, slot);
+  const id = crypto.randomUUID();
+  await send(page, "/api/projects", { id, name: "Second project" });
+  const query = `?project=${id}`;
+  const { leadId } = await entered(page, query);
+  await page.goto(`${slot.origin}/growth/${leadId}${query}`);
+  await page.getByRole("tab", { name: "Drafts" }).click();
+  const message = page
+    .getByRole("form", { name: "New draft" })
+    .getByRole("textbox", { name: "Message" });
+  await message.fill("Hello Ada");
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await palette.getByRole("combobox").press("Escape");
+  await expect(message).toBeFocused();
+
+  await page.getByRole("button", { name: /^Capture a signal/ }).click();
+  const capture = page.getByRole("dialog", { name: "Capture a signal" });
+  await capture
+    .getByRole("textbox", { name: "Text", exact: true })
+    .fill("They look for an accountant.");
+  await capture.getByRole("button", { name: "Capture", exact: true }).click();
+  await expect(capture).toContainText(
+    "Captured in the project “Second project”.",
+  );
+  await capture.getByRole("button", { name: "Close" }).click();
+  await expect(message).toHaveValue("Hello Ada");
+
+  const asked: string[] = [];
+  page.once("dialog", (question) => {
+    asked.push(question.type());
+    void question.dismiss();
+  });
+  await page.keyboard.press("ControlOrMeta+k");
+  await palette.getByRole("combobox").fill("runs");
+  await palette.getByRole("combobox").press("Enter");
+  await expect.poll(() => asked).toEqual(["beforeunload"]);
+  await expect(message).toHaveValue("Hello Ada");
+  await expect(page).toHaveURL(new RegExp(`/growth/${leadId}`));
+});
+
+test("a lead whose answer was lost can be cleared for a new entry", async ({
+  page,
+  slot,
+}) => {
+  await signIn(page, slot);
+  await entered(page);
+  await page.goto(`${slot.origin}/growth`);
+  await page.getByText("New lead", { exact: true }).click();
+  const form = page.getByRole("form", { name: "New lead" });
+  const subject = form.getByLabel("For the opportunity or venture");
+  const company = form.getByRole("combobox", { name: /^Company/ });
+  const signal = form.getByRole("textbox", { name: "Buying signal" });
+  const add = form.getByRole("button", { name: "Add lead" });
+  const fill = async (text: string) => {
+    await subject.selectOption({ label: "Invoice chasing (opportunity)" });
+    await company.selectOption({ label: "Example Ltd (example.com)" });
+    await signal.fill(text);
+  };
+  await fill("First");
+  // The lead is saved, but the page never hears of it.
+  await page.route("**/api/growth/actions?*", async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await add.click();
+  await expect(form.getByRole("alert")).toContainText("could not complete");
+  await page.unroute("**/api/growth/actions?*");
+  const rows = page.getByRole("table").getByRole("row");
+  await expect(rows).toHaveCount(3);
+
+  await signal.fill("Changed");
+  await add.click();
+  await expect(form.getByRole("alert")).toContainText("different content");
+  await expect(signal).toHaveValue("Changed");
+  await form.getByRole("button", { name: "Clear and start a new" }).click();
+  await expect(form.getByRole("alert")).toHaveCount(0);
+  await expect(signal).toHaveValue("");
+  await expect(subject).toHaveValue("");
+  await expect(company).toHaveValue("");
+  await fill("Second");
+  await add.click();
+  await expect(rows).toHaveCount(4);
+  await expect(signal).toHaveValue("");
 });

@@ -1943,7 +1943,8 @@ export const growthLeadMoves = pgTable(
         ('draft_ready', 'qualified'), ('draft_ready', 'contacted'),
         ('contacted', 'replied'), ('replied', 'converted'),
         ('new', 'closed'), ('qualified', 'closed'), ('draft_ready', 'closed'),
-        ('contacted', 'closed'), ('replied', 'closed'), ('closed', 'qualified'))`,
+        ('contacted', 'closed'), ('replied', 'closed'), ('closed', 'qualified'),
+        ('qualified', 'replied'), ('converted', 'closed'))`,
     ),
   ],
 );
@@ -2028,6 +2029,7 @@ export const growthInteractions = pgTable(
     type: text()
       .$type<
         | "sent"
+        | "inquiry"
         | "reply"
         | "positive_reply"
         | "meeting"
@@ -2060,11 +2062,42 @@ export const growthInteractions = pgTable(
     index("growth_interactions_lead_id_idx").on(table.leadId),
     check(
       "growth_interactions_type",
-      sql`${table.type} IN ('sent', 'reply', 'positive_reply', 'meeting', 'conversion', 'opt_out')`,
+      sql`${table.type} IN ('sent', 'inquiry', 'reply', 'positive_reply', 'meeting', 'conversion', 'opt_out')`,
     ),
     check(
       "growth_interactions_draft",
       sql`num_nonnulls(${table.draftId}, ${table.draftVersion}) = CASE WHEN ${table.type} = 'sent' THEN 2 ELSE 0 END`,
     ),
+  ],
+);
+
+/**
+ * What the owner corrected about an interaction. The last one holds; without a
+ * type and a day it did not happen.
+ */
+export const growthCorrections = pgTable(
+  "growth_corrections",
+  {
+    interactionId: uuid("interaction_id")
+      .notNull()
+      .references(() => growthInteractions.id, { onDelete: "restrict" }),
+    seq: integer().notNull(),
+    type: text().$type<(typeof growthInteractions.$inferSelect)["type"]>(),
+    occurredOn: date("occurred_on"),
+    note: text().notNull(),
+    reason: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.interactionId, table.seq] }),
+    check(
+      "growth_corrections_type",
+      sql`${table.type} IN ('sent', 'inquiry', 'reply', 'positive_reply', 'meeting', 'conversion', 'opt_out')`,
+    ),
+    check(
+      "growth_corrections_happened",
+      sql`${table.seq} >= 1 AND num_nonnulls(${table.type}, ${table.occurredOn}) IN (0, 2)`,
+    ),
+    check("growth_corrections_reason", sql`char_length(${table.reason}) >= 1`),
   ],
 );

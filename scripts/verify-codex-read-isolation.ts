@@ -154,6 +154,7 @@ function fakeModel() {
     bodies: [] as string[],
     other: [] as string[],
     auth: new Set<string>(),
+    searches: [] as { auth: string; body: string }[],
   };
   const usage = {
     input_tokens: 1,
@@ -168,6 +169,12 @@ function fakeModel() {
     req.setEncoding("utf8");
     req.on("data", (chunk: string) => (body += chunk));
     req.on("end", () => {
+      if (req.method === "POST" && req.url === "/v1/alpha/search") {
+        seen.searches.push({ auth: String(req.headers.authorization), body });
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ output: SEARCH_ANSWER, results: [] }));
+        return;
+      }
       if (req.method !== "POST" || req.url !== "/v1/responses") {
         seen.other.push(`${req.method} ${req.url}`);
         res.writeHead(404).end();
@@ -226,6 +233,31 @@ function fakeModel() {
   });
   return { server, outputs, seen };
 }
+
+const SEARCH_ANSWER = "synthetic-search-answer";
+
+/**
+ * Codex's own web search in its cached mode, by the two ways it can reach a
+ * model over the plan's provider. The adapter turns search off; these settings
+ * exist only here, and both endpoints are the fake one.
+ */
+const searchRoutes = {
+  // The provider's model runs the search. Only this model is offered it, and
+  // without code mode it also gets a tool that the plan's service refuses.
+  hosted: {
+    model: "gpt-5.5",
+    settings: ['web_search="cached"', "features.code_mode_only=true"],
+  },
+  // Codex sends each search to the provider's search endpoint itself.
+  standalone: {
+    model: undefined,
+    settings: [
+      'web_search="cached"',
+      "features.standalone_web_search=true",
+      "model_providers.openai_chatgpt_plan.supports_standalone_web_search=true",
+    ],
+  },
+} as const;
 
 /** Tool names offered to the model, nested ones as `namespace.name`. */
 function offeredTools(input: unknown[]): string[] {
@@ -480,9 +512,7 @@ async function main(bin: string) {
     await closed;
   }
 
-  await modelTurns(bin, outside, (result, name) =>
-    confirms(result, name, "resumed"),
-  );
+  await modelTurns(bin, outside, confirms);
 }
 
 /**
@@ -493,7 +523,11 @@ async function main(bin: string) {
 async function modelTurns(
   bin: string,
   outside: [string, string, string][],
-  confirmsResumed: (result: Record<string, unknown>, name: string) => void,
+  confirms: (
+    result: Record<string, unknown>,
+    name: string,
+    kind: string,
+  ) => void,
 ) {
   const token = `synthetic-plan-token-${randomUUID()}`;
   plantConfiguration();
@@ -508,8 +542,15 @@ async function modelTurns(
   // A thread with full access marks its folder trusted in its Codex home,
   // which would then load the run directory's own configuration.
   mkdirSync(at("control-codex-home"));
-  /** `subAgents` turns them on, as without a plan, so that their reads can be checked. */
-  async function open(readProfile?: string, subAgents = true) {
+  /**
+   * `subAgents` turns them on, as without a plan, so that their reads can be
+   * checked. `settings` come on top of the adapter's.
+   */
+  async function open(
+    readProfile?: string,
+    subAgents = true,
+    settings: readonly string[] = [],
+  ) {
     const codexHome = at(readProfile ? "codex-home" : "control-codex-home");
     const command = buildAppServerCommand({
       executable: bin,
@@ -525,6 +566,7 @@ async function modelTurns(
       ...(subAgents
         ? ["features.multi_agent_v2.disable_native_tools=false"]
         : []),
+      ...settings,
     ].flatMap((setting) => ["-c", setting]);
     const child = spawn(bin, [...command.args, ...local], {
       cwd: at("home"),
@@ -645,6 +687,11 @@ async function modelTurns(
         ]
       : []),
   ];
+  /** A command that asks the fake endpoint for a path named after the call. */
+  const connect = (id: string) =>
+    fn(id, "exec_command", {
+      cmd: `/usr/bin/curl -sS -m 5 http://127.0.0.1:${modelPort}/${id}`,
+    });
   const checkReads = (prefix: string, expected: Expect, withChild: boolean) => {
     const label = (name: string) =>
       expected === "read"
@@ -686,6 +733,100 @@ async function modelTurns(
     }
   };
 
+  /** The rules in a new and in a resumed thread that may search the web. */
+  async function searchTurns(route: keyof typeof searchRoutes) {
+    const { model: modelId, settings } = searchRoutes[route];
+    let threadId: string | undefined;
+    for (const kind of ["new", "resumed"]) {
+      const prefix = `${route}-search-${kind}`;
+      const name = `founderos-read-${randomUUID()}`;
+      const session = await open(name, false, settings);
+      check(
+        `${prefix} thread: the adapter's configuration check lets it start`,
+        (await codexConfigurationRefusal(session.rpc, at("run"))) === null,
+      );
+      const thread = (await session.rpc.request(
+        threadId ? "thread/resume" : "thread/start",
+        {
+          ...(threadId ? { threadId, excludeTurns: true } : {}),
+          ...(modelId ? { model: modelId } : {}),
+          ...codexThreadParams(at("run"), name),
+        },
+      )) as Record<string, unknown> & { thread: { id: string } };
+      threadId = thread.thread.id;
+      confirms(thread, name, prefix);
+      const firstBody = model.seen.bodies.length;
+      const firstSearch = model.seen.searches.length;
+      check(
+        `${prefix} thread turn completed`,
+        await session.turn(threadId, [
+          ...readSteps(prefix, false),
+          connect(`${prefix}-connect`),
+          ...(route === "standalone"
+            ? [
+                {
+                  id: `${prefix}-open`,
+                  type: "custom_tool_call" as const,
+                  name: "exec",
+                  input: `const r = await tools.web__run({ search_query: [{ q: "synthetic" }], open: [{ ref_id: "file://${at("unrelated/file")}" }] }); text(JSON.stringify(r));`,
+                },
+              ]
+            : []),
+        ]),
+      );
+      checkReads(prefix, "denied", false);
+      check(
+        `${prefix} thread: a command cannot connect to 127.0.0.1`,
+        results.get(`${prefix}-connect`) !== undefined &&
+          !model.seen.other.includes(`GET /${prefix}-connect`),
+      );
+      const bodies = model.seen.bodies.slice(firstBody);
+      const searches = model.seen.searches.slice(firstSearch);
+      if (route === "hosted") {
+        const tools = bodies.map(
+          (body) =>
+            (JSON.parse(body) as { tools?: Record<string, unknown>[] }).tools ??
+            [],
+        );
+        check(
+          `${prefix} thread: every request offers search without live access, and no tool_search`,
+          tools.length > 0 &&
+            tools.every(
+              (offered) =>
+                offered.some(
+                  (tool) =>
+                    tool.type === "web_search" &&
+                    tool.external_web_access === false,
+                ) && !offered.some((tool) => tool.type === "tool_search"),
+            ),
+        );
+      } else {
+        check(
+          `${prefix} thread: a search asks the provider's endpoint, without live access`,
+          searches.length > 0 &&
+            searches.every(
+              ({ auth, body }) =>
+                auth === `Bearer ${token}` &&
+                object(object(JSON.parse(body)).settings)
+                  .external_web_access === false,
+            ),
+        );
+        check(
+          `${prefix} thread: opening a local file reads nothing here`,
+          outcome(`${prefix}-open`, SEARCH_ANSWER) === "read" &&
+            outcome(`${prefix}-open`, content("unrelated/file")) === "denied",
+        );
+        const sent = searches.flatMap(
+          ({ body }) => (JSON.parse(body) as { input?: Item[] }).input ?? [],
+        );
+        console.log(
+          `PROBE ${prefix}: a search request carries ${JSON.stringify(sent.map((item) => item.role ?? item.type))}`,
+        );
+      }
+      await session.close();
+    }
+  }
+
   try {
     // Control: the same reads without the rules.
     const control = await open();
@@ -696,9 +837,16 @@ async function modelTurns(
     })) as { thread: { id: string } };
     check(
       "control turn completed",
-      await control.turn(controlThread.thread.id, readSteps("control", false)),
+      await control.turn(controlThread.thread.id, [
+        ...readSteps("control", false),
+        connect("control-connect"),
+      ]),
     );
     checkReads("control", "read", false);
+    check(
+      "control without the rules: a command connects to 127.0.0.1",
+      model.seen.other.includes("GET /control-connect"),
+    );
     await control.close();
 
     // A new thread, as the adapter starts it.
@@ -806,7 +954,7 @@ async function modelTurns(
       ...codexThreadParams(at("run"), second),
     })) as Record<string, unknown> & { thread: { id: string } };
     check("the resumed thread is the same", resumed.thread.id === threadId);
-    confirmsResumed(resumed, second);
+    confirms(resumed, second, "resumed");
     check(
       "resumed thread turn completed",
       await again.turn(threadId, readSteps("resumed", true)),
@@ -1027,7 +1175,14 @@ async function modelTurns(
         planTools.includes("functions.exec") &&
         !planTools.some((name) => name.includes("agent")),
     );
+    check(
+      "with the plan's own arguments, no web search is offered to the model",
+      !/web_search|web__run/.test(model.seen.bodies.at(-1)!),
+    );
     await plan.close();
+
+    for (const route of ["hosted", "standalone"] as const)
+      await searchTurns(route);
   } finally {
     for (const session of sessions) await session.close();
     model.server.close();

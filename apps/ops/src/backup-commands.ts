@@ -3,10 +3,16 @@ import { realpath } from "node:fs/promises";
 import {
   assertLocalWorkspace,
   localProcessEnv,
+  readLocalSettings,
   reportAbandoned,
   requireRuntime,
 } from "@founderos/database/runtime";
-import { absent, backupRoot, expandHome } from "./backup-files.js";
+import {
+  absent,
+  assertNoSignIns,
+  backupRoot,
+  expandHome,
+} from "./backup-files.js";
 import {
   checkBackup,
   checkoutCommit,
@@ -56,6 +62,9 @@ export async function backup() {
   const root = await backupRoot(env.FOUNDEROS_BACKUP_DIR);
   const { commit, modified } = await checkoutCommit();
   const runtime = await requireRuntime();
+  const workspace = await runtime.workspace();
+  // Each by itself: the shell's value hides the one that the app may use.
+  await assertNoSignIns(workspace, await readLocalSettings(), process.env);
   const { folder, tables, files } = await interruptible((signal) =>
     runtime.exclusive("dev", async (lock) =>
       createBackup(
@@ -63,7 +72,7 @@ export async function backup() {
           config: await runtime.connection("dev"),
           container: await runtime.container("dev"),
           lock,
-          workspace: await runtime.workspace(),
+          workspace,
           webPort: runtime.webPort,
           commit,
           settings: Object.keys(env)

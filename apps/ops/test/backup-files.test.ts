@@ -4,12 +4,14 @@ import {
   mkdtemp,
   realpath,
   rm,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {
+  assertNoSignIns,
   assertOutsideInstallations,
   assertSpace,
   backupRoot,
@@ -81,6 +83,61 @@ it.each([
   await mkdir(join(folder, ".founderos"));
   await writeFile(join(folder, marker), "");
   await expect(assertOutsideInstallations(inner)).rejects.toThrow(/inside/);
+});
+
+it.each([
+  "FOUNDEROS_CODEX_HOME",
+  "FOUNDEROS_CODEX_ISOLATED_HOME",
+  "FOUNDEROS_CHATGPT_PLAN_DIR",
+])("refuses a workspace that holds the folder of %s", async (name) => {
+  const workspace = join(folder, "Workspace");
+  await mkdir(join(workspace, "sign-in"), { recursive: true });
+  await mkdir(join(folder, "Workspace beside"));
+  await symlink(join(workspace, "sign-in"), join(folder, "link"));
+  await symlink(join(folder, "Workspace beside"), join(workspace, "out"));
+  await mkdir(join(folder, "other", "deep"), { recursive: true });
+  await mkdir(join(folder, "other", "Workspace", "sign-in"), {
+    recursive: true,
+  });
+  await symlink(join(folder, "other", "deep"), join(folder, "away"));
+  await writeFile(join(folder, "file"), "");
+  const refused = async (path: string) => {
+    const error: unknown = await assertNoSignIns(workspace, undefined, {
+      [name]: path,
+    }).catch((error: unknown) => error);
+    return error instanceof Error && error.message;
+  };
+  const inside = [
+    workspace,
+    join(workspace, "sign-in"),
+    join(workspace, "not", "there", "yet"),
+    join(folder, "link"),
+    join(folder, "link", "deeper"),
+    `${folder}/none/../Workspace/sign-in`,
+    // Inside if the link is followed first, or if ".." is resolved first.
+    `${folder}/link/../sign-in`,
+    `${folder}/away/../Workspace/sign-in`,
+    // What cannot be checked: a folder below a file.
+    join(folder, "file", "below"),
+  ];
+  if (process.platform === "darwin")
+    inside.push(
+      join(folder, "wORKSPACE", "SIGN-in"),
+      join("/System/Volumes/Data", workspace, "sign-in"),
+    );
+  for (const path of inside) {
+    const message = await refused(path);
+    expect(message, path).toContain(`${name} names a folder in the workspace`);
+    expect(message).not.toContain(folder);
+  }
+  for (const path of [
+    "",
+    folder,
+    join(folder, "Workspace beside"),
+    // Copied as a link, without what it leads to.
+    join(workspace, "out"),
+  ])
+    expect(await refused(path), path).toBe(false);
 });
 
 it("recognizes the usual cloud folders", () => {

@@ -218,6 +218,7 @@ Each checkout owns its database containers, volume, network, loopback ports and 
 - Both commands only read the installation, and the check never connects to it. Neither sends anything off the machine, deletes a backup, or shows or logs file names, rows or messages of the database tools, which can quote rows.
 - `pnpm local:restore` accepts only a checkout at the recorded commit that never had an installation, an empty database and a new workspace folder. Before it makes anything it writes the marker `.founderos/restoring`, and it removes that in its last step, after loading, comparing, migrating and settling the copy. It refuses a checkout that already has the marker. While the marker is there, setup, `local:dev`, the web app, the worker and sign-in refuse to start.
 - Settling ends what the original left open: queued runs become cancelled, active ones interrupted with unknown side effects, open approvals revoked, owner sessions and sign-in codes deleted. Each finished run with a provider session gets a reconciliation note, and a turn after such a run starts a new session, because the original may have gone on with the old one.
+- A backup is refused while a set provider folder is in the workspace, because the whole workspace is copied.
 - The copy is not encrypted by the app. On macOS a destination that is not known to be an APFS volume with FileVault is refused.
 
 ## Safety rules

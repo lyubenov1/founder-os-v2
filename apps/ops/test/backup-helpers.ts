@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import {
   appendFile,
   mkdir,
@@ -10,6 +11,7 @@ import {
 import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import {
   createApprovalStore,
   createDocumentService,
@@ -112,6 +114,19 @@ export async function syntheticInstallation(
 }
 
 export const edit = (path: string) => appendFile(path, "edited\n");
+
+/** The dump of a backup as text, as `pg_restore` writes it. */
+export async function dumpText(container: string, backup: string) {
+  const { stdout } = await promisify(execFile)(
+    "sh",
+    [
+      ...["-c", 'exec docker exec -i "$1" pg_restore -f - < "$2"', "sh"],
+      ...[container, join(backup, "database.dump")],
+    ],
+    { maxBuffer: 64 * 1024 * 1024 },
+  );
+  return stdout;
+}
 
 /** An open approval of a running run, as a provider would ask for it. */
 export async function openApproval(db: Database, runId: string) {

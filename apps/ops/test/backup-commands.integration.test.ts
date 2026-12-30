@@ -7,11 +7,12 @@ import {
   cp,
   mkdir,
   readdir,
+  readFile,
   rm,
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import {
   addCheckout,
   cli,
@@ -20,11 +21,12 @@ import {
   killDuring,
   ops,
   root,
+  running,
   shim,
   sql,
   useCheckout,
 } from "../../../packages/database/test/runtime-interrupted.support.js";
-import { temporaryFolder } from "./backup-helpers.js";
+import { dumpText, temporaryFolder } from "./backup-helpers.js";
 
 useCheckout();
 
@@ -48,11 +50,67 @@ it("backs up, proves and restores an installation", async () => {
   await commit();
   await ops("setup", "--workspace", join(folder, "workspace"));
   await expect(ops("backup")).rejects.toThrow(/Set FOUNDEROS_BACKUP_DIR/);
+  // Everything that a backup must not hold, each with a text to look for.
+  const providers = {
+    FOUNDEROS_CODEX_HOME: "synthetic-codex-home",
+    FOUNDEROS_CODEX_ISOLATED_HOME: "synthetic-isolated-home",
+    FOUNDEROS_CHATGPT_PLAN_DIR: "synthetic-plan",
+  };
+  const sandbox = join(
+    "sandboxes",
+    "workspace",
+    "branches",
+    "synthetic-branch",
+  );
+  for (const name of [...Object.values(providers), sandbox]) {
+    await mkdir(join(folder, name), { recursive: true });
+    await writeFile(join(folder, name, "auth.json"), "synthetic-sign-in");
+  }
+  const env = {
+    FOUNDEROS_BACKUP_DIR: backups,
+    FOUNDEROS_EMBEDDINGS_MODEL: "synthetic-value",
+    ...Object.fromEntries(
+      Object.entries(providers).map(([name, path]) => [
+        name,
+        join(folder, path),
+      ]),
+    ),
+  };
   await appendFile(
     join(root, ".env"),
-    `FOUNDEROS_BACKUP_DIR=${backups}\nFOUNDEROS_EMBEDDINGS_MODEL=synthetic-value\n`,
+    Object.entries(env)
+      .map(([name, value]) => `${name}=${value}\n`)
+      .join(""),
   );
   const receipts = await readdir(join(root, ".founderos", "runtime"));
+  const receipt = JSON.parse(
+    await readFile(
+      join(
+        ...[root, ".founderos", "runtime"],
+        receipts.find((file) => file.endsWith(".json"))!,
+      ),
+      "utf8",
+    ),
+  ) as { id: string; password: Record<string, string> };
+
+  // A provider folder in the workspace, in .env or in the shell.
+  for (const name of Object.keys(providers)) {
+    vi.stubEnv(name, join(folder, "workspace", "sign-in"));
+    await expect(ops("backup")).rejects.toThrow(
+      `${name} names a folder in the workspace`,
+    );
+    vi.unstubAllEnvs();
+  }
+  const envFile = await readFile(join(root, ".env"), "utf8");
+  await writeFile(
+    join(root, ".env"),
+    envFile.replace("synthetic-plan", "workspace/synthetic-plan"),
+  );
+  vi.stubEnv("FOUNDEROS_CHATGPT_PLAN_DIR", join(folder, "synthetic-plan"));
+  await expect(ops("backup")).rejects.toThrow(/FOUNDEROS_CHATGPT_PLAN_DIR/);
+  vi.unstubAllEnvs();
+  await writeFile(join(root, ".env"), envFile);
+  expect(await readdir(backups)).toEqual([]);
 
   const { stdout } = await ops("backup");
   expect(stdout).toMatch(/Copied, not proven/);
@@ -65,9 +123,26 @@ it("backs up, proves and restores an installation", async () => {
       cwd: join(backups, name!),
     },
   );
-  await expect(
-    exec("grep", ["-rq", "synthetic-value", backups]),
-  ).rejects.toMatchObject({ code: 1 });
+  // Nothing of it is in the finished backup, nor in the dump, which is
+  // compressed, as text.
+  const [[container]] = (await running()) as [[string]];
+  const text = await dumpText(container, join(backups, name!));
+  expect(text).toContain("COPY public.projects");
+  await writeFile(join(folder, "dump.sql"), text);
+  for (const secret of [
+    "synthetic-",
+    receipt.id,
+    ...Object.values(receipt.password),
+  ]) {
+    expect(secret.length).toBeGreaterThan(9);
+    const holds = (...paths: string[]) =>
+      exec("grep", ["-raqF", "-e", secret, ...paths]);
+    await expect(
+      holds(backups, join(folder, "dump.sql")),
+    ).rejects.toMatchObject({ code: 1 });
+    // It is there to be found in what was left out.
+    await holds(join(root, ".env"), join(root, ".founderos"));
+  }
 
   expect((await ops("restore-check", name!)).stdout).toMatch(/^Proven: all/);
   // The check started the test database itself, so it is gone again.
@@ -149,7 +224,7 @@ it("backs up, proves and restores an installation", async () => {
 
   await checkout();
   expect((await restore("restored")).stdout).toMatch(
-    /Settings that were in use: FOUNDEROS_BACKUP_DIR, FOUNDEROS_EMBEDDINGS_MODEL\./,
+    /Settings that were in use: FOUNDEROS_BACKUP_DIR, FOUNDEROS_CHATGPT_PLAN_DIR, FOUNDEROS_CODEX_HOME, FOUNDEROS_CODEX_ISOLATED_HOME, FOUNDEROS_EMBEDDINGS_MODEL\./,
   );
   expect(await sql("SELECT count(*) FROM projects")).toBe("1");
   await ops("setup");

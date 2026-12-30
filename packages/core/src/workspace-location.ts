@@ -115,7 +115,7 @@ export async function readWorkspaceManifest(root: string) {
  * yet, the nearest existing parent is resolved and the rest appended, so a new
  * folder below a link is judged by where it will actually be created.
  */
-async function canonicalPath(path: string): Promise<string> {
+export async function canonicalPath(path: string): Promise<string> {
   const missing: string[] = [];
   let existing = resolve(path);
   for (;;) {

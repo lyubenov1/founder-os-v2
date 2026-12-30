@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -26,6 +27,7 @@ import { listFiles } from "../src/backup-files.js";
 import { createBackup, readContent } from "../src/backup.js";
 import { restoreInto } from "../src/restore.js";
 import {
+  dumpText,
   openApproval,
   syntheticInstallation,
   testInstance,
@@ -35,6 +37,7 @@ let installation: Awaited<ReturnType<typeof syntheticInstallation>>;
 let backup: string;
 let approval: string;
 let session: string;
+let code: string;
 const branches: string[] = [];
 const ids = {} as Record<"finished" | "running" | "waiting" | "queued", string>;
 
@@ -82,7 +85,7 @@ beforeAll(async () => {
     ids.queued = await turn(db, branches[1]!);
     const owners = createOwnerStore(db);
     session = (await owners.redeemCode(await owners.issueCode()))!.token;
-    await owners.issueCode();
+    code = await owners.issueCode();
   });
   const backups = join(installation.folder, "backups");
   await mkdir(backups, { mode: 0o700 });
@@ -123,6 +126,14 @@ async function restoring(name: string) {
     },
   };
 }
+
+it("holds the owner's session and sign-in code only as hashes", async () => {
+  const text = await dumpText(installation.source.container.id, backup);
+  for (const secret of [session, code]) {
+    expect(text).not.toContain(secret);
+    expect(text).toContain(createHash("sha256").update(secret).digest("hex"));
+  }
+});
 
 it("restores a copy that starts no old work and resumes no old session", async () => {
   // In the original the next turn would go on with the session.

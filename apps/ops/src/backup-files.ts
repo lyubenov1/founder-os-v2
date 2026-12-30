@@ -11,6 +11,7 @@ import {
   readlink,
   realpath,
   rename,
+  stat,
   statfs,
   symlink,
   writeFile,
@@ -19,7 +20,10 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
-import { workspaceManifestPath } from "@founderos/core/workspace-location";
+import {
+  canonicalPath,
+  workspaceManifestPath,
+} from "@founderos/core/workspace-location";
 import { CommandError } from "./commands.js";
 import { displayPath } from "./workspace.js";
 
@@ -147,6 +151,52 @@ export async function assertOutsideInstallations(folder: string) {
         );
     if (current === dirname(current)) return;
   }
+}
+
+/** Whether a path is the folder or below it, now or once it is created. */
+async function isBelow(folder: string, path: string) {
+  const { dev, ino } = await stat(folder);
+  // The app reads a ".." after a link in both ways: like the system, which
+  // follows the link first, and as text.
+  const asText = await canonicalPath(path);
+  const asGiven = await realpath(path).catch((error: unknown) => {
+    if (!missingFile(error)) throw error;
+    return asText;
+  });
+  // Compared as folders: macOS has a second path to each that stays as it is.
+  for (const start of [asText, asGiven])
+    for (let current = start; ; current = dirname(current)) {
+      const info = await stat(current).catch((error: unknown) => {
+        if (!missingFile(error)) throw error;
+      });
+      if (info?.dev === dev && info.ino === ino) return true;
+      if (current === dirname(current)) break;
+    }
+  return false;
+}
+
+/**
+ * Refuses a workspace that holds a folder with provider sign-ins, because a
+ * backup copies all of it. A folder around the workspace is fine: only what is
+ * inside is copied. What cannot be determined counts as inside.
+ */
+export async function assertNoSignIns(
+  workspace: string,
+  ...settings: (NodeJS.ProcessEnv | undefined)[]
+) {
+  for (const name of [
+    "FOUNDEROS_CODEX_HOME",
+    "FOUNDEROS_CODEX_ISOLATED_HOME",
+    "FOUNDEROS_CHATGPT_PLAN_DIR",
+  ])
+    for (const env of settings)
+      if (
+        env?.[name] &&
+        (await isBelow(workspace, expandHome(env[name])).catch(() => true))
+      )
+        throw new CommandError(
+          `${name} names a folder in the workspace, or one that cannot be checked. The backup would hold its sign-in. Move that folder out of the workspace and change the setting first.`,
+        );
 }
 
 const cloudFolder =

@@ -613,9 +613,7 @@ export function RunBlock({
               {text ? " The partial reply is kept." : ""}
             </p>
             {sideEffects && <p>{sideEffects}</p>}
-            {run.reconciliation && (
-              <p>FounderOS settled this run itself after it lost contact.</p>
-            )}
+            {run.reconciliation && <p>{run.reconciliation}</p>}
           </div>
         </div>
       )}

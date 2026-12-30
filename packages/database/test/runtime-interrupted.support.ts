@@ -123,10 +123,15 @@ export async function remove(...receipts: string[]) {
 const launched: ChildProcess[] = [];
 
 /** Starts a real launcher, in its own process group, with the shim on PATH. */
-export function launch(command: string, stdio: "ignore" | "pipe" = "ignore") {
+export function launch(
+  command: string | string[],
+  stdio: "ignore" | "pipe" = "ignore",
+) {
   const launcher = spawn(
     process.execPath,
-    ["scripts/local-runtime.ts", command],
+    typeof command === "string"
+      ? ["scripts/local-runtime.ts", command]
+      : command,
     {
       cwd: root,
       env: { ...process.env, PATH: `${shim}:${process.env.PATH}` },
@@ -160,12 +165,14 @@ export async function until(done: () => boolean | Promise<boolean>) {
 /**
  * Runs a command and SIGKILLs it while `request` is held: the launcher alone,
  * or with `group` its Docker child too, so that the request never arrives.
+ * Another signal goes to the launcher, which has to end by itself.
  */
 export async function killDuring(
-  command: string,
+  command: string | string[],
   request: string,
   when: "before" | "after" = "before",
   group = false,
+  signal: NodeJS.Signals = "SIGKILL",
 ) {
   for (const file of ["held", "release", "late", "after", "pid"])
     await rm(join(shim, file), { force: true });
@@ -177,9 +184,10 @@ export async function killDuring(
     () => existsSync(join(shim, "held")) || launcher.exitCode !== null,
   );
   expect(existsSync(join(shim, "held"))).toBe(true);
-  if (group) process.kill(-launcher.pid!, "SIGKILL");
-  else launcher.kill("SIGKILL");
+  if (group) process.kill(-launcher.pid!, signal);
+  else launcher.kill(signal);
   await exited;
+  return launcher.exitCode;
 }
 
 export const alive = (pid: number) => {

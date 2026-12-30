@@ -275,9 +275,7 @@ function RunView({
               <p>{interruptCauseText(cause, current, activity.approvals)}</p>
             )}
             <p>Side effects: {sideEffects ?? "Not recorded."}</p>
-            {run.reconciliation && (
-              <p>FounderOS settled this run itself after it lost contact.</p>
-            )}
+            {run.reconciliation && <p>{run.reconciliation}</p>}
           </div>
         </section>
       )}

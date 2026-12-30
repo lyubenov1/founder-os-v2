@@ -45,7 +45,7 @@ To try chat, start with `FOUNDEROS_FIXTURE_PROVIDER=1 pnpm local:dev` and send `
 - **Stop:** Ctrl-C stops the web app and worker; the database keeps running until `pnpm db:down`, which keeps its data.
 - **Sign in:** `pnpm auth:code` in a second terminal ([sign-in](docs/LOCAL_DEVELOPMENT.md#sign-in)).
 - **Back up:** stop web and worker, run `pnpm local:backup`, then prove the copy with `pnpm local:restore-check` ([backup and restore](docs/LOCAL_DEVELOPMENT.md#backup-and-restore)).
-- **Update:** make a backup first, then run `pnpm local:setup` as described under Update there. `pnpm local:dev` does not apply new migrations to an existing database.
+- **Update:** make a backup first, then run `pnpm local:setup` as described under [Update](docs/LOCAL_DEVELOPMENT.md#update). `pnpm local:dev` does not apply new migrations to an existing database.
 
 ## First change
 

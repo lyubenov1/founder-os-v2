@@ -1,14 +1,24 @@
 import { join, resolve } from "node:path";
 import { realpath } from "node:fs/promises";
 import {
+  assertLocalWorkspace,
   localProcessEnv,
   reportAbandoned,
   requireRuntime,
 } from "@founderos/database/runtime";
-import { backupRoot, expandHome } from "./backup-files.js";
-import { checkBackup, checkoutCommit, createBackup } from "./backup.js";
+import { absent, backupRoot, expandHome } from "./backup-files.js";
+import {
+  checkBackup,
+  checkoutCommit,
+  createBackup,
+  fileProblems,
+  readContent,
+  reasonOf,
+} from "./backup.js";
 import { CommandError } from "./commands.js";
-import { displayPath } from "./workspace.js";
+import { ensureEnvFile, quoteEnvValue, repoRoot } from "./env-file.js";
+import { assertNewWorkspace, restoreInto } from "./restore.js";
+import { displayPath, resolveWorkspaceDir } from "./workspace.js";
 
 /** Ctrl-C stops at the next safe point, so that the cleanup still runs. */
 export async function interruptible<T>(
@@ -110,4 +120,57 @@ export async function restoreCheck(argument: string) {
   );
   for (const note of notes)
     console.log(`Note, also possible in a healthy installation: ${note}`);
+}
+
+export async function restore(argument: string, workspaceArgument: string) {
+  const folder = await backupFolder(argument);
+  const workspace = resolveWorkspaceDir({
+    FOUNDEROS_WORKSPACE_DIR: workspaceArgument,
+  });
+  // Refuses, before anything is made, a path that .env cannot hold.
+  quoteEnvValue(workspace);
+  await assertLocalWorkspace(workspace);
+  await assertNewWorkspace(workspace);
+  const used = "This is not a new checkout. Restore into a new one.";
+  if (!(await absent(join(repoRoot, ".env")))) throw new CommandError(used);
+  const content = await readContent(folder);
+  const { commit, modified } = await checkoutCommit();
+  if (commit !== content.commit || modified)
+    throw new CommandError(
+      `Check out commit ${content.commit}, which the backup was made on, without changes. Update after the restore.`,
+    );
+  console.log("Checking the backup's files");
+  await interruptible(async (signal) => {
+    const problems = await fileProblems(folder, content, signal);
+    if (problems.length > 0) throw new CommandError(problems.join(" "));
+    const runtime = await requireRuntime({ create: true });
+    await runtime.exclusive("dev", async (lock) => {
+      if (await runtime.recorded("dev")) throw new CommandError(used);
+      await runtime.markRestoring();
+      try {
+        console.log("Starting a new database");
+        reportAbandoned(await runtime.start("dev"));
+        console.log("Loading and comparing the copy");
+        const target = {
+          config: await runtime.connection("dev"),
+          container: await runtime.container("dev"),
+          lock,
+        };
+        await restoreInto(target, folder, content, workspace, signal);
+        if (!(await ensureEnvFile(workspace)))
+          throw new CommandError("A .env file appeared meanwhile.");
+        await runtime.unmarkRestoring();
+      } catch (error) {
+        const begun = await runtime.recorded("dev").catch(() => true);
+        if (!begun) await runtime.unmarkRestoring();
+        throw new CommandError(
+          `NOT RESTORED: ${reasonOf(error)} ${begun ? "Do not use this checkout. The backup is unchanged: restore it into another new checkout and a new workspace folder." : "Nothing was made yet; run the command again."}`,
+        );
+      }
+    });
+  });
+  const { settings } = content;
+  console.log(`Restored: every table and file matched the backup.
+Runs that had not ended were cancelled or marked as interrupted, open approvals were revoked, and you are signed out. The next turn of each chat starts a new provider session.
+${settings.length > 0 ? `Settings that were in use: ${settings.join(", ")}. Set them again in .env if you need them. Give every folder a new path, except the one for backups.\n` : ""}Sign in to providers again. Then run pnpm local:setup, and pnpm local:dev to start.`);
 }

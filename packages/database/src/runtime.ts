@@ -12,6 +12,7 @@ import {
   rm,
   rmdir,
   stat,
+  writeFile,
 } from "node:fs/promises";
 import { connect, createServer, type Server } from "node:net";
 import { homedir } from "node:os";
@@ -1156,7 +1157,20 @@ export async function openRuntime({
           );
   }
 
-  const workspace = async () => assertLocalWorkspace(await workspacePath());
+  const restoring = join(root, ".founderos", "restoring");
+
+  async function refuseUnfinishedRestore() {
+    if ((await text(restoring)) !== undefined)
+      throw new RuntimeError(
+        "A restore into this checkout did not finish, so nothing starts here. Restore again into another new checkout.",
+      );
+  }
+
+  /** The workspace to use. Everything that starts the app asks for it first. */
+  async function workspace() {
+    await refuseUnfinishedRestore();
+    return assertLocalWorkspace(await workspacePath());
+  }
 
   async function environment(kind: Kind) {
     const db = await connection(kind);
@@ -1182,6 +1196,15 @@ export async function openRuntime({
     workspace,
     workspacePath,
     webPort: receipt.web,
+    /**
+     * Until a restore is done, nothing may start on what it has made so far.
+     * An earlier mark stays: it can be for a database on another daemon.
+     */
+    async markRestoring() {
+      await refuseUnfinishedRestore();
+      await writeFile(restoring, "", { flag: "wx", flush: true });
+    },
+    unmarkRestoring: () => rm(restoring),
     /** The verified running database container, and the daemon that has it. */
     async container(kind: Kind) {
       await connection(kind);

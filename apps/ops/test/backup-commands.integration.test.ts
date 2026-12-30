@@ -2,15 +2,25 @@
  * The real commands on a disposable copy of this built checkout. Needs
  * `pnpm build`, and on macOS a temporary folder on an encrypted volume.
  */
-import { appendFile, mkdir, readdir, rm } from "node:fs/promises";
+import {
+  appendFile,
+  cp,
+  mkdir,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
 import {
+  addCheckout,
   cli,
   copyBuild,
   exec,
+  killDuring,
   ops,
   root,
+  shim,
   sql,
   useCheckout,
 } from "../../../packages/database/test/runtime-interrupted.support.js";
@@ -29,7 +39,7 @@ async function commit() {
   );
 }
 
-it("backs up and proves an installation", async () => {
+it("backs up, proves and restores an installation", async () => {
   const folder = await temporaryFolder();
   onTestFinished(() => rm(folder, { recursive: true, force: true }));
   const backups = join(folder, "backups");
@@ -57,7 +67,7 @@ it("backs up and proves an installation", async () => {
   );
   await expect(
     exec("grep", ["-rq", "synthetic-value", backups]),
-  ).rejects.toThrow();
+  ).rejects.toMatchObject({ code: 1 });
 
   expect((await ops("restore-check", name!)).stdout).toMatch(/^Proven: all/);
   // The check started the test database itself, so it is gone again.
@@ -65,4 +75,83 @@ it("backs up and proves an installation", async () => {
   expect((await ops("doctor")).stdout).toMatch(/Last backup .*: proven\./);
   expect(await sql("SELECT count(*) FROM projects")).toBe("1");
   await cli("db:down");
-}, 300_000);
+
+  // Into the old checkout, then into a new one where loading is interrupted.
+  const backup = join(backups, name!);
+  const restore = (workspace: string) =>
+    ops("restore", backup, "--workspace", join(folder, workspace));
+  await expect(restore("new")).rejects.toThrow(/not a new checkout/);
+  const old = root;
+  const checkout = async () => {
+    await addCheckout();
+    await copyBuild();
+    await cp(join(old, ".git"), join(root, ".git"), { recursive: true });
+  };
+  await checkout();
+  await expect(restore("workspace")).rejects.toThrow(/already exists/);
+  await expect(restore("backups/inside/new")).rejects.toThrow(/does not exist/);
+  await expect(
+    restore(join("backups", name!, "workspace", "new")),
+  ).rejects.toThrow(/inside/);
+  // Docker does not answer: nothing was made, so the same checkout still works.
+  await writeFile(join(shim, "fail"), "info");
+  await expect(restore("partial")).rejects.toThrow(/Docker did not answer/);
+  await rm(join(shim, "fail"));
+  // Ctrl-C while it loads, a kill once it has, and one before.
+  const interrupted = (
+    workspace: string,
+    request: string,
+    signal: NodeJS.Signals,
+    when: "before" | "after" = "before",
+  ) =>
+    killDuring(
+      [
+        ...["apps/ops/dist/cli.js", "restore", backup],
+        ...["--workspace", join(folder, workspace)],
+      ],
+      request,
+      when,
+      signal === "SIGKILL",
+      signal,
+    );
+  const startsNothing = async (loadedProjects?: string) => {
+    // As someone would who tries to get it going.
+    await cli("db:up");
+    const unfinished = /restore into this checkout did not finish/;
+    // Together: each refuses before it takes a lock or a port.
+    await Promise.all(
+      [
+        ...["web:start", "worker:start"].map((command) => cli(command)),
+        ...["setup", "dev"].map((command) => ops(command)),
+      ].map((started) => expect(started).rejects.toThrow(unfinished)),
+    );
+    if (loadedProjects)
+      expect(await sql("SELECT count(*) FROM projects")).toBe(loadedProjects);
+    else
+      expect(await sql("SELECT count(*) FROM pg_stat_user_tables")).toBe("0");
+    await cli("db:down");
+  };
+  expect(await interrupted("ctrl-c", "pg_restore", "SIGINT")).toBe(1);
+  await startsNothing();
+  await expect(restore("again")).rejects.toThrow(/not a new checkout/);
+  await checkout();
+  // Loaded, but not settled yet.
+  await interrupted("killed-loaded", "pg_restore", "SIGKILL", "after");
+  // Another Docker daemon knows nothing of that database, but the mark stays.
+  await writeFile(join(shim, "daemon"), "another-daemon-id");
+  await expect(restore("elsewhere")).rejects.toThrow(/did not finish/);
+  await rm(join(shim, "daemon"));
+  await rm(join(root, ".founderos", "runtime", "another-daemon-id.json"));
+  await startsNothing("1");
+  await checkout();
+  await interrupted("killed-starting", "start", "SIGKILL");
+  await startsNothing();
+
+  await checkout();
+  expect((await restore("restored")).stdout).toMatch(
+    /Settings that were in use: FOUNDEROS_BACKUP_DIR, FOUNDEROS_EMBEDDINGS_MODEL\./,
+  );
+  expect(await sql("SELECT count(*) FROM projects")).toBe("1");
+  await ops("setup");
+  await cli("db:down");
+}, 600_000);

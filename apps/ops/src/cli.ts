@@ -7,7 +7,7 @@ import {
   requireRuntime,
   RuntimeError,
 } from "@founderos/database/runtime";
-import { backup, restoreCheck } from "./backup-commands.js";
+import { backup, restore, restoreCheck } from "./backup-commands.js";
 import type { DatabaseContainer } from "./doctor.js";
 import type { Check } from "./report.js";
 import { CommandError } from "./commands.js";
@@ -23,7 +23,8 @@ const usage = `Usage:
   pnpm local:dev
   pnpm local:doctor [--json] [--expect-running]
   pnpm local:backup
-  pnpm local:restore-check <backup>`;
+  pnpm local:restore-check <backup>
+  pnpm local:restore <backup> --workspace <new absolute path>`;
 
 async function doctor(argv: string[]) {
   const { values } = parseArgs({
@@ -101,6 +102,16 @@ async function main() {
   if (command === "backup" && argv.length === 0) return backup();
   if (command === "restore-check" && argv.length === 1)
     return restoreCheck(argv[0]!);
+  if (command === "restore") {
+    const { values, positionals } = parseArgs({
+      args: argv,
+      options: { workspace: { type: "string" } },
+      allowPositionals: true,
+      strict: true,
+    });
+    if (positionals.length === 1 && values.workspace)
+      return restore(positionals[0]!, values.workspace);
+  }
   throw new UsageError(usage);
 }
 

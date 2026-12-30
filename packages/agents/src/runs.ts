@@ -467,6 +467,10 @@ const ownerIdSchema = z.string().min(1).max(128);
 export const WORKER_LOST_NOTE =
   "The worker that owned this run stopped without recording an outcome. The run was not retried; its side effects could not be confirmed.";
 
+/** Reconciliation note of runs in a copy that was restored from a backup. */
+export const RESTORED_NOTE =
+  "This run came back with a backup. If it had not ended, FounderOS ended it and does not run it again. A later turn starts a new provider session.";
+
 /** Text of the assistant message from its stored events: completed texts, then any unfinished text. */
 function assistantContent(events: readonly AgentEvent[]) {
   const order: string[] = [];
@@ -602,7 +606,12 @@ async function chooseNativeSession(
   return nativeSessionRule(
     previous && {
       providerId: previous.providerId,
-      providerSessionId: previous.providerSessionId,
+      // A confirmed turn is reconciled only by a restore: the original
+      // installation may have gone on with its session.
+      providerSessionId:
+        previous.nativeTurnEnded && previous.reconciledAt !== null
+          ? null
+          : previous.providerSessionId,
       nativeTurnEnded: previous.nativeTurnEnded,
       scope: sessionScope(previous),
     },
@@ -1361,6 +1370,66 @@ export function createRunStore(db: Database) {
         reconciled.push(runId);
       }
       return reconciled;
+    },
+
+    /**
+     * Settles every run of a restored copy, before anything may start on it:
+     * queued ones are cancelled, active ones interrupted with unknown side
+     * effects, their open approvals revoked, and no earlier provider session
+     * can be resumed.
+     */
+    async settleRestored() {
+      await inRunTransaction("", async (tx) => {
+        const open = await tx
+          .select()
+          .from(runs)
+          .where(inArray(runs.state, ["queued", ...activeRunStates]))
+          .orderBy(asc(runs.id))
+          .for("update");
+        for (const found of open) {
+          const queued = found.state === "queued";
+          let run = found;
+          if (queued) {
+            // Only a stop by the owner, who restores, cancels a run.
+            const [stopped] = await tx
+              .update(runs)
+              .set({
+                terminationIntent: "owner_cancel",
+                terminationRequestedAt: sql`clock_timestamp()`,
+              })
+              .where(eq(runs.id, run.id))
+              .returning();
+            run = stopped!;
+          }
+          const outcome = await appendLocked(
+            tx,
+            run,
+            supervisorEvent(runIdentity(run), {
+              type: "run.interrupted",
+              cause: queued ? "cancel_requested" : "process_exited",
+              sideEffects: queued ? "none" : "unknown",
+            }),
+            {
+              ...(queued ? {} : { interruptCause: "worker_lost" }),
+              reconciliation: RESTORED_NOTE,
+            },
+          );
+          if (outcome.status !== "appended")
+            throw new Error("Could not settle a restored run");
+        }
+        await tx
+          .update(runs)
+          .set({
+            reconciledAt: sql`clock_timestamp()`,
+            reconciliation: RESTORED_NOTE,
+          })
+          .where(
+            and(
+              isNotNull(runs.providerSessionId),
+              eq(runs.nativeTurnEnded, true),
+            ),
+          );
+      });
     },
 
     /**

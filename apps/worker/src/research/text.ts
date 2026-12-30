@@ -206,6 +206,13 @@ const linkTo = (label: string, url: string) => `[${label}](<${literal(url)}>)`;
 const linkLike =
   /\[([^[\]\n]*)\]\(<?(https?:\/\/[^\s()<>]+)>?\)|<?(https?:\/\/[^\s<>`"'()[\]]+)>?|\[(\d{1,3})\](?!\()/gi;
 
+/** Where the run of these characters at the end of the text begins. */
+function trailing(text: string, marks: string) {
+  let at = text.length;
+  while (at > 0 && marks.includes(text[at - 1]!)) at -= 1;
+  return at;
+}
+
 /**
  * The text with a link only where the search service returned the address. A
  * number becomes the link of its source. Everywhere else the characters that
@@ -215,11 +222,21 @@ const linkLike =
 export function linkSources(text: string, sources: Sources) {
   const inert = (part: string) =>
     part.replace(/[[\]<]/g, (character) => `&#${character.codePointAt(0)!};`);
-  let result = "";
+  const written: string[] = [];
+  // Marks at the end so far. Before a link they would make an image of it or
+  // undo it, so they are held back until it is known what follows.
+  let marks = "";
+  const write = (part: string) => {
+    const all = marks + part;
+    const at = trailing(all, "!\\");
+    written.push(all.slice(0, at));
+    marks = all.slice(at);
+  };
   let end = 0;
   for (const match of text.matchAll(linkLike)) {
     const [whole, label, target, bare, number] = match;
-    const before = inert(text.slice(end, match.index));
+    write(inert(text.slice(end, match.index)));
+    end = match.index + whole.length;
     let link: string | null = null;
     let rest = "";
     if (target !== undefined && sources.has(target)) {
@@ -228,7 +245,7 @@ export function linkSources(text: string, sources: Sources) {
       // Punctuation after an address, unless the address itself ends so.
       const address = sources.has(bare)
         ? bare
-        : bare.replace(/[.,;:!?*_]+$/, "");
+        : bare.slice(0, trailing(bare, ".,;:!?*_"));
       rest = bare.slice(address.length);
       if (sources.has(address))
         link = linkTo(literal(address), plainAddress(address)!);
@@ -236,16 +253,19 @@ export function linkSources(text: string, sources: Sources) {
       const source = sources.get(Number(number));
       if (source) link = linkTo(`&#91;${number}&#93;`, source.url);
     }
-    result += before;
-    // Before a link, these would make an image of it or undo it.
-    if (link)
-      result = result.replace(/[!\\]+$/, (marks) =>
-        marks.replaceAll("!", "&#33;").replaceAll("\\", "&#92;"),
-      );
-    result += link ? link + inert(rest) : inert(whole);
-    end = match.index + whole.length;
+    if (link === null) {
+      write(inert(whole));
+      continue;
+    }
+    written.push(
+      marks.replaceAll("!", "&#33;").replaceAll("\\", "&#92;"),
+      link,
+    );
+    marks = "";
+    write(inert(rest));
   }
-  return result + inert(text.slice(end));
+  write(inert(text.slice(end)));
+  return written.join("") + marks;
 }
 
 /** Text in parts that each fit one stored message, cut at a line where possible. */

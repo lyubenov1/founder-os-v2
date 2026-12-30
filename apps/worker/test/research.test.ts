@@ -170,6 +170,25 @@ describe("links", () => {
   });
 });
 
+it.each([
+  ["marks and many citations", "!".repeat(60_000) + "a" + "[1]".repeat(20_000)],
+  ["citations between marks", "!\\\\[1]".repeat(20_000)],
+  ["an address of marks", `https://a.example/${"!".repeat(120_000)}a`],
+  ["open brackets", "[".repeat(120_000)],
+  ["many addresses", "https://a.example/!!![".repeat(6_000)],
+  ["one long label", `[${"a".repeat(120_000)}](https://a.example/`],
+])("links long text without delay: %s", (_name, text) => {
+  const sources = createSources();
+  sources.number({
+    text: "x",
+    citations: [{ url: "https://b.example/", title: "B", start: 0, end: 1 }],
+  });
+  const started = performance.now();
+  linkSources(text, sources);
+  // Quadratic work takes several seconds here; linear work a few milliseconds.
+  expect(performance.now() - started).toBeLessThan(1_000);
+});
+
 it("ignores a citation that would cut a character in half", () => {
   const cite = (start: number, end: number) =>
     createSources().number({

@@ -25,10 +25,19 @@ async function presentable(page: Page) {
     await page.getByLabel("Color theme").selectOption(theme);
     await accessible(page);
   }
-  for (const width of [390, 768, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    expect(await overflow(page), String(width)).toBe(0);
+  // Also with a wide font, as some systems use by default.
+  for (const font of ["", 'Verdana, "DejaVu Sans"']) {
+    await page.evaluate((font) => {
+      document.documentElement.style.fontFamily = font;
+    }, font);
+    for (const width of [390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await overflow(page), `${width} ${font}`).toBe(0);
+    }
   }
+  await page.evaluate(() => {
+    document.documentElement.style.fontFamily = "";
+  });
   await page.setViewportSize(before);
 }
 

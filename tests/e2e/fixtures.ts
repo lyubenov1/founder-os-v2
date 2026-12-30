@@ -55,11 +55,9 @@ export const test = base.extend<{
       setupOrTeardownFailed = true;
       throw error;
     } finally {
-      let keepReceipt = false;
       try {
         const cleanup = slot?.dispose().catch((error: unknown) => {
           setupOrTeardownFailed = true;
-          keepReceipt = true;
           throw error;
         });
         try {
@@ -72,7 +70,7 @@ export const test = base.extend<{
           }
         }
       } finally {
-        if (!keepReceipt) await removeFixtureDirectory(directory);
+        await removeFixtureDirectory(directory);
       }
     }
   },

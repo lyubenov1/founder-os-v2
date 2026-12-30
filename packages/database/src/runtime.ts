@@ -162,7 +162,9 @@ function bind(port: number) {
   });
 }
 
-async function freeLoopbackPort(excluded: ReadonlySet<number>) {
+export async function freeLoopbackPort(
+  excluded: ReadonlySet<number> = new Set(),
+) {
   // listen(0) lends a port from the ephemeral client pool. Once released it
   // can be taken by an unrelated outbound connection before a service binds.
   // Sample below the normal Linux and macOS client ranges instead.

@@ -93,7 +93,7 @@ test("chat events survive a server restart and a page refresh without cancelling
   page,
   slot,
 }) => {
-  await slot.startWorker();
+  slot.startWorker();
   await openSetup(page, slot);
 
   const created = await api(page, "POST", "/api/conversations", {

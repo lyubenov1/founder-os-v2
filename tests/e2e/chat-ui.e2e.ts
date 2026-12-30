@@ -74,7 +74,7 @@ test("owner chats with the fixture provider through the chat UI", async ({
     if (message.type() === "error") problems.push(`console: ${message.text()}`);
   });
 
-  await slot.startWorker();
+  slot.startWorker();
   await signInAndFinishSetup(page, slot);
 
   await test.step("Open chat: providers show their real status", async () => {
@@ -244,7 +244,7 @@ test("Overview counts a real run while it is in progress", async ({
   await page.reload();
   await expect(runs).toContainText("Active runs0No runs are in progress.");
 
-  await slot.startWorker();
+  slot.startWorker();
 
   await page
     .getByRole("navigation", { name: "Workspace" })
@@ -322,7 +322,7 @@ test("owner renames a conversation and the name stays", async ({
   page,
   slot,
 }) => {
-  await slot.startWorker();
+  slot.startWorker();
   await signInAndFinishSetup(page, slot);
   await page.goto(`${slot.origin}/chat`);
   await expect(page.getByText("No conversations yet.")).toBeVisible();
@@ -447,7 +447,7 @@ test("a hostile reply renders inert and makes no outside request", async ({
     void dialog.dismiss();
   });
 
-  await slot.startWorker();
+  slot.startWorker();
   await signInAndFinishSetup(page, slot);
   await page.goto(`${slot.origin}/chat`);
   await expect(page.getByText("No conversations yet.")).toBeVisible();
@@ -486,7 +486,7 @@ test("approval prompt shows the action, and only denies one it cannot show compl
     dialogs.push(dialog.type());
     void dialog.dismiss();
   });
-  await slot.startWorker();
+  slot.startWorker();
   await signInAndFinishSetup(page, slot);
   await page.goto(`${slot.origin}/chat`);
   await expect(page.getByText("No conversations yet.")).toBeVisible();
@@ -585,7 +585,7 @@ test("switching projects keeps conversations and streams apart", async ({
   page,
   slot,
 }) => {
-  await slot.startWorker();
+  slot.startWorker();
   await signInAndFinishSetup(page, slot);
   await page.goto(`${slot.origin}/chat`);
   await expect(page.getByText("No conversations yet.")).toBeVisible();

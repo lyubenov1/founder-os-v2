@@ -80,7 +80,7 @@ test("owner marks a constraint and sees the context a run used", async ({
   page,
   slot,
 }) => {
-  await slot.startWorker();
+  slot.startWorker();
   await signIn(page, slot);
 
   await page.goto(`${slot.origin}/documents`);
@@ -111,7 +111,7 @@ test("owner marks a constraint and sees the context a run used", async ({
 });
 
 test("a failed first send keeps the chosen context", async ({ page, slot }) => {
-  await slot.startWorker();
+  slot.startWorker();
   const project = await chatProject(page, slot);
   const prefs = await project.add("prefs");
   const extra = await project.add("extra");
@@ -166,7 +166,7 @@ test("a context choice that no longer applies is dropped with a note", async ({
   page,
   slot,
 }) => {
-  await slot.startWorker();
+  slot.startWorker();
   const project = await chatProject(page, slot);
   const prefs = await project.add("prefs");
   const extra = await project.add("extra");
@@ -222,7 +222,7 @@ test("a left-out document stays left out with its draft", async ({
   page,
   slot,
 }) => {
-  await slot.startWorker();
+  slot.startWorker();
   const project = await chatProject(page, slot);
   const prefs = await project.add("prefs");
   await project.mark(prefs, "preference");
@@ -298,7 +298,7 @@ for (const succeeds of [true, false]) {
     page,
     slot,
   }) => {
-    await slot.startWorker();
+    slot.startWorker();
     const project = await chatProject(page, slot);
     const prefs = await project.add("prefs");
     await project.mark(prefs, "preference");
@@ -360,7 +360,7 @@ test("Send checks a choice against the settings of now", async ({
   page,
   slot,
 }) => {
-  await slot.startWorker();
+  slot.startWorker();
   const project = await chatProject(page, slot);
   const prefs = await project.add("prefs");
   await project.mark(prefs, "preference");
@@ -414,7 +414,7 @@ for (const succeeds of [true, false]) {
     page,
     slot,
   }) => {
-    await slot.startWorker();
+    slot.startWorker();
     const project = await chatProject(page, slot);
     const prefs = await project.add("prefs");
     await project.mark(prefs, "preference");
@@ -516,7 +516,7 @@ test("the choice cannot change while Send reads the settings", async ({
   page,
   slot,
 }) => {
-  await slot.startWorker();
+  slot.startWorker();
   const project = await chatProject(page, slot);
   const prefs = await project.add("prefs");
   await project.add("extra");
@@ -541,7 +541,7 @@ test("the choice cannot change while the first message creates its conversation"
   page,
   slot,
 }) => {
-  await slot.startWorker();
+  slot.startWorker();
   const project = await chatProject(page, slot);
   const prefs = await project.add("prefs");
   await project.mark(prefs, "preference");
@@ -583,7 +583,7 @@ test("a document added for one turn does not go with the next message", async ({
   page,
   slot,
 }) => {
-  await slot.startWorker();
+  slot.startWorker();
   const project = await chatProject(page, slot);
   const prefs = await project.add("prefs");
   const extra = await project.add("extra");
@@ -609,7 +609,7 @@ test("a message is said to be kept only where it is", async ({
   page,
   slot,
 }) => {
-  await slot.startWorker();
+  slot.startWorker();
   const project = await chatProject(page, slot);
   await converse(page, project.url, "fixture:stream first");
   const fresh = page.getByRole("button", { name: "New conversation" });
@@ -642,7 +642,7 @@ test("a choice changed while a first send fails stays with the message", async (
   page,
   slot,
 }) => {
-  await slot.startWorker();
+  slot.startWorker();
   const project = await chatProject(page, slot);
   const prefs = await project.add("prefs");
   await project.mark(prefs, "preference");
@@ -666,7 +666,7 @@ test("added and copied starter files go with the next turn as preferences", asyn
   page,
   slot,
 }) => {
-  await slot.startWorker();
+  slot.startWorker();
   await enterOwnerCode(page, slot);
   const starter = page.getByRole("region", { name: "Starter preferences" });
   await expect(starter).toContainText("go with each chat turn");
@@ -733,7 +733,7 @@ test("the composer forecasts a new session, and the document list filters", asyn
   page,
   slot,
 }) => {
-  await slot.startWorker();
+  slot.startWorker();
   const project = await chatProject(page, slot);
   const prefs = await project.add("prefs");
   await project.add("alpha-notes");

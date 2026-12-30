@@ -20,7 +20,7 @@ test("owner reviews a drafted analysis and saves parts of it", async ({
   page,
   slot,
 }) => {
-  await slot.startWorker();
+  slot.startWorker();
   await signIn(page, slot);
 
   await capture(
@@ -159,7 +159,7 @@ test("a reply that is not in the asked form gives no draft", async ({
   page,
   slot,
 }) => {
-  await slot.startWorker();
+  slot.startWorker();
   await signIn(page, slot);
   await capture(page, "Odd post", "Some words. fixture:analysis-malformed");
   const panel = page.getByRole("region", { name: "Analysis" });

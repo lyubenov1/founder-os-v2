@@ -29,11 +29,14 @@ async function onAdminConnection(
 }
 
 /**
- * Creates a uniquely named database on this checkout's verified test instance.
+ * Creates a uniquely named database on the verified test instance of this
+ * checkout, or of a disposable fixture directory.
  * Inherited ports, credentials and Compose projects cannot select the server.
  */
-export async function createTestDatabase(): Promise<TestDatabase> {
-  const runtime = await requireRuntime();
+export async function createTestDatabase(
+  fixture?: string,
+): Promise<TestDatabase> {
+  const runtime = await requireRuntime(fixture ? { fixture } : {});
   const admin = await runtime.connection("test");
   const name = `founderos_test_${randomBytes(8).toString("hex")}`;
   await onAdminConnection(admin, (client) =>

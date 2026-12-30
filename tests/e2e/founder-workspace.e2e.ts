@@ -211,11 +211,11 @@ test("owner can use the empty workspace without a provider", async ({
   });
 
   await test.step("Observe real worker start, stop and stale heartbeat", async () => {
-    await slot.startWorker();
+    slot.startWorker();
     await refreshUntil("Running");
     await slot.stopWorker("SIGTERM");
     await refreshUntil("Stopped");
-    await slot.startWorker();
+    slot.startWorker();
     await refreshUntil("Running");
     await slot.stopWorker("SIGKILL");
     // pg-boss expires the killed worker after missed beats. Allow margin on CI.

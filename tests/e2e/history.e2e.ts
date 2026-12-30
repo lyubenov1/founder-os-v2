@@ -14,7 +14,7 @@ test("owner denies a waiting action from Approvals and finds the run", async ({
   page,
   slot,
 }) => {
-  await slot.startWorker();
+  slot.startWorker();
   await signIn(page, slot);
 
   await page.goto(`${slot.origin}/chat`);
@@ -57,7 +57,7 @@ test("Approvals offers only Deny for a file change it cannot show completely", a
   page,
   slot,
 }, info) => {
-  await slot.startWorker();
+  slot.startWorker();
   await signIn(page, slot);
   await page.goto(`${slot.origin}/chat`);
   await page
@@ -95,7 +95,7 @@ test("a failed run shows its stored message in chat and on its page", async ({
   // The fixture cannot report a native provider failure; it refuses a name
   // it has no script for with its own stored message.
   const message = "No fixture script has this name.";
-  await slot.startWorker();
+  slot.startWorker();
   await signIn(page, slot);
 
   await page.goto(`${slot.origin}/chat`);
@@ -128,7 +128,7 @@ test("all projects lead to an approval waiting in a second project", async ({
   page,
   slot,
 }) => {
-  await slot.startWorker();
+  slot.startWorker();
   await signIn(page, slot);
   await page.goto(`${slot.origin}/chat`);
   await page.getByRole("button", { name: "New project" }).click();
@@ -163,7 +163,7 @@ test("owner exports a whole conversation from the chat page", async ({
   page,
   slot,
 }, info) => {
-  await slot.startWorker();
+  slot.startWorker();
   await signIn(page, slot);
   await page.goto(`${slot.origin}/chat`);
   const exporter = page.getByText("Export", { exact: true });

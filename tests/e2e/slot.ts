@@ -9,9 +9,14 @@ import { fileURLToPath } from "node:url";
 import {
   createDatabase,
   createPool,
-  loadDatabaseConfig,
+  type DatabaseConfig,
 } from "@founderos/database/connection";
-import { requireRuntime, spawnLocked } from "@founderos/database/runtime";
+import { runMigrations } from "@founderos/database";
+import { freeLoopbackPort } from "@founderos/database/runtime";
+import {
+  createTestDatabase,
+  type TestDatabase,
+} from "@founderos/database/testing";
 import { createOwnerStore, localWebConfig } from "@founderos/security";
 import { registerWorkspace } from "../../apps/ops/dist/commands.js";
 import { initializeWorkspace } from "../../apps/ops/dist/workspace.js";
@@ -54,14 +59,13 @@ export async function createSlot(
     embeddingsUrl?: string | null;
   } = {},
 ) {
-  const runtime = await requireRuntime({ fixture: directory, create: true });
   const workspace = join(directory, "workspace");
   const env = {
     PATH: process.env.PATH,
     HOME: directory,
     TMPDIR: directory,
     NEXT_TELEMETRY_DISABLED: "1",
-    FOUNDEROS_WEB_PORT: String(runtime.webPort),
+    FOUNDEROS_WEB_PORT: String(await freeLoopbackPort()),
     FOUNDEROS_WORKSPACE_DIR: workspace,
     ...(options.fixtureProvider && { FOUNDEROS_FIXTURE_PROVIDER: "1" }),
     ...(options.planDir && {
@@ -73,22 +77,14 @@ export async function createSlot(
       FOUNDEROS_EMBEDDINGS_DIMENSION: "4",
     }),
   };
-  let databaseEnv: NodeJS.ProcessEnv | undefined;
   const { port, origin } = localWebConfig(env);
   let webProcess: Running | undefined;
   let worker: Running | undefined;
-  let attemptedDatabase = false;
+  let database: TestDatabase | undefined;
 
-  async function verifiedEnv() {
-    const current = await runtime.environment("test");
-    if (
-      databaseEnv &&
-      current.FOUNDEROS_DB_PORT !== databaseEnv.FOUNDEROS_DB_PORT
-    ) {
-      throw new Error("Fixture database binding changed.");
-    }
-    databaseEnv = current;
-    return { ...current, ...env };
+  function databaseConfig(): DatabaseConfig {
+    if (!database) throw new Error("The fixture database is not ready.");
+    return database.config;
   }
 
   function launch(
@@ -96,12 +92,19 @@ export async function createSlot(
     cwd: string,
     args: string[],
     readyLine: RegExp,
-    verified: NodeJS.ProcessEnv,
   ) {
+    const config = databaseConfig();
     log(`${name}: starting`);
     const child = spawn(process.execPath, args, {
       cwd,
-      env: verified,
+      env: {
+        ...env,
+        FOUNDEROS_DB_HOST: config.host,
+        FOUNDEROS_DB_PORT: String(config.port),
+        FOUNDEROS_DB_NAME: config.database,
+        FOUNDEROS_DB_USER: config.user,
+        FOUNDEROS_DB_PASSWORD: config.password,
+      },
       stdio: ["ignore", "pipe", "pipe"],
     });
     const running: Running = {
@@ -148,7 +151,6 @@ export async function createSlot(
         port,
       ],
       /Ready in /,
-      await verifiedEnv(),
     );
     for (let attempt = 0; attempt < 100; attempt++) {
       if (webProcess.ended)
@@ -174,33 +176,20 @@ export async function createSlot(
         );
       await initializeWorkspace(workspace);
       log("workspace: initialized");
-      attemptedDatabase = true;
-      await runtime.exclusive("test", () => runtime.start("test"));
+      database = await createTestDatabase(process.env.FOUNDEROS_E2E_RUNTIME);
       log("database: ready");
       try {
-        await runtime.exclusive("test", async (lock) => {
-          const child = spawnLocked(
-            lock,
-            process.execPath,
-            ["packages/database/dist/cli/migrate.js"],
-            {
-              cwd: root,
-              env: await verifiedEnv(),
-              stdio: ["ignore", "ignore", "ignore"],
-              timeout: 30_000,
-            },
-          );
-          const code = await new Promise((resolve) => {
-            child.once("error", resolve);
-            child.once("exit", resolve);
-          });
-          if (code !== 0) throw new Error("Migration did not succeed.");
+        const pool = createPool(database.config, {
+          applicationName: "founderos-e2e",
+          max: 1,
         });
+        try {
+          await runMigrations(pool);
+        } finally {
+          await pool.end();
+        }
         log("database: migrations applied");
-        await registerWorkspace(
-          loadDatabaseConfig(await verifiedEnv()),
-          workspace,
-        );
+        await registerWorkspace(database.config, workspace);
       } catch {
         throw new Error("Fixture database migration failed.");
       }
@@ -208,7 +197,7 @@ export async function createSlot(
     },
     workspaceLocation: () => realpath(workspace),
     async issueOwnerCode() {
-      const pool = createPool(loadDatabaseConfig(await verifiedEnv()), {
+      const pool = createPool(databaseConfig(), {
         applicationName: "founderos-e2e",
       });
       try {
@@ -219,7 +208,7 @@ export async function createSlot(
     },
     /** Runs one statement on the fixture database, for tests that break it on purpose. */
     async execute(statement: string) {
-      const pool = createPool(loadDatabaseConfig(await verifiedEnv()), {
+      const pool = createPool(databaseConfig(), {
         applicationName: "founderos-e2e",
       });
       try {
@@ -228,13 +217,12 @@ export async function createSlot(
         await pool.end();
       }
     },
-    async startWorker() {
+    startWorker() {
       worker = launch(
         "worker",
         root,
         ["apps/worker/dist/cli.js", "start"],
         /^founderos_worker_started$/,
-        await verifiedEnv(),
       );
     },
     stopWorker(signal: "SIGTERM" | "SIGKILL") {
@@ -253,7 +241,7 @@ export async function createSlot(
         if (results.some((result) => result.status === "rejected"))
           throw new Error("Could not stop a fixture process cleanly.");
       } finally {
-        if (attemptedDatabase) await runtime.stop("test");
+        await database?.drop();
       }
     },
   };

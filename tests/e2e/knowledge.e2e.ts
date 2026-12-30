@@ -8,7 +8,7 @@ test("owner reviews a chat message into a document and undoes it", async ({
   page,
   slot,
 }) => {
-  await slot.startWorker();
+  slot.startWorker();
   await signIn(page, slot);
 
   await page.goto(`${slot.origin}/chat`);

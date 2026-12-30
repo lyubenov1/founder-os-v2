@@ -75,7 +75,7 @@ test("a decision in chat updates the count in the sidebar at once", async ({
   page,
   slot,
 }) => {
-  await slot.startWorker();
+  slot.startWorker();
   await signIn(page, slot);
   // Only the event may refresh the count: the timer never fires.
   await page.addInitScript(() => {
@@ -332,7 +332,7 @@ test("the collapsed sidebar keeps the approval count inside the rail", async ({
   page,
   slot,
 }) => {
-  await slot.startWorker();
+  slot.startWorker();
   await signIn(page, slot);
   await page.goto(`${slot.origin}/chat`);
   await page.getByRole("textbox", { name: "Message" }).fill("fixture:approval");

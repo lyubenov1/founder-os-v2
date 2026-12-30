@@ -133,11 +133,11 @@ pnpm exec playwright install chromium   # on Linux, add --with-deps
 pnpm test:e2e
 ```
 
-The suite needs Docker, but no local setup or provider. On a machine that never ran the database, run `pnpm db:test:up` and then `pnpm db:test:down` once first: a slow download of its image would exceed the time limit of a test. It builds the app, starts a fresh database, workspace and web process for each test, and removes them afterwards. Append `--project desktop` or `--project narrow` for one viewport. To reuse the current build, run `pnpm exec playwright test --config tests/e2e/playwright.config.ts`.
+The suite needs Docker, but no local setup or provider. It builds the app and starts one database server before the first test. Each test gets a fresh database, workspace and web process, which are removed afterwards. The server stops at the end. No container may start or stop while tests run: on Linux that changes the network interfaces of the host, and Chromium then ends requests that are just connecting. Append `--project desktop` or `--project narrow` for one viewport. To reuse the current build, run `pnpm exec playwright test --config tests/e2e/playwright.config.ts`.
 
 It refuses to start if `apps/web` contains `.env`, `.env.local`, `.env.production` or `.env.production.local`, because Next.js would load them. Use a separate checkout then. The root `.env` can stay.
 
-Failure diagnostics are under `test-results/e2e/*/sanitized/`. Open a trace with `pnpm exec playwright show-trace <path-to-trace.zip>`. If teardown reports an abandoned create, it kept that fixture's receipt; see [Interrupted commands](#interrupted-commands).
+Failure diagnostics are under `test-results/e2e/*/sanitized/`. Open a trace with `pnpm exec playwright show-trace <path-to-trace.zip>`. If the database server does not stop, the suite names the folder that keeps its receipt; see [Interrupted commands](#interrupted-commands).
 
 ## Migration rules
 

@@ -2,6 +2,8 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testMatch: "**/*.e2e.ts",
+  globalSetup: "./global-setup.ts",
+  globalTeardown: "./global-teardown.ts",
   outputDir: "../../test-results/e2e",
   timeout: 180_000,
   expect: { timeout: 10_000 },

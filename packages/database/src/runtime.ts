@@ -107,6 +107,39 @@ export class RuntimeError extends Error {
   override readonly name: string = "RuntimeError";
 }
 
+/**
+ * Refuses a started database whose loopback port Docker does not report.
+ * Docker was once seen to list the port of a healthy container without a
+ * binding. Only that answer is looked at again, for a few seconds; a wrong or
+ * missing port and a stopped container are refused at once.
+ */
+export async function requirePublishedPort(
+  look: () => Promise<Pick<Container, "State" | "NetworkSettings"> | undefined>,
+  portOf: (ports: Bindings | undefined) => number | undefined,
+  limitMs = 5_000,
+) {
+  // Set after the first look, which alone can take long on a busy machine.
+  let since: number | undefined;
+  for (;;) {
+    const container = await look();
+    const ports = container?.NetworkSettings.Ports;
+    const running = container?.State.Running ?? false;
+    const waited = since === undefined ? 0 : Date.now() - since;
+    const after = waited > 0 ? ` after ${(waited / 1000).toFixed(1)} s` : "";
+    if (running && portOf(ports) !== undefined) {
+      if (after) console.log(`Docker reported the database port only${after}.`);
+      return;
+    }
+    const unbound = running && JSON.stringify(ports) === '{"5432/tcp":[]}';
+    if (!unbound || waited >= limitMs)
+      throw new RuntimeError(
+        `Docker did not publish the owned database's loopback binding${after}. It reported ${JSON.stringify(ports)} for a container that is ${running ? "running" : "not running"}.`,
+      );
+    since ??= Date.now();
+    await delay(250);
+  }
+}
+
 const missing = (error: unknown) =>
   (error as NodeJS.ErrnoException).code === "ENOENT";
 
@@ -508,8 +541,8 @@ export async function openRuntime({
       return ports[0].HostPort;
     }
   }
-  function publishedPort(container: Container | undefined, kind: Kind) {
-    const port = Number(loopbackBinding(container?.NetworkSettings.Ports));
+  function publishedPort(ports: Bindings | undefined, kind: Kind) {
+    const port = Number(loopbackBinding(ports));
     if (
       validPort(port) &&
       (receipt.port[kind] === 0 || port === receipt.port[kind])
@@ -1066,11 +1099,10 @@ export async function openRuntime({
       )
         break;
       if (current.State.Health?.Status === "healthy") {
-        const verified = await inventory(kind);
-        if (publishedPort(verified.container, kind) === undefined)
-          throw new RuntimeError(
-            `Docker did not publish the owned database's loopback binding. It reported ${JSON.stringify(verified.container?.NetworkSettings.Ports)} for a container that is ${verified.container?.State.Running ? "running" : "not running"}.`,
-          );
+        await requirePublishedPort(
+          async () => (await inventory(kind)).container,
+          (ports) => publishedPort(ports, kind),
+        );
         if (state.phase === "starting")
           await save(kind, { ...state, phase: "idle" });
         return state.abandoned ?? [];
@@ -1082,7 +1114,7 @@ export async function openRuntime({
 
   async function connection(kind: Kind) {
     const { container, state } = await inventory(kind);
-    const port = publishedPort(container, kind);
+    const port = publishedPort(container?.NetworkSettings.Ports, kind);
     if (state && ["starting", "stopping", "removing"].includes(state.phase))
       throw new RuntimeError(
         `A database start or stop did not finish. Run pnpm db${kind === "test" ? ":test" : ""}:up.`,

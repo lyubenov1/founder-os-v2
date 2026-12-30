@@ -16,13 +16,15 @@ import {
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it, vi } from "vitest";
+import { setTimeout as delay } from "node:timers/promises";
+import { describe, expect, it, vi } from "vitest";
 import {
   assertLocalWorkspace,
   cleanLocalEnv,
   localProcessEnv,
   openRuntime,
   readLocalSettings,
+  requirePublishedPort,
   RuntimeError,
 } from "../src/runtime.js";
 
@@ -356,4 +358,108 @@ it("refuses a copied checkout, also at the original's path, and takes the origin
     await rename(`${root}-original`, root);
     expect(await openRuntime({ root })).toBeDefined();
   });
+});
+
+describe("the published port of a started database", () => {
+  type Ports = Record<string, { HostIp: string; HostPort: string }[] | null>;
+  const bound = (HostPort: string, HostIp = "127.0.0.1"): Ports => ({
+    "5432/tcp": [{ HostIp, HostPort }],
+  });
+  const empty: Ports = { "5432/tcp": [] };
+  /** Answers in turn, the last one for good. Port 15000 is the right one. */
+  async function check(answers: [Ports | undefined, boolean][], limit = 5_000) {
+    let looks = 0;
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const result = await requirePublishedPort(
+      async () => {
+        await delay(20);
+        const [Ports, Running] =
+          answers[Math.min(looks++, answers.length - 1)]!;
+        return {
+          State: { Running, Paused: false, Restarting: false },
+          NetworkSettings: { Ports, Networks: {} },
+        };
+      },
+      (ports) =>
+        JSON.stringify(ports) === JSON.stringify(bound("15000"))
+          ? 15_000
+          : undefined,
+      limit,
+    ).then(
+      () => "published",
+      (error: Error) => error.message,
+    );
+    const logged = log.mock.calls.flat();
+    log.mockRestore();
+    return { looks, result, logged };
+  }
+
+  it("is taken at the first look without a word", async () => {
+    expect(await check([[bound("15000"), true]])).toEqual({
+      looks: 1,
+      result: "published",
+      logged: [],
+    });
+  });
+
+  it("is looked for again while its list is empty, and the wait is written once", async () => {
+    const { looks, result, logged } = await check([
+      [empty, true],
+      [empty, true],
+      [bound("15000"), true],
+    ]);
+    expect([looks, result]).toEqual([3, "published"]);
+    expect(logged).toEqual([
+      expect.stringMatching(
+        /^Docker reported the database port only after \d\.\d s\.$/,
+      ),
+    ]);
+  });
+
+  it("is refused with the time waited when its list stays empty", async () => {
+    const { looks, result, logged } = await check([[empty, true]], 600);
+    expect(looks).toBeGreaterThan(1);
+    expect(result).toMatch(
+      /binding after \d\.\d s\. It reported \{"5432\/tcp":\[\]\} for a container that is running\.$/,
+    );
+    expect(logged).toEqual([]);
+  });
+
+  it("is looked for again although the first look took longer than the limit", async () => {
+    expect((await check([[empty, true]], 10)).looks).toBe(2);
+  });
+
+  it.each<[string, Ports | undefined, boolean]>([
+    ["another port", bound("15001"), true],
+    ["another address", bound("15000", "0.0.0.0"), true],
+    ["a foreign entry", { "80/tcp": [] }, true],
+    ["a second entry", { ...empty, "80/tcp": [] }, true],
+    ["an entry without a list", { "5432/tcp": null }, true],
+    ["no entry", {}, true],
+    ["no ports", undefined, true],
+    ["a stopped container", empty, false],
+    ["a stopped container with its port", bound("15000"), false],
+  ])("is refused at once for %s", async (_, ports, running) => {
+    const { looks, result } = await check([[ports, running]]);
+    expect(looks).toBe(1);
+    expect(result).toContain(
+      `loopback binding. It reported ${JSON.stringify(ports)} for a container that is ${running ? "running" : "not running"}.`,
+    );
+  });
+
+  it.each<[string, Ports, boolean]>([
+    ["a wrong port", bound("15001"), true],
+    ["no entry", {}, true],
+    ["a stopped container", {}, false],
+  ])(
+    "is refused at once when %s follows an empty list",
+    async (_, ports, running) => {
+      const { looks, result } = await check([
+        [empty, true],
+        [ports, running],
+      ]);
+      expect(looks).toBe(2);
+      expect(result).toContain(JSON.stringify(ports));
+    },
+  );
 });

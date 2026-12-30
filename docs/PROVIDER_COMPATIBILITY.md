@@ -9,6 +9,7 @@ What each agent provider has been shown to do with FounderOS. This covers provid
 | Provider         | Runtime checked                       | Auth used                                              | Billing mode              |
 | ---------------- | ------------------------------------- | ------------------------------------------------------ | ------------------------- |
 | Codex App Server | codex-cli 0.179.0, macOS arm64, stdio | Synthetic plan token, fake model on 127.0.0.1          | None; no provider called  |
+| Codex App Server | codex-cli 0.180.0, macOS arm64, stdio | This app's own Sign in with ChatGPT                    | ChatGPT plan              |
 | Codex App Server | codex-cli 0.179.0, macOS arm64, stdio | This app's own Sign in with ChatGPT                    | ChatGPT plan              |
 | Codex App Server | codex-cli 0.176.0, macOS arm64, stdio | Native Codex ChatGPT sign-in in a dedicated Codex home | ChatGPT plan              |
 | Codex App Server | codex-cli 0.176.0, macOS arm64        | This app's own Sign in with ChatGPT                    | Sign-in only; no turn run |
@@ -19,7 +20,7 @@ Codex is declared available, which means that a worker can use it once you confi
 
 ## Codex App Server
 
-The rows below used the native Codex sign-in; those without 0.176.0 were not repeated on that version. The turns with 0.179.0 are under [plan connection](#plan-connection-this-apps-own-sign-in).
+The rows below used the native Codex sign-in; those without 0.176.0 were not repeated on that version. The turns with 0.179.0 and 0.180.0 are under [plan connection](#plan-connection-this-apps-own-sign-in).
 
 | Behavior                       | Evidence      | Runtime          | Result                                                                                                                                                                                                  |
 | ------------------------------ | ------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -42,18 +43,19 @@ The adapter starts Codex with a dedicated Codex home, because the default one ca
 
 ## Plan connection (this app's own sign-in)
 
-| Behavior                                       | Evidence      | Result                                                                                                                                                                   |
-| ---------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Sign-in and consent                            | Live          | Identity verified and plan permission granted. Billing is Unknown until a turn completes.                                                                                |
-| Missing consent, failed refresh, server errors | Fixture       | Reported as consent required, sign-in required or temporarily unavailable.                                                                                               |
-| Model turns, streaming, follow-up              | Live, 0.179.0 | Work on the ChatGPT plan. A new process resumed the thread and recalled it, also after the worker restarted.                                                             |
-| Token refresh                                  | Live, 0.179.0 | The worker renewed the token shortly before it expired; a turn then worked.                                                                                              |
-| Sign-out and signing in again                  | Live, 0.179.0 | Sign-out deleted the tokens and OpenAI confirmed the revocation. A message sent while signed out was refused before Codex started. After signing in again, turns worked. |
-| File-change approval                           | Live, 0.179.0 | The file was written only after the approval, as shown; a reload of the page kept the request.                                                                           |
-| Command that asks for more access              | Live, 0.179.0 | Denied at once; the turn went on.                                                                                                                                        |
-| Cancel                                         | Live, 0.179.0 | The run and its command ended within seconds and left no process; the next message resumed the thread.                                                                   |
-| Sub-agents                                     | Live, 0.179.0 | OpenAI's plan service refused them, so they are turned off with a plan.                                                                                                  |
-| Usage limit, change of account                 | Fixture       | **Live unverified.**                                                                                                                                                     |
+| Behavior                                       | Evidence      | Result                                                                                                                                                                              |
+| ---------------------------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign-in and consent                            | Live          | Identity verified and plan permission granted. Billing is Unknown until a turn completes.                                                                                           |
+| Missing consent, failed refresh, server errors | Fixture       | Reported as consent required, sign-in required or temporarily unavailable.                                                                                                          |
+| Model turns, streaming, follow-up              | Live, 0.179.0 | Work on the ChatGPT plan. A new process resumed the thread and recalled it, also after the worker restarted.                                                                        |
+| Token refresh                                  | Live, 0.179.0 | The worker renewed the token shortly before it expired; a turn then worked.                                                                                                         |
+| Sign-out and signing in again                  | Live, 0.179.0 | Sign-out deleted the tokens and OpenAI confirmed the revocation. A message sent while signed out was refused before Codex started. After signing in again, turns worked.            |
+| File-change approval                           | Live, 0.179.0 | The file was written only after the approval, as shown; a reload of the page kept the request.                                                                                      |
+| Command that asks for more access              | Live, 0.179.0 | Denied at once; the turn went on.                                                                                                                                                   |
+| Cancel                                         | Live, 0.179.0 | The run and its command ended within seconds and left no process; the next message resumed the thread.                                                                              |
+| Sub-agents                                     | Live, 0.179.0 | OpenAI's plan service refused them, so they are turned off with a plan.                                                                                                             |
+| Runs in two projects                           | Live, 0.180.0 | A run in a second project waited and started by itself 1.6 s after the first had ended; the two were never live at once. The first conversation then continued in the same session. |
+| Usage limit, change of account                 | Fixture       | **Live unverified.**                                                                                                                                                                |
 
 ## Codex runtime
 
@@ -63,7 +65,7 @@ The adapter starts Codex with a dedicated Codex home, because the default one ca
 
 **Verified for codex-cli 0.180.0 on macOS arm64 with a plan token.** The web app and worker refuse a live turn unless `codexReadIsolation` in [`codex-read-isolation.ts`](../packages/providers/src/codex-read-isolation.ts) is `verified` for the running version, platform and rules. The version is checked after Codex starts and before a thread does. A turn without a plan token, with Codex's own sign-in or an API key, is refused before Codex starts: no live turn covered it. With a plan connection set up, the worker's health checks still start the App Server, without a prompt.
 
-The read rules (`CODEX_READ_RULES` in the same file) were checked on **codex-cli 0.180.0, macOS 27 arm64** with synthetic files and without sign-in. Tool calls came from a fake Responses API on 127.0.0.1 that sends scripted calls. This is fixture evidence. On 0.180.0 the fixture check passed all 114 checks, and one live turn (2026-12-28, default model, synthetic files) read inside the run directory and was denied outside it with a shell command in a new thread. The last row's live turns ran on 0.179.0 (2026-12-26, `gpt-6.3-astra`) and were not repeated on 0.180.0: the image viewer, resumed threads, a branch and a second project. The other behavior on this page recorded for 0.179.0, including approvals, cancel and process cleanup, was not repeated either.
+The read rules (`CODEX_READ_RULES` in the same file) were checked on **codex-cli 0.180.0, macOS 27 arm64** with synthetic files and without sign-in. Tool calls came from a fake Responses API on 127.0.0.1 that sends scripted calls. This is fixture evidence. On 0.180.0 the fixture check passed all 114 checks, and one live turn (2026-12-28, default model, synthetic files) read inside the run directory and was denied outside it with a shell command in a new thread. In a live check on 2026-12-30 (0.180.0, ChatGPT plan, three messages in a separate installation with synthetic files), shell commands and the image viewer in new threads could read the run's own directory, but not the other project's run directory or documents, the workspace root or the Codex home; for one of those messages the refusal text of the image viewer was not captured, but no such image reached the model. In a resumed thread, a real model tried only two files of the other project's run directory, one by shell and one by image viewer; both were refused, as reported by the model. The last row's live turns ran on 0.179.0 (2026-12-26, `gpt-6.3-astra`); its other cases, such as a branch, `..` and links, were not repeated live on 0.180.0. Apart from turns and a continued conversation, the other behavior on this page recorded for 0.179.0, including approvals, cancel and process cleanup, was not repeated either.
 
 Codex's file sandbox runs the executable again by the path it was started with. The read rules deny a symbolic link to it, so a thread fails to start; the worker therefore resolves `FOUNDEROS_CODEX_BIN` first.
 

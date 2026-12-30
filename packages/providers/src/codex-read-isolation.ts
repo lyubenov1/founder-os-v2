@@ -49,10 +49,11 @@ export const codexReadIsolation: CodexReadIsolation = {
     "Sandboxed commands cannot read outside the run directory and the platform paths",
     "A new thread reports the requested profile and workspace root",
     "Scripted tool calls of a new and of a resumed thread obey the profile: shell, JavaScript tool, image viewer, patch reading and sub-agents",
-    "With a plan token, the shell commands of a real model obey the profile in a new thread",
+    "With a plan token, the shell commands and image viewer calls of a real model obey the profile in a new thread",
+    "With a plan token, a real model in a resumed thread was refused two files of another run folder, one by shell and one by image viewer, as reported by the model",
   ],
   notShown: [
-    "On this version, a real model's image viewer calls and resumed threads (shown on 0.179.0)",
+    "On this version, any other read of a real model in a resumed thread (shown on 0.179.0)",
     "Tools that no live turn used, such as patch reading by a real model",
     "Whether --disable apps stops the apps server under a native ChatGPT sign-in",
   ],

@@ -37,10 +37,13 @@ const words = (text: string) =>
       /(?:(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}])[\p{L}\p{N}])+|\p{L}/gu,
     ) ?? [];
 
-/** The numbers of a text that say something: three digits or more, no year. */
+/**
+ * The numbers of a text that say something: three digits or more, no year.
+ * "48 500" can be one number or two, so it counts as both.
+ */
 const figuresOf = (text: string) =>
-  (text.match(/\d[\d.,' ]*\d/g) ?? [])
-    .map((figure) => figure.replace(/\D/g, ""))
+  (text.match(/\d(?:\d|[.,' \u00A0\u202F](?=\d))*/g) ?? [])
+    .flatMap((run) => [run.replace(/\D/g, ""), ...run.split(/\D/)])
     .filter((digits) => digits.length >= 3 && !/^(19|20)\d\d$/.test(digits));
 
 /** The first `max` characters, never with half a character at the end. */
@@ -51,7 +54,7 @@ export function cutAt(text: string, max: number) {
 
 /** Addresses, long numbers and key-like strings never belong in a search. */
 const localPath =
-  /(?:^|[\s("'`=:,[])(?:~|\.{1,2}|[A-Za-z]:)?[\\/]+[^\s\\/]|[^\s\\/][\\/][^\s\\/]*\.[a-z]\w{0,4}\b|[^\s\\/][\\/][^\s\\/]+[\\/]/iu;
+  /(?:^|[\s("'`=:,[])(?:~|\.{1,2}|[A-Za-z]:)?[\\/]+[^\s\\/]|[^\s\\/][\\/][^\s\\/]*\.[a-z]|[^\s\\/][\\/][^\s\\/]+[\\/]/iu;
 const personal =
   /[^\s@]+@[^\s@]+\.[^\s@]+|(?:\d[\s().-]?){9,}|\b(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{24,}\b/i;
 
@@ -170,6 +173,11 @@ export function createSources() {
         const { start, end } = ordered[i]!;
         const number = numbers[i];
         if (number === null || start > end || end > before) continue;
+        // An offset inside a character would leave half of it behind.
+        if (
+          /[\uD800-\uDBFF]/.test(text.charAt(start - 1) + text.charAt(end - 1))
+        )
+          continue;
         result = `${result.slice(0, start)}[${number}]${result.slice(end)}`;
         before = start;
       }
@@ -211,11 +219,11 @@ export function linkSources(text: string, sources: Sources) {
   let end = 0;
   for (const match of text.matchAll(linkLike)) {
     const [whole, label, target, bare, number] = match;
-    let before = inert(text.slice(end, match.index));
+    const before = inert(text.slice(end, match.index));
     let link: string | null = null;
     let rest = "";
     if (target !== undefined && sources.has(target)) {
-      link = linkTo(inert(label!), plainAddress(target)!);
+      link = linkTo(literal(label!), plainAddress(target)!);
     } else if (bare !== undefined) {
       // Punctuation after an address, unless the address itself ends so.
       const address = sources.has(bare)
@@ -228,12 +236,13 @@ export function linkSources(text: string, sources: Sources) {
       const source = sources.get(Number(number));
       if (source) link = linkTo(`&#91;${number}&#93;`, source.url);
     }
+    result += before;
     // Before a link, these would make an image of it or undo it.
     if (link)
-      before = before.replace(/[!\\]+$/, (marks) =>
+      result = result.replace(/[!\\]+$/, (marks) =>
         marks.replaceAll("!", "&#33;").replaceAll("\\", "&#92;"),
       );
-    result += before + (link ? link + inert(rest) : inert(whole));
+    result += link ? link + inert(rest) : inert(whole);
     end = match.index + whole.length;
   }
   return result + inert(text.slice(end));

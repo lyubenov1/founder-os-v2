@@ -81,9 +81,49 @@ it("keeps an address that holds an entity as the service returned it", () => {
     linkSources(`Fact \\${url} now.`, own),
     linkSources(`See ${url} now.`, own),
     linkSources(`[here](${url})`, own),
+    linkSources("https://other.example/\\[1]", own),
+    linkSources(`[here\\](${url})`, own),
+    linkSources(`[*a* \`b\\](${url})`, own),
+    linkSources(`\\[here\\](<${url}>)`, own),
     sourceList(own),
   ])
     expect(shown(text).map((one) => one.replaceAll("&amp;", "&"))).toEqual([
       url,
     ]);
+});
+
+it("links only to returned addresses, whatever surrounds them", () => {
+  const good = "https://seen.example/a_b&sol;c";
+  const own = createSources();
+  own.number({
+    text: "x",
+    citations: [{ url: good, title: "t", start: 0, end: 1 }],
+  });
+  const bits = '[ ] ( ) < > ! \\ ` * _ ~ | : 1 x " [1] [x] ]( ]:'
+    .split(" ")
+    .concat(
+      " ",
+      "\n",
+      "&#91;",
+      "&lt;",
+      good,
+      "https://evil.example/",
+      "mailto:a@evil.example",
+      "a@evil.example",
+    );
+  // A fixed sequence, so a failure can be repeated.
+  let seed = 7;
+  const next = (below: number) =>
+    (seed = (seed * 48_271) % 2_147_483_647) % below;
+  for (let i = 0; i < 20_000; i++) {
+    const text = Array.from(
+      { length: 2 + next(9) },
+      () => bits[next(bits.length)],
+    ).join("");
+    for (const link of shown(linkSources(text, own)))
+      expect({ text, link }).toEqual({
+        text,
+        link: good.replaceAll("&", "&amp;"),
+      });
+  }
 });

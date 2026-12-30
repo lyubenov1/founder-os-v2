@@ -17,6 +17,7 @@ Local-first app: loopback web app and worker, PostgreSQL in Docker, external Mar
 - Use the root `pnpm` scripts, never raw `docker` / `compose`. The only exceptions are the documented [backup and restore](docs/LOCAL_DEVELOPMENT.md#backup-and-restore) commands.
 - `.founderos/runtime/` receipts prove ownership: never edit, copy or delete them.
 - `pnpm db:up`, `local:setup` and `local:dev` create a persistent volume; run them only when the task needs one.
+- `pnpm local:backup` copies the owner's private data; run it only when asked. Never put a backup in the repository, a log or a message.
 - Stop your web and worker processes before the database. Never remove volumes or workspace data.
 - Uncertain ownership or a refusal: report it; do not clean up by hand.
 - If you must remove a Docker object you created, use its recorded ID or the exact Compose project label, never a name filter.

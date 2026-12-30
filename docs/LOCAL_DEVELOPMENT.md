@@ -4,7 +4,7 @@ Setup, the local database, tests and migrations. Run every command from the repo
 
 ## Local setup
 
-After `pnpm install --frozen-lockfile`, three commands cover the platform. None needs a provider or a paid credential.
+After `pnpm install --frozen-lockfile`, three commands cover the platform; [backups](#backup-and-restore) have their own. None needs a provider or a paid credential.
 
 | Command             | Effect                                                                                                                                                                                                                                                                                                                            |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -69,28 +69,35 @@ A killed command needs no manual repair. Once nothing it started is still runnin
 
 ## Backup and restore
 
-There is no backup command. The steps for backup, restore and removal were run on Linux with a small synthetic installation. On macOS, scripts did the same with a small installation in use: a backup, and a restore into a new checkout with every table and file compared. An update with a new migration was then run on that copy and on the installation. Not tried: the manual steps on macOS, where the scripts copied the workspace folder with `tar` options instead of `cp -R`; a large installation; and a restore straight into a newer commit. Test your own restore before you rely on it.
+An installation is its **database and its workspace folder**, and they belong together. These commands copy both and check the copy:
 
-An installation is its **database and its workspace folder**, and they belong together: copy both while the web app and worker are stopped and the database runs. Both hold private data, so keep the copy on an encrypted disk; on macOS an APFS one, because other formats can change accented file names. Use `docker` directly only as described in this section.
+| Command                             | Effect                                                                                                                                                                                                                                                                  |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm local:backup`                 | Copies the database and the whole workspace into a new folder in `FOUNDEROS_BACKUP_DIR`. It only reads the installation. It refuses while the web app, the worker or another database client runs; if anything changed during the copy, the backup is marked as failed. |
+| `pnpm local:restore-check <backup>` | Loads the copy into a database of its own on the in-memory [test instance](#database), compares every table and file, and removes it again. Only then is the backup **proven**. It never connects to the real database.                                                 |
+| `pnpm local:doctor`                 | Says whether the last backup is missing, failed, unknown, not proven or proven, and warns when the newest proven one is over 7 days old.                                                                                                                                |
 
-1. Create a backup folder outside the checkout, for your account only (`chmod 700`). Stop the web app, the worker and anything else that uses the database, such as an open `psql`, until both copies are done. `pnpm local:doctor` shows the port of the database; `docker ps` shows the ID of the container that publishes it.
-2. Dump the database: `docker exec <container ID> pg_dump -U founderos -d founderos -Fc > <backup folder>/db.dump`. If it reports an error, delete the file and start again.
-3. Copy the whole workspace folder, with its hidden `.founderos` folder; on macOS use `cp -R` or Finder, because plain `tar` can change accented file names. Note the commit you run.
+Set `FOUNDEROS_BACKUP_DIR` in `.env` once; there is no default. The folder must exist, belong to you, be closed to others (`mkdir -m 700`) and lie outside every checkout and workspace. On macOS it must be on an APFS volume with FileVault; on other systems nothing checks the encryption. Folders of the usual cloud services are refused, on macOS also Desktop and Documents, but not every synced folder can be recognized. The disk needs free space of twice the installation's size.
 
-A copy of the checkout or of the data volume is not a backup: the record in `.founderos/runtime/` holds the only database password and is valid only in its place. Not included: provider sign-ins, `sandboxes/<workspace name>` beside the workspace (files that providers worked on) and your other settings in `.env`; note those.
+- **What a backup holds:** the database dump, the workspace, the commit, a row count and checksum of every table, a checksum of every file, and the names of the settings in use. Your chats and documents are in it in clear.
+- **What is missing:** the database password and the records in `.founderos/runtime/`, provider sign-ins, the values of settings, and `sandboxes/<workspace name>` beside the workspace (files that providers worked on).
+- **When:** by hand, always before an update. Back up before you get the new commit, because the backup records the one that is checked out.
+- **Deleting is up to you;** the app never does it. Keeping the newest 4 weekly and 6 monthly ones is enough for most.
 
-Restore into a **new** checkout, never over the old one:
+Limits: backups on the same computer are lost with it. Other software, such as Time Machine or a sync tool, can copy the folder; encrypt any copy that leaves the computer. Everything entered after the backup is lost on a restore. A proven backup does not show that the app starts with it; only a full restore does, so try one every 3 months and before an update that changes the database. Large installations were not tried, and the check needs enough memory in Docker for the whole database. A check that is killed can leave its copy in the test database: run it again, or stop that database with `pnpm db:test:down`.
 
-1. Check out the commit you noted (update later, see below) and run `pnpm install --frozen-lockfile` and `pnpm build`. There must be no `.env` yet.
-2. Put the workspace copy in a new place and create `.env` with `FOUNDEROS_WORKSPACE_DIR` set to it. If you set other folders, give each a new path too, never the old one.
-3. Run `pnpm db:up`, find the new container as above, and load the dump before anything else uses the database: `docker exec -i <container ID> pg_restore --exit-on-error -U founderos -d founderos < <backup folder>/db.dump`.
+Use `docker` directly only as described in the rest of this section. Restore into a **new** checkout, never over the old one:
+
+1. Check out the commit that `founderos-backup.json` in the backup names (update later, see below) and run `pnpm install --frozen-lockfile` and `pnpm build`. There must be no `.env` yet.
+2. Copy the backup's `workspace` folder to a new place, on macOS with `cp -R` or Finder, and create `.env` with `FOUNDEROS_WORKSPACE_DIR` set to it. If you set other folders, give each a new path too, never the old one.
+3. Run `pnpm db:up`. `pnpm local:doctor` shows the port of the database; `docker ps` shows the ID of the container that publishes it. Load the dump before anything else uses the database: `docker exec -i <container ID> pg_restore --exit-on-error -U founderos -d founderos < <backup folder>/database.dump`.
 4. Run `pnpm local:setup`. It runs the doctor at the end. Check your documents and chats before you rely on the copy, and sign in to providers again.
 
-**Update:** make a backup, stop both processes, get the new commit, then run `pnpm install --frozen-lockfile` and `pnpm local:setup`, which applies the new migrations (`pnpm local:dev` refuses to start until then); if you use `pnpm web:start`, run `pnpm build` too. If you set up live chat, make sure `FOUNDEROS_CODEX_BIN` names the app's own Codex, as in step 2 of [ChatGPT plan connection](#chatgpt-plan-connection), not one installed for the machine. Migrations only go forward: older code refuses the updated database, so going back means restoring.
+**Update:** stop both processes, make a backup and prove it, get the new commit, then run `pnpm install --frozen-lockfile` and `pnpm local:setup`, which applies the new migrations (`pnpm local:dev` refuses to start until then); if you use `pnpm web:start`, run `pnpm build` too. If you set up live chat, make sure `FOUNDEROS_CODEX_BIN` names the app's own Codex, as in step 2 of [ChatGPT plan connection](#chatgpt-plan-connection), not one installed for the machine. Migrations only go forward: older code refuses the updated database, so going back means restoring.
 
 **Remove an installation.** This cannot be undone. Everything stays until you delete it yourself:
 
-1. Stop both processes. While the database runs, find its container ID as for a backup and note the names of its volume and network: `docker inspect --format '{{range .Mounts}}{{.Name}} {{end}}{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' <container ID>`. Without `--format` the output shows the database password.
+1. Stop both processes. While the database runs, find its container ID (`pnpm local:doctor` shows its port, `docker ps` the container that publishes it) and note the names of its volume and network: `docker inspect --format '{{range .Mounts}}{{.Name}} {{end}}{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' <container ID>`. Without `--format` the output shows the database password.
 2. Run `pnpm db:down`, and `pnpm db:test:down` if you used the test database.
 3. Remove exactly these, never with a filter or `prune`: `docker rm <container ID>`, `docker network rm <network>`, `docker volume rm <volume>`. If `db:down` already removed the container, go on with the network.
 4. The workspace folder holds your documents, also those that were there before setup: first copy what you want to keep. Then delete the folder, its own `sandboxes/<workspace name>` beside it and this installation's provider folders. **Do not delete `sandboxes/` itself:** all workspaces beside it share it.

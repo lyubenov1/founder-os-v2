@@ -19,6 +19,8 @@
     "local:setup": "pnpm --filter @founderos/ops... run build && node apps/ops/dist/cli.js setup",
     "local:dev": "pnpm --filter @founderos/ops... --filter @founderos/web^... run build && node apps/ops/dist/cli.js dev",
     "local:doctor": "node apps/ops/doctor.mjs",
+    "local:backup": "pnpm --filter @founderos/ops... run build && node apps/ops/dist/cli.js backup",
+    "local:restore-check": "pnpm --filter @founderos/ops... run build && node apps/ops/dist/cli.js restore-check",
     "db:up": "node scripts/local-runtime.ts db:up",
     "db:down": "node scripts/local-runtime.ts db:down",
     "db:test:up": "node scripts/local-runtime.ts db:test:up",

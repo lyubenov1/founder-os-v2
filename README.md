@@ -13,7 +13,7 @@ FounderOS is a local-first application that runs on your own machine. Today it p
 - one venture per project, started from a validated opportunity, with tasks, milestones, decisions and metrics you enter or import as CSV;
 - companies, contacts and leads you enter, with do-not-contact marks and outreach drafts you approve, send yourself and record;
 - proposed changes to documents, written only after you approve them;
-- run and approval history, an overview, and a read-only doctor command.
+- run and approval history, an overview, a read-only doctor command, and backups that are checked by loading them.
 
 ## Status
 
@@ -44,7 +44,7 @@ To try chat, start with `FOUNDEROS_FIXTURE_PROVIDER=1 pnpm local:dev` and send `
 - **Start:** `pnpm local:dev`. After a restart of the computer, start Docker first.
 - **Stop:** Ctrl-C stops the web app and worker; the database keeps running until `pnpm db:down`, which keeps its data.
 - **Sign in:** `pnpm auth:code` in a second terminal ([sign-in](docs/LOCAL_DEVELOPMENT.md#sign-in)).
-- **Back up:** follow [backup and restore](docs/LOCAL_DEVELOPMENT.md#backup-and-restore).
+- **Back up:** stop web and worker, run `pnpm local:backup`, then prove the copy with `pnpm local:restore-check` ([backup and restore](docs/LOCAL_DEVELOPMENT.md#backup-and-restore)).
 - **Update:** make a backup first, then run `pnpm local:setup` as described under Update there. `pnpm local:dev` does not apply new migrations to an existing database.
 
 ## First change

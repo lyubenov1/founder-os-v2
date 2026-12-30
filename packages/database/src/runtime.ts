@@ -248,7 +248,9 @@ export function spawnLocked(
   lock: Server | undefined,
   command: string,
   args: string[],
-  options: SpawnOptions & { stdio: ("ignore" | "inherit" | "pipe")[] },
+  options: SpawnOptions & {
+    stdio: ("ignore" | "inherit" | "pipe" | number)[];
+  },
 ) {
   // Node has no public way to hand a listening socket to a child, only its
   // descriptor. The port stays bound while any process holds it open.
@@ -1193,9 +1195,12 @@ export async function openRuntime({
     async abandoned(kind: Kind) {
       return (await inventory(kind)).state?.abandoned ?? [];
     },
-    /** Returns the abandoned names: the database is stopped regardless. */
-    async stop(kind: Kind) {
-      return exclusive(kind, async () => {
+    /**
+     * Returns the abandoned names: the database is stopped regardless. A caller
+     * that is inside `exclusive` passes its lock.
+     */
+    async stop(kind: Kind, lock?: Server) {
+      const work = async () => {
         const { container, state } = await inventory(kind);
         if (!state) {
           if (kind === "test") await release();
@@ -1233,7 +1238,8 @@ export async function openRuntime({
         await clear(kind);
         await release();
         return [];
-      });
+      };
+      return lock ? work() : exclusive(kind, work);
     },
   };
 }

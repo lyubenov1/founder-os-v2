@@ -14,18 +14,17 @@ import {
   readFile,
   realpath,
   rm,
-  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
 import {
   root,
   shim,
-  source,
-  exec,
   cli,
+  copyBuild,
+  ops,
   id,
   launch,
   alive,
@@ -35,29 +34,6 @@ import {
 } from "./runtime-interrupted.support.js";
 
 useCheckout();
-
-/** Apps and packages as built; their relative workspace links stay inside. */
-async function copyBuild() {
-  for (const path of ["apps", "packages"]) {
-    await rm(join(root, path), { recursive: true, force: true });
-    await cp(join(source, path), join(root, path), {
-      recursive: true,
-      verbatimSymlinks: true,
-      filter: (file) =>
-        !/^(\.env.*|\.founderos|cache|test)$/.test(basename(file)) ||
-        file.includes("node_modules"),
-    });
-  }
-  await symlink(join(source, "node_modules"), join(root, "node_modules"));
-  await cp(join(source, ".node-version"), join(root, ".node-version"));
-}
-
-/** Runs the built ops command, with the shim on PATH. */
-const ops = (...args: string[]) =>
-  exec(process.execPath, ["apps/ops/dist/cli.js", ...args], {
-    cwd: root,
-    env: { ...process.env, PATH: `${shim}:${process.env.PATH}` },
-  });
 
 /** Starts a launcher and waits for the line its service prints when up. */
 async function started(command: string, line: RegExp) {

@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
 import {
   assertLocalWorkspace,
+  localProcessEnv,
   reportAbandoned,
   requireRuntime,
 } from "@founderos/database/runtime";
@@ -97,7 +98,11 @@ export async function setup(argv: string[]) {
   });
 
   step("Checking health");
-  const checks = await runDoctor({ env, envFile: true });
+  const checks = await runDoctor({
+    env,
+    envFile: true,
+    backupDir: (await localProcessEnv()).FOUNDEROS_BACKUP_DIR,
+  });
   console.log(formatReport(checks).trimStart());
   if (summarize(checks).fail > 0) {
     throw new CommandError("Setup finished with failures. Fix them and rerun.");

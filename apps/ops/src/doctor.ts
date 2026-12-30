@@ -30,6 +30,8 @@ import {
 } from "@founderos/security";
 import { workerHealth } from "@founderos/worker/health";
 import { count, gt } from "drizzle-orm";
+import { backupStatus } from "./backup.js";
+import { expandHome } from "./backup-files.js";
 import { checkPrerequisites } from "./prerequisites.js";
 import type { Check } from "./report.js";
 import {
@@ -47,6 +49,8 @@ export type DoctorOptions = {
   readonly expectRunning?: boolean;
   /** For advice about the database's logs. */
   readonly container?: DatabaseContainer;
+  /** The configured folder for backups. */
+  readonly backupDir?: string;
   readonly fetch?: typeof fetch;
   /** The tool checks, which start real programs. */
   readonly prerequisites?: typeof checkPrerequisites;
@@ -466,6 +470,16 @@ async function checkWorkspace(env: NodeJS.ProcessEnv): Promise<Check> {
   }
 }
 
+async function checkBackups(
+  root: string | undefined,
+  env: NodeJS.ProcessEnv,
+): Promise<Check> {
+  const manifest = await Promise.resolve()
+    .then(() => readWorkspaceManifest(resolveWorkspaceDir(env)))
+    .catch(() => undefined);
+  return backupStatus(root && expandHome(root), manifest?.workspaceId);
+}
+
 /** Facts that need no runtime check. */
 export function staticChecks(): Check[] {
   return [
@@ -502,7 +516,7 @@ export async function runDoctor(options: DoctorOptions): Promise<Check[]> {
   const runtime = await (options.prerequisites ?? checkPrerequisites)();
   const configuration = checkConfiguration(env, options.envFile);
   const workspaceEnv = options.workspaceEnv ?? env;
-  const [database, web, workspace] = await Promise.all([
+  const [database, web, workspace, backups] = await Promise.all([
     configuration.database
       ? checkDatabase(
           configuration.database,
@@ -515,6 +529,9 @@ export async function runDoctor(options: DoctorOptions): Promise<Check[]> {
       ? checkWeb(configuration.web, expectRunning, options.fetch)
       : Promise.resolve(undefined),
     workspaceEnv ? checkWorkspace(workspaceEnv) : Promise.resolve(undefined),
+    workspaceEnv
+      ? checkBackups(options.backupDir, workspaceEnv)
+      : Promise.resolve(undefined),
   ]);
   return [
     ...runtime,
@@ -522,6 +539,7 @@ export async function runDoctor(options: DoctorOptions): Promise<Check[]> {
     ...database,
     ...(web ? [web] : []),
     ...(workspace ? [workspace] : []),
+    ...(backups ? [backups] : []),
     ...staticChecks(),
   ];
 }

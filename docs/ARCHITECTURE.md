@@ -8,7 +8,7 @@ FounderOS is a local-first application: a web app and a worker on your own machi
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `apps/web`           | Next.js App Router UI, owner sign-in, authenticated HTTP routes, event streams (SSE)                                               |
 | `apps/worker`        | Queue consumers, run supervisor, provider subprocesses, approval delivery                                                          |
-| `apps/ops`           | `local:setup`, `local:dev`, `local:doctor`; creates the workspace folders                                                          |
+| `apps/ops`           | `local:setup`, `local:dev`, `local:doctor`, `local:backup`, `local:restore-check`; creates the workspace folders                   |
 | `packages/core`      | Workspace location rules and manifest                                                                                              |
 | `packages/knowledge` | Scoped Markdown files: safe paths, revisions, atomic edits, private history, scans                                                 |
 | `packages/security`  | Local request checks, session cookie, owner sign-in store                                                                          |
@@ -208,6 +208,15 @@ The chat page exports a whole conversation by the same rules, cut at 2 MiB: ever
 ## Runtime ownership
 
 Each checkout owns its database containers, volume, network, loopback ports and credentials, recorded in a receipt under `.founderos/runtime/`. Commands verify them against the Docker daemon before connecting, refuse when ownership is missing or unclear, and never adopt unknown resources. Shell and `.env` values cannot redirect them. Use the root `pnpm` scripts, not raw `docker compose`. The accepted limits are in the [ownership contract](LOCAL_DEVELOPMENT.md#supported-ownership-contract).
+
+## Backups
+
+`pnpm local:backup` copies the database and the workspace of a stopped installation into a new folder; `pnpm local:restore-check` loads that copy into the in-memory test instance and compares it. The [guide](LOCAL_DEVELOPMENT.md#backup-and-restore) has the steps and limits.
+
+- A backup holds one moment: it holds the web app's port, refuses other database clients, and compares every table and file before and after the copy. Any difference marks the backup as failed.
+- Its result is one of unfinished, failed, copied, checking and proven. A check records its start before anything else and `proven` only at its end, after a full comparison. So a check that ends early for any reason leaves no earlier `proven` standing, and it can be repeated. A missing or unreadable result reads as unknown.
+- Both commands only read the installation, and the check never connects to it. Neither sends anything off the machine, deletes a backup, or shows or logs file names, rows or messages of the database tools, which can quote rows.
+- The copy is not encrypted by the app. On macOS a destination that is not known to be an APFS volume with FileVault is refused.
 
 ## Safety rules
 

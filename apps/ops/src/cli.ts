@@ -1,11 +1,13 @@
 import { parseArgs } from "node:util";
 import { DatabaseConfigError, MigrationError } from "@founderos/database";
 import {
+  localProcessEnv,
   readLocalSettings,
   reportAbandoned,
   requireRuntime,
   RuntimeError,
 } from "@founderos/database/runtime";
+import { backup, restoreCheck } from "./backup-commands.js";
 import type { DatabaseContainer } from "./doctor.js";
 import type { Check } from "./report.js";
 import { CommandError } from "./commands.js";
@@ -19,7 +21,9 @@ import { WorkspaceError } from "./workspace.js";
 const usage = `Usage:
   pnpm local:setup [--workspace <absolute path>]
   pnpm local:dev
-  pnpm local:doctor [--json] [--expect-running]`;
+  pnpm local:doctor [--json] [--expect-running]
+  pnpm local:backup
+  pnpm local:restore-check <backup>`;
 
 async function doctor(argv: string[]) {
   const { values } = parseArgs({
@@ -34,10 +38,12 @@ async function doctor(argv: string[]) {
   let envFile = false;
   let workspaceEnv: NodeJS.ProcessEnv | undefined;
   let container: DatabaseContainer | undefined;
+  let backupDir: string | undefined;
   let ownership: Check;
   try {
     const settings = await readLocalSettings();
     envFile = settings !== undefined;
+    backupDir = (await localProcessEnv()).FOUNDEROS_BACKUP_DIR;
     if (settings?.FOUNDEROS_WORKSPACE_DIR)
       workspaceEnv = {
         FOUNDEROS_WORKSPACE_DIR: settings.FOUNDEROS_WORKSPACE_DIR,
@@ -71,6 +77,7 @@ async function doctor(argv: string[]) {
       container,
       envFile,
       workspaceEnv,
+      backupDir,
       expectRunning: values["expect-running"],
     })),
   ];
@@ -91,6 +98,9 @@ async function main() {
     if (argv.length > 0) throw new UsageError(usage);
     return dev();
   }
+  if (command === "backup" && argv.length === 0) return backup();
+  if (command === "restore-check" && argv.length === 1)
+    return restoreCheck(argv[0]!);
   throw new UsageError(usage);
 }
 

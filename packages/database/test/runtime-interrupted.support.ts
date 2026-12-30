@@ -18,7 +18,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -372,6 +372,29 @@ export async function addCheckout() {
   }
   return root;
 }
+
+/** Apps and packages as built; their relative workspace links stay inside. */
+export async function copyBuild() {
+  for (const path of ["apps", "packages"]) {
+    await rm(join(root, path), { recursive: true, force: true });
+    await cp(join(source, path), join(root, path), {
+      recursive: true,
+      verbatimSymlinks: true,
+      filter: (file) =>
+        !/^(\.env.*|\.founderos|cache|test)$/.test(basename(file)) ||
+        file.includes("node_modules"),
+    });
+  }
+  await symlink(join(source, "node_modules"), join(root, "node_modules"));
+  await cp(join(source, ".node-version"), join(root, ".node-version"));
+}
+
+/** Runs the built ops command, with the shim on PATH. */
+export const ops = (...args: string[]) =>
+  exec(process.execPath, ["apps/ops/dist/cli.js", ...args], {
+    cwd: root,
+    env: { ...process.env, PATH: `${shim}:${process.env.PATH}` },
+  });
 
 export function useCheckout() {
   beforeEach(async () => {

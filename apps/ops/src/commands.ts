@@ -42,7 +42,7 @@ export async function migrate(
         throw new CommandError(
           [
             `The database needs ${count} pending migration${count === 1 ? "" : "s"}. Nothing was changed.`,
-            "Upgrading cannot be undone, so make a backup first (docs/LOCAL_DEVELOPMENT.md, Backup and restore).",
+            "Upgrading cannot be undone, so make a backup first: pnpm local:backup (docs/LOCAL_DEVELOPMENT.md, Backup and restore).",
             "Then run pnpm local:setup to upgrade, and start pnpm local:dev again.",
             "The database was left running; pnpm db:down stops it.",
           ].join("\n"),

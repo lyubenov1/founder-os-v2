@@ -127,6 +127,28 @@ it.each([false, true])(
   },
 );
 
+it.each([
+  ["the runtime chose", undefined, "model-1", "model-1"],
+  ["the request names", "asked", "model-1", "asked"],
+  ["no readable name", undefined, "a b", null],
+])("reports the model: %s", async (_name, modelId, model, expected) => {
+  const { config, request } = await setup(() => ({ confirm: { model } }));
+  const adapter = adapterFor(config);
+  const outcome = await adapter.execute(
+    { ...request, ...(modelId ? { modelId } : {}) },
+    signal,
+  );
+  if (outcome.status !== "started") throw new Error(outcome.status);
+  for await (const event of outcome.events) {
+    expect(event).toMatchObject({
+      type: "session.started",
+      payload: { modelId: expected },
+    });
+    break;
+  }
+  await adapter.cancel({ runId: "run" });
+});
+
 it("accepts the root of a run directory that does not exist yet", async () => {
   const { home, config, request } = await setup();
   const adapter = adapterFor(config);

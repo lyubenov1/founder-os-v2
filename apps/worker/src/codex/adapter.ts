@@ -178,6 +178,12 @@ function toolCallId(runId: string, itemId: unknown) {
   return `tool_${sha256(JSON.stringify([runId, itemId]))}`;
 }
 
+function modelName(value: unknown) {
+  return typeof value === "string" && /^[\w.:/-]{1,100}$/.test(value)
+    ? value
+    : null;
+}
+
 /** A folder by its resolved path and, when it is another, the configured one. */
 function bothNames(folder: string, configured?: string) {
   const resolve = (path: string) => {
@@ -568,6 +574,7 @@ export function createCodexAdapter(config: Config): AgentProvider {
     let expired = false;
     let cancellationRequested = false;
     let turnSent = false;
+    let model = request.modelId ?? null;
     let billingEvidenceAtTurnStart = 0;
     let interrupt: Promise<boolean> | undefined;
     let interruptDeadline: NodeJS.Timeout | undefined;
@@ -857,7 +864,7 @@ export function createCodexAdapter(config: Config): AgentProvider {
           yield event("session.started", {
             providerId,
             resumed: resume,
-            modelId: request.modelId ?? null,
+            modelId: model,
           });
         while (identity.providerTurnId) {
           const next = frames.shift();
@@ -1327,6 +1334,8 @@ export function createCodexAdapter(config: Config): AgentProvider {
         throw new Error("Unexpected Codex thread.");
       identity.providerSessionId = threadId;
       nativeThreads.add(threadId);
+      // The runtime names the model it chose when the request names none.
+      model ??= modelName(thread.model);
       if (!confirmsReadProfile(thread, readProfile, request.sandboxDir)) {
         cleanup();
         return reject(

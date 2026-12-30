@@ -128,7 +128,6 @@ async function setup(
     codexHome: home,
     approvals,
     executable: join(fixtures, "fake-app-server.mjs"),
-    timeoutMs: 650,
     resolvePlanAccessToken,
   });
   const request: AgentRequest = {

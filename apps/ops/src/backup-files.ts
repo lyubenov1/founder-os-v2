@@ -176,9 +176,10 @@ async function isBelow(folder: string, path: string) {
 }
 
 /**
- * Refuses a workspace that holds a folder with provider sign-ins, because a
- * backup copies all of it. A folder around the workspace is fine: only what is
- * inside is copied. What cannot be determined counts as inside.
+ * Refuses a workspace that holds a provider folder named in the settings,
+ * because a backup copies all of it. It does not look for any other sign-in. A
+ * folder around the workspace is fine: only what is inside is copied. What
+ * cannot be determined counts as inside.
  */
 export async function assertNoSignIns(
   workspace: string,
@@ -195,7 +196,7 @@ export async function assertNoSignIns(
         (await isBelow(workspace, expandHome(env[name])).catch(() => true))
       )
         throw new CommandError(
-          `${name} names a folder in the workspace, or one that cannot be checked. The backup would hold its sign-in. Move that folder out of the workspace and change the setting first.`,
+          `${name} names a folder in the workspace, or one that cannot be checked. The backup could hold its sign-in. Move that folder out of the workspace and change the setting first.`,
         );
 }
 

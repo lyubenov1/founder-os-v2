@@ -90,8 +90,10 @@ export async function backup() {
   console.log(`Copied, not proven: ${displayPath(folder)}
 ${tables} tables, ${count} files, commit ${commit}.${modified ? "\nWarning: tracked files of this checkout differ from that commit; those changes are not in the backup." : ""}
 
-Not in it: the database password, runtime receipts, provider sign-ins, the values of settings, and sandboxes/ (files that providers worked on).
-It holds your chats and documents in clear. Other software, such as Time Machine or a sync tool, may copy the folder; not every synced folder can be recognized.${process.platform === "darwin" ? "" : "\nWhether the disk is encrypted was not checked on this system."}
+Left out: the database password, the runtime receipts, this checkout's .env, and sandboxes/ beside the workspace (files that providers worked on). The provider folders set for FounderOS in .env or this shell are outside the workspace (checked).
+The whole workspace is copied as it is. It is not searched for passwords, keys or old sign-in folders.
+The database copy holds hashes of your sessions and of an open sign-in code, and some settings that the app recorded, such as the workspace path.
+Your chats and documents are in it in clear. Other software, such as Time Machine or a sync tool, may copy the folder; not every synced folder can be recognized.${process.platform === "darwin" ? "" : "\nWhether the disk is encrypted was not checked on this system."}
 
 Prove it now: pnpm local:restore-check ${folder.slice(root.length + 1)}`);
 }

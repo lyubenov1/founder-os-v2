@@ -50,7 +50,7 @@ it("backs up, proves and restores an installation", async () => {
   await commit();
   await ops("setup", "--workspace", join(folder, "workspace"));
   await expect(ops("backup")).rejects.toThrow(/Set FOUNDEROS_BACKUP_DIR/);
-  // Everything that a backup must not hold, each with a text to look for.
+  // What a backup leaves out, each with a text to look for.
   const providers = {
     FOUNDEROS_CODEX_HOME: "synthetic-codex-home",
     FOUNDEROS_CODEX_ISOLATED_HOME: "synthetic-isolated-home",
@@ -114,7 +114,9 @@ it("backs up, proves and restores an installation", async () => {
 
   const { stdout } = await ops("backup");
   expect(stdout).toMatch(/Copied, not proven/);
-  expect(stdout).toMatch(/Not in it: the database password/);
+  expect(stdout).toMatch(/Left out: the database password/);
+  expect(stdout).toMatch(/not searched for passwords, keys or old sign-in/);
+  expect(stdout).toMatch(/holds hashes of your sessions .* some settings/);
   const [name] = await readdir(backups);
   await exec(
     "grep",

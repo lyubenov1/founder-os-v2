@@ -1,5 +1,8 @@
 import { localWebConfig } from "@founderos/security";
-import { describe, expect, it } from "vitest";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   checkWeb,
   runDoctor,
@@ -7,6 +10,7 @@ import {
   staticChecks,
 } from "../src/doctor.js";
 import {
+  checkPrerequisites,
   exposesLoopbackPorts,
   olderThan,
   pinnedVersions,
@@ -98,6 +102,7 @@ describe("runDoctor", () => {
       env: { FOUNDEROS_WEB_PORT: "not-a-port" },
       workspaceEnv: {},
       envFile: true,
+      prerequisites: () => Promise.resolve([]),
     });
     for (const name of ["Database settings", "Web settings"])
       expect(checks.find((check) => check.name === name)).toMatchObject({
@@ -164,6 +169,42 @@ describe("report", () => {
     expect(text).toContain("[FAIL] Two    Broken.");
     expect(text).toContain("→ Fix it.");
     expect(text.trimEnd().endsWith("1 ok, 1 warning, 1 failure.")).toBe(true);
+  });
+});
+
+describe("checkPrerequisites", () => {
+  it("reports each tool from what it answers", async () => {
+    // Stand-ins, so that the load of the computer does not matter.
+    const bin = await mkdtemp(join(tmpdir(), "founderos-tools-"));
+    onTestFinished(async () => {
+      vi.unstubAllEnvs();
+      await rm(bin, { recursive: true, force: true });
+    });
+    const tool = (name: string, script: string) =>
+      writeFile(join(bin, name), `#!/bin/sh\n${script}\n`, { mode: 0o700 });
+    await tool("git", "echo git version 2.53.0");
+    await tool(
+      "docker",
+      'case $1 in version) echo 29.0.1;; *) echo "2.20.3";; esac',
+    );
+    vi.stubEnv("PATH", bin);
+    vi.stubEnv("npm_config_user_agent", "npm/11.0.0");
+    const checks = await checkPrerequisites();
+    expect(
+      Object.fromEntries(
+        checks.map(({ name, status, detail }) => [
+          name,
+          `${status}: ${detail}`,
+        ]),
+      ),
+    ).toMatchObject({
+      pnpm: expect.stringMatching(
+        /^fail: Not found; the checkout pins/,
+      ) as string,
+      Git: "ok: 2.53.0",
+      Docker: "ok: Engine 29.0.1",
+      "Docker Compose": "fail: 2.20.3 is too old.",
+    });
   });
 });
 

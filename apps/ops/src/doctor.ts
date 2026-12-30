@@ -48,6 +48,8 @@ export type DoctorOptions = {
   /** For advice about the database's logs. */
   readonly container?: DatabaseContainer;
   readonly fetch?: typeof fetch;
+  /** The tool checks, which start real programs. */
+  readonly prerequisites?: typeof checkPrerequisites;
 };
 
 /** The verified database container and the Docker endpoint that has it. */
@@ -497,7 +499,7 @@ export function staticChecks(): Check[] {
 export async function runDoctor(options: DoctorOptions): Promise<Check[]> {
   const env = options.env;
   const expectRunning = options.expectRunning ?? false;
-  const runtime = await checkPrerequisites();
+  const runtime = await (options.prerequisites ?? checkPrerequisites)();
   const configuration = checkConfiguration(env, options.envFile);
   const workspaceEnv = options.workspaceEnv ?? env;
   const [database, web, workspace] = await Promise.all([

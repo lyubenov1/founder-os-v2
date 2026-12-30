@@ -121,7 +121,10 @@ time {
   min-height: 100vh;
   background: var(--canvas);
   color: var(--text);
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  /* Grows for a page name that is wider in the owner's font. */
+  grid-template-columns:
+    minmax(var(--sidebar-width), min-content)
+    minmax(0, 1fr);
 }
 
 .workspace[data-collapsed="true"] {
@@ -315,6 +318,7 @@ time {
 
 .topbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 14px;
   min-height: 64px;
@@ -687,16 +691,13 @@ time {
   .workspace-main {
     padding-inline: 16px;
   }
-
-  .topbar-status {
-    max-width: 40%;
-  }
 }
 
 .provider-list {
   display: grid;
   gap: 12px;
   margin-top: 12px;
+  overflow-wrap: anywhere;
 }
 
 .provider-heading {
@@ -1561,10 +1562,6 @@ time {
   max-width: 240px;
 }
 
-.topbar:has(.project-selector) {
-  flex-wrap: wrap;
-}
-
 .history-picker ul {
   max-height: 160px;
   overflow: auto;
@@ -1646,6 +1643,10 @@ html:has(.documents > .form-message:not(:empty)) {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
+}
+
+.documents .detail-panel > form:not([class]) > label {
+  min-width: 0;
 }
 
 .documents .detail-panel > form:not([class]) > .primary-button {
@@ -1758,7 +1759,8 @@ html:has(.documents > .form-message:not(:empty)) {
 }
 
 /* A select shrinks to the form instead of growing to its longest option. */
-.opportunity-form label {
+:is(.opportunity-form, .signal-form, .proposal-form) label,
+.signal-form fieldset {
   grid-template-columns: minmax(0, 1fr);
 }
 

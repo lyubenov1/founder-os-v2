@@ -270,6 +270,10 @@ test("a signal is captured from any page, once, and typed text is not lost", asy
   await expect(dialog.getByRole("alert")).toContainText("may be saved already");
   await expect(text).toHaveValue("Fees rose again.");
   const { width, height } = page.viewportSize()!;
+  // A wide font, as some systems use by default: Verdana, or DejaVu Sans.
+  await page.evaluate(() => {
+    document.documentElement.style.fontFamily = 'Verdana, "DejaVu Sans"';
+  });
   // The theme control is under the dialog, so the theme is set directly.
   const looks = async (name: string) => {
     for (const theme of ["light", "dark"]) {

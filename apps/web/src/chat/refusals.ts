@@ -10,7 +10,6 @@ const statusForConversationRejection = {
   scope_conflict: 409,
   invalid_history: 400,
   history_too_large: 400,
-  live_isolation_unverified: 409,
   constraint_required: 409,
   constraint_unavailable: 409,
   constraints_too_large: 409,
@@ -34,9 +33,6 @@ const contextMessages: Partial<Record<ConversationRejection, string>> = {
     "A chosen document is no longer available. Check the context and send again.",
 };
 
-export const liveIsolationMessage =
-  "Live providers are off while this workspace has more than one project.";
-
 /** `message` replaces the usual sentence for the reason, if there is one. */
 export function conversationRefusal(
   reason: ConversationRejection,
@@ -47,11 +43,4 @@ export function conversationRefusal(
     reason,
     message === undefined ? {} : { message },
   );
-}
-
-/** The answer to a refused new turn. */
-export function turnRefusal(reason: ConversationRejection) {
-  return reason === "live_isolation_unverified"
-    ? failure(409, "provider_unavailable", { message: liveIsolationMessage })
-    : conversationRefusal(reason);
 }

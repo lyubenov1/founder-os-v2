@@ -36,7 +36,7 @@ import {
   openApprovals,
   runStateLabels,
   sideEffectsText,
-  blockedRunText,
+  waitingRunText,
   usageSummary,
   type ApprovalActivity,
   type ChatMessage,
@@ -520,8 +520,8 @@ export function RunBlock({
       ) : open.length > 0 || activity.tools.length > 0 ? null : (
         <p className="message-placeholder">
           {state === "queued"
-            ? run.blockedReason
-              ? blockedRunText(run.blockedReason)
+            ? run.waitsForProject
+              ? waitingRunText(run.waitsForProject)
               : "Queued. Waiting for the background worker to start this run."
             : terminal
               ? "No reply text was written."

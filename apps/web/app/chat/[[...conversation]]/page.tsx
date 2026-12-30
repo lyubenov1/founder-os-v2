@@ -43,7 +43,7 @@ export default async function ChatPage({
   )?.id;
 
   const theme = await readThemePreference();
-  const providers = pageProviderOptions(scope?.projects.length ?? 0);
+  const providers = pageProviderOptions();
 
   return (
     <WorkspaceShell

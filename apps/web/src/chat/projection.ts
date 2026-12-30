@@ -400,6 +400,22 @@ export function browserRun(run: RunRecord, redact: Redact) {
   };
 }
 
+/**
+ * The project a queued live run waits for, or null. `liveElsewhere` names
+ * another project with a live run in progress; the test provider never waits.
+ */
+export function waitsForProject(
+  run: Pick<RunRecord, "state" | "providerId">,
+  liveElsewhere: string | null,
+  redact: Redact,
+) {
+  return run.state === "queued" &&
+    run.providerId !== "fixture" &&
+    liveElsewhere !== null
+    ? redact(liveElsewhere)
+    : null;
+}
+
 /** A run's recorded context, or null when none was recorded. */
 export function browserRunContext(
   found:

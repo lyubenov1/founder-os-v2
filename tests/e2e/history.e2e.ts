@@ -1,5 +1,6 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { test } from "./fixtures.js";
 
@@ -242,4 +243,72 @@ test("owner exports a whole conversation from the chat page", async ({
     ["completed", "completed"],
     ["completed", "failed"],
   ]);
+});
+
+test("a live turn says which project it waits for, and can be stopped", async ({
+  page,
+  slot,
+}, info) => {
+  // No worker runs, and no message reaches a provider: the test turns the two
+  // queued test runs into live ones, the first of them running.
+  await signIn(page, slot.origin, await slot.issueOwnerCode());
+  const second = randomUUID();
+  await page.evaluate(async (id) => {
+    await fetch("/api/projects", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-FounderOS-Request": "1",
+      },
+      body: JSON.stringify({ id, name: "Second" }),
+    });
+  }, second);
+  for (const path of ["/chat", `/chat?project=${second}`]) {
+    await page.goto(`${slot.origin}${path}`);
+    await page.getByRole("textbox", { name: "Message" }).fill("Hello");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(
+      page.getByText("Queued. Waiting for the background worker"),
+    ).toBeVisible({ timeout: 30_000 });
+  }
+  await slot.execute(`
+    SET session_replication_role = replica;
+    UPDATE runs SET provider_id = 'codex-app-server', billing_mode = 'plan';
+    UPDATE runs SET state = 'running', owner_id = 'worker:e2e',
+      started_at = now(), lease_expires_at = now() + interval '1 hour'
+      WHERE project_id <> '${second}';
+  `);
+  const waiting = page.getByText(
+    'Waiting for the live reply in the project "Default project" to end',
+  );
+  const { width, height } = page.viewportSize()!;
+  const check = async (name: string) => {
+    await expect(waiting).toBeVisible({ timeout: 30_000 });
+    for (const theme of ["light", "dark"]) {
+      await page.getByLabel("Color theme").selectOption(theme);
+      for (const size of info.project.name === "desktop"
+        ? [width, 390]
+        : [width]) {
+        await page.setViewportSize({ width: size, height });
+        await scan(page);
+        await page.screenshot({
+          path: info.outputPath(`${name}-${theme}-${size}.png`),
+        });
+      }
+      await page.setViewportSize({ width, height });
+    }
+  };
+  // The page loaded it as a test run, which it does not read again.
+  await page.reload();
+  await check("waiting-chat");
+  const chat = page.url();
+  await page.goto(`${slot.origin}/runs?project=${second}`);
+  await page.getByRole("link", { name: /^Run of/ }).click();
+  await check("waiting-run");
+  await page.goto(chat);
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(page.locator('article[data-state="cancelled"]')).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(waiting).toHaveCount(0);
 });

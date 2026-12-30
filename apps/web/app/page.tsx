@@ -56,7 +56,7 @@ export default async function Home({
       data={data}
       projects={projects.map(({ id, name }) => ({ id, name }))}
       projectId={projectId}
-      liveChat={available !== null && codexChatOn(projects.length)}
+      liveChat={available !== null && codexChatOn()}
       theme={theme}
     />
   );

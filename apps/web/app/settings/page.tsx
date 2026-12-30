@@ -75,7 +75,7 @@ export default async function SettingsPage({
   const outcome = (await searchParams).codexPlan;
   // Unknown projects count as off: the chat page could not offer chat either.
   const scope = await pageProjects().catch(() => undefined);
-  const codexOption = pageProviderOptions(scope?.projects.length ?? 0).find(
+  const codexOption = pageProviderOptions().find(
     (option) => option.providerId === "codex-app-server",
   );
   const chatOn = scope !== undefined && codexOption?.selectable === true;

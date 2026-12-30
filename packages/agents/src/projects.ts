@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { schema, type Database } from "@founderos/database/connection";
-import { and, asc, count, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 
 /*
@@ -64,9 +64,8 @@ function toProject(row: typeof projects.$inferSelect): Project {
 }
 
 /**
- * Serializes, per workspace, creating a project with creating and claiming a
- * live turn. Hold it to the end of the transaction that relies on the number of
- * projects or of active live runs.
+ * Serializes, per workspace, creating a project with claiming live turns. Hold
+ * it to the end of the transaction that relies on which live runs are active.
  */
 export async function lockWorkspace(
   tx: Pick<Database, "select">,
@@ -81,20 +80,31 @@ export async function lockWorkspace(
 }
 
 /**
- * A second barrier beside the provider's read rules, so that a live provider
- * cannot read across projects. It is refused while the workspace has more than one open project.
+ * The name of a project of the workspace, other than `exceptProjectId`, with a
+ * live run that is running or awaiting approval, or null. Live runs of two
+ * projects never overlap: a second barrier beside the provider's read rules.
  */
-export async function liveRunsBlocked(
+export async function projectWithLiveRun(
   source: Pick<Database, "select">,
   workspaceId: string,
-) {
-  const [row] = await source
-    .select({ total: count() })
-    .from(projects)
+  exceptProjectId?: string,
+): Promise<string | null> {
+  const [active] = await source
+    .select({ name: projects.name })
+    .from(runs)
+    .innerJoin(projects, eq(projects.id, runs.projectId))
     .where(
-      and(eq(projects.workspaceId, workspaceId), isNull(projects.archivedAt)),
-    );
-  return row!.total > 1;
+      and(
+        eq(projects.workspaceId, workspaceId),
+        exceptProjectId === undefined
+          ? undefined
+          : ne(projects.id, exceptProjectId),
+        ne(runs.providerId, "fixture"),
+        inArray(runs.state, ["running", "awaiting_approval"]),
+      ),
+    )
+    .limit(1);
+  return active?.name ?? null;
 }
 
 export function createProjectStore(db: Database) {
@@ -175,23 +185,12 @@ export function createProjectStore(db: Database) {
         const before = await repeated();
         if (before) return before;
         // A running live provider can read outside its folder.
-        const [active] = await tx
-          .select({ name: projects.name })
-          .from(runs)
-          .innerJoin(projects, eq(projects.id, runs.projectId))
-          .where(
-            and(
-              eq(projects.workspaceId, workspaceId),
-              ne(runs.providerId, "fixture"),
-              inArray(runs.state, ["running", "awaiting_approval"]),
-            ),
-          )
-          .limit(1);
-        if (active) {
+        const runningProject = await projectWithLiveRun(tx, workspaceId);
+        if (runningProject !== null) {
           return {
             status: "rejected",
             reason: "live_run_active",
-            runningProject: active.name,
+            runningProject,
           } as const;
         }
         const [created] = await tx
@@ -229,6 +228,14 @@ export function createProjectStore(db: Database) {
         .from(projects)
         .where(and(eq(projects.workspaceId, workspaceId), eq(projects.id, id)));
       return row ? toProject(row) : null;
+    },
+
+    /** The other project whose live run a live turn of this one waits for. */
+    async liveRunElsewhere(
+      workspaceId: string,
+      projectId: string,
+    ): Promise<string | null> {
+      return projectWithLiveRun(db, workspaceId, projectId);
     },
 
     /** Null when the workspace is not registered. */

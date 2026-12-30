@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import {
   mkdir,
   mkdtemp,
@@ -230,12 +231,13 @@ async function startTurn(
   branchId?: string,
   providerId?: ProviderId,
   historyMessageIds?: string[],
+  inProject = projectId,
 ) {
   let branch = branchId;
   if (!branch) {
     const created = await conversations.createConversation({
       title: "Supervisor test",
-      projectId,
+      projectId: inProject,
     });
     if (created.status !== "created") throw new Error(created.reason);
     branch = created.branch.id;
@@ -991,6 +993,236 @@ describe("run supervisor with the fixture provider", () => {
     } finally {
       await stopAll();
       await boss.updateQueue(runQueue, { retryLimit: 5 });
+    }
+  });
+
+  it("starts live turns that waited longer than their retries for another project, in order", async () => {
+    // Every wait then outlasts the retries.
+    await boss.updateQueue(runQueue, { retryLimit: 0 });
+    const second = await createProjectStore(db).createProject({
+      id: randomUUID(),
+      workspaceId: "00000000-0000-4000-8000-000000000001",
+      name: "Second",
+    });
+    if (second.status !== "created") throw new Error(second.status);
+    const live = createFixtureProvider({ scripts: scripts("thr_projects") });
+    let requeued = 0;
+    const { instance } = await supervisor("thr_unused", undefined, undefined, {
+      // The scripted provider stands in for the live one.
+      providers: new Map([["codex-app-server", live]]),
+      log: ({ event }) => {
+        if (event === "founderos_run_job_requeued") requeued += 1;
+      },
+    });
+    active.push(instance);
+    try {
+      const a = await startTurn("hang", undefined, "codex-app-server");
+      await runIn(["running"], a.runId);
+      const inSecond = (branchId?: string) =>
+        startTurn(
+          "reply",
+          branchId,
+          "codex-app-server",
+          undefined,
+          second.project.id,
+        );
+      const b = await inSecond();
+      const c = await inSecond(b.branchId);
+      await waitFor(
+        () => Promise.resolve(requeued >= 3 || undefined),
+        "the waiting job to run out of retries three times",
+      );
+      for (const { runId } of [b, c])
+        expect((await runs.get(runId))?.state).toBe("queued");
+      await runs.requestTermination(a.runId, "owner_cancel");
+      const [first, next, last] = [
+        await runIn(["cancelled", "interrupted"], a.runId),
+        await runIn(["succeeded"], b.runId),
+        await runIn(["succeeded"], c.runId),
+      ];
+      expect(Date.parse(next.startedAt!)).toBeGreaterThanOrEqual(
+        Date.parse(first.endedAt!),
+      );
+      expect(Date.parse(last.startedAt!)).toBeGreaterThanOrEqual(
+        Date.parse(next.endedAt!),
+      );
+    } finally {
+      await stopAll();
+      await boss.updateQueue(runQueue, { retryLimit: 5 });
+    }
+  });
+
+  it("keeps the job of a run refused at its claim, so the run starts by itself later", async () => {
+    let refusals = 0;
+    const { instance } = await supervisor(
+      "thr_refusing",
+      undefined,
+      undefined,
+      {
+        // This worker serves another workspace.
+        workspaceId: randomUUID(),
+        log: ({ event }) => {
+          if (event === "founderos_run_refused") refusals += 1;
+        },
+      },
+    );
+    active.push(instance);
+    try {
+      const first = await startTurn("reply");
+      await waitFor(
+        () => Promise.resolve(refusals > 0 || undefined),
+        "the run to be refused",
+      );
+      await stopAll();
+      expect((await runs.get(first.runId))?.state).toBe("queued");
+      const [job] = await boss.findJobs(runQueue, { id: first.runId });
+      expect(job?.state).toMatch(/^(retry|failed)$/);
+
+      const right = await supervisor("thr_accepting");
+      active.push(right.instance);
+      // No other message is sent to the branch.
+      await runIn(["succeeded"], first.runId);
+      // The next message then starts its own turn, not the old one.
+      const next = await startTurn("reply", first.branchId);
+      expect(await jobOutput(next.runId)).toMatchObject({ runId: next.runId });
+    } finally {
+      await stopAll();
+    }
+  });
+
+  describe("an old turn that an earlier version left without a job", () => {
+    /** Queued, with its job completed as refused, as that version left it. */
+    async function oldTurn() {
+      const old = await startTurn("reply");
+      const [job] = await boss.fetch(runQueue);
+      expect(job?.id).toBe(old.runId);
+      await boss.complete(runQueue, job!.id, { outcome: "rejected" });
+      return old;
+    }
+    async function staysQueued(old: { runId: string }) {
+      expect((await runs.get(old.runId))?.state).toBe("queued");
+      expect(await runs.requestTermination(old.runId, "owner_cancel")).toEqual({
+        status: "cancelled",
+      });
+    }
+
+    it("does not start through later messages, also when one is cancelled", async () => {
+      const old = await oldTurn();
+      const a = await startTurn("reply", old.branchId);
+      const b = await startTurn("reply", old.branchId);
+      await runs.requestTermination(a.runId, "owner_cancel");
+      const { instance } = await supervisor("thr_old_turn");
+      active.push(instance);
+      try {
+        // The job of the cancelled turn starts the turn after it.
+        expect(await jobOutput(a.runId)).toMatchObject({
+          outcome: "completed",
+          runId: b.runId,
+        });
+        expect(await jobOutput(b.runId)).toMatchObject({
+          outcome: "duplicate",
+        });
+        await staysQueued(old);
+      } finally {
+        await stopAll();
+      }
+    });
+
+    it("does not start when its job was used up by an even older turn", async () => {
+      // That version refused the first turn, and the second turn's job started it.
+      const first = await startTurn("reply");
+      const second = await startTurn("reply", first.branchId);
+      for (const output of [
+        { outcome: "rejected" },
+        { outcome: "completed", runId: first.runId },
+      ]) {
+        const [job] = await boss.fetch(runQueue);
+        await boss.complete(runQueue, job!.id, output);
+      }
+      await runs.requestTermination(first.runId, "owner_cancel");
+      const next = await startTurn("reply", first.branchId);
+      const { instance } = await supervisor("thr_old_chain");
+      active.push(instance);
+      try {
+        expect(await jobOutput(next.runId)).toMatchObject({
+          outcome: "completed",
+          runId: next.runId,
+        });
+        await staysQueued(second);
+      } finally {
+        await stopAll();
+      }
+    });
+
+    it("does not start when the job of a later turn is delivered again", async () => {
+      const old = await oldTurn();
+      const next = await startTurn("reply", old.branchId);
+      // As after a worker that was killed during the turn.
+      const [job] = await boss.fetch(runQueue);
+      expect(job?.id).toBe(next.runId);
+      expect(
+        await runs.claim(
+          next.runId,
+          "worker:gone",
+          1,
+          "00000000-0000-4000-8000-000000000001",
+          [old.runId],
+        ),
+      ).toMatchObject({ status: "claimed", run: { id: next.runId } });
+      await boss.fail(runQueue, job!.id, { code: "synthetic_failure" });
+      const { instance } = await supervisor("thr_old_redelivery");
+      active.push(instance);
+      try {
+        expect(await jobOutput(next.runId)).toMatchObject({
+          outcome: "duplicate",
+        });
+        expect((await runs.get(next.runId))?.state).toBe("interrupted");
+        await staysQueued(old);
+      } finally {
+        await stopAll();
+      }
+    });
+  });
+
+  it("records a stop before the provider started a process as cancelled", async () => {
+    let asked = false;
+    let stopRequested = false;
+    const { instance } = await supervisor("thr_waiting", (provider) => ({
+      ...provider,
+      execute: async (request) => {
+        asked = true;
+        while (!stopRequested) await delay(20);
+        return {
+          status: "rejected",
+          identity: { runId: request.runId },
+          error: {
+            code: "policy_blocked",
+            message: "Stopped.",
+            retryable: false,
+            providerCode: null,
+            retryAfter: null,
+          },
+          noProcess: true,
+        };
+      },
+      cancel: (identity) => {
+        stopRequested = true;
+        return Promise.resolve({ status: "requested", identity });
+      },
+    }));
+    active.push(instance);
+    try {
+      const { runId } = await startTurn("reply");
+      await waitFor(
+        () => Promise.resolve(asked || undefined),
+        "the provider to be asked",
+      );
+      await runs.requestTermination(runId, "owner_cancel");
+      expect(
+        await runIn(["cancelled", "failed", "interrupted"], runId),
+      ).toMatchObject({ state: "cancelled", sideEffects: "none" });
+    } finally {
+      await stopAll();
     }
   });
 

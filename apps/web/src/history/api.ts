@@ -14,13 +14,13 @@ import type { LocalWebConfig, OwnerStore } from "@founderos/security";
 import { realpath } from "node:fs/promises";
 import { dirname } from "node:path";
 import { z } from "zod";
-import { liveIsolationMessage } from "../chat/refusals";
 import { createRouteGuard, failure, json } from "../route-guard";
 import {
   browserApproval,
   browserRun,
   browserRunContext,
   createEventProjector,
+  waitsForProject,
   type Redact,
 } from "../chat/projection";
 import { requestedProject } from "../project-scope";
@@ -48,7 +48,7 @@ export type HistoryApiOptions = {
   readonly approvals: () => Pick<ApprovalStore, "get" | "listForRun">;
   readonly projects: () => Pick<
     ProjectStore,
-    "getProject" | "getInitialProject" | "listProjects"
+    "getProject" | "getInitialProject" | "liveRunElsewhere"
   >;
   readonly context: () => Pick<ContextStore, "forRuns">;
   readonly conversations: () => Pick<
@@ -179,9 +179,9 @@ export function createHistoryApi(options: HistoryApiOptions) {
         if (found instanceof Response) return found;
         const { current, run } = found;
         const approvals = await options.approvals().listForRun(run.id);
-        const projects = await options
+        const liveElsewhere = await options
           .projects()
-          .listProjects(current.workspace.id);
+          .liveRunElsewhere(current.workspace.id, current.projectId);
         const conversationTitle = run.conversationId
           ? await options.history().conversationTitle(run.conversationId)
           : null;
@@ -194,13 +194,7 @@ export function createHistoryApi(options: HistoryApiOptions) {
             policyVersionId: run.policyVersionId,
             context: await contextOf(current, run),
             conversationTitle: title(conversationTitle),
-            blockedReason:
-              run.state === "queued" &&
-              run.providerId !== "fixture" &&
-              projects.filter((project) => project.archivedAt === null).length >
-                1
-                ? liveIsolationMessage
-                : null,
+            waitsForProject: waitsForProject(run, liveElsewhere, redact),
           },
           approvals: approvals.map((approval) =>
             browserApproval(approval, redact),

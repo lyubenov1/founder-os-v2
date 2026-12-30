@@ -8,7 +8,6 @@ import {
 import type { BuildManifest, ContextRejection } from "./context.js";
 import { sameDocuments, type ContextManifest } from "./context-plan.js";
 import { inProject } from "./project-scope.js";
-import { liveRunsBlocked, lockWorkspace } from "./projects.js";
 import { and, asc, desc, eq, gt, isNull, lte, max, sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -158,7 +157,6 @@ export type ConversationRejection =
   /** A selected message is not a completed message of this branch, or is too large. */
   | "invalid_history"
   | "history_too_large"
-  | "live_isolation_unverified"
   /** The ID already started a turn with other choices. */
   | "already_started"
   | ContextRejection;
@@ -359,16 +357,6 @@ export function createConversationStore(db: Database) {
       return { status: "rejected", reason: "not_found" } as const;
     if (!scope || run.execution.workspaceId.toLowerCase() !== scope.workspaceId)
       return { status: "rejected", reason: "scope_conflict" } as const;
-    if (
-      run.providerId !== "fixture" &&
-      (await lockWorkspace(tx, scope.workspaceId)) &&
-      (await liveRunsBlocked(tx, scope.workspaceId))
-    ) {
-      return {
-        status: "rejected",
-        reason: "live_isolation_unverified",
-      } as const;
-    }
     if (history.length > 0) {
       const selected = ((await transcriptRows(tx, branch.id)) ?? []).filter(
         (message) =>

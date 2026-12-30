@@ -22,7 +22,7 @@ export type ChatMessage = ReturnType<typeof browserMessage>;
 export type ChatRun = ReturnType<typeof browserRun> & {
   context?: ReturnType<typeof browserRunContext>;
   session?: "new" | "resumed" | null;
-  blockedReason?: string | null;
+  waitsForProject?: string | null;
 };
 export type ChatApproval = ReturnType<typeof browserApproval>;
 export type RunState = ChatRun["state"];
@@ -320,8 +320,8 @@ export function usageSummary(usage: Usage | null) {
   return { tokens, cost };
 }
 
-export const blockedRunText = (reason: string) =>
-  `This run will not start. ${reason} You can stop it.`;
+export const waitingRunText = (project: string) =>
+  `Waiting for the live reply in the project "${project}" to end. This run starts by itself when no other project has a live run. You can stop it.`;
 
 export const runStateLabels: Record<RunState, string> = {
   queued: "Queued",

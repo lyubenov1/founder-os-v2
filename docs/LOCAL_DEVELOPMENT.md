@@ -114,7 +114,7 @@ This is off by default, and nothing is installed or chosen for you. To use a loc
 
 ## ChatGPT plan connection
 
-**Connecting a plan does not turn on chat by itself.** Live chat also needs `FOUNDEROS_CHAT_LIVE_PROVIDERS=1`, which the web app checks when you send a message, and exactly one open project. It runs only with the tested Codex version and platform, and only with this plan connection. What was tested, and the limits you accept by turning it on, are in [provider compatibility](PROVIDER_COMPATIBILITY.md#read-isolation).
+**Connecting a plan does not turn on chat by itself.** Live chat also needs `FOUNDEROS_CHAT_LIVE_PROVIDERS=1`, which the web app checks when you send a message. With several projects, live chat runs in one at a time and a turn in another project waits. It runs only with the tested Codex version and platform, and only with this plan connection. What was tested, and the limits you accept by turning it on, are in [provider compatibility](PROVIDER_COMPATIBILITY.md#read-isolation).
 
 OpenAI documents this sign-in for open-source apps and personal projects that run locally. FounderOS is not open source; use it only for your own local installation.
 

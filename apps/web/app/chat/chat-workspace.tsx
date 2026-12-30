@@ -359,7 +359,7 @@ export function ChatWorkspace({
       .map((message) => runsByMessage.get(message.id))
       .filter((run): run is ChatRun => run !== undefined)
       .at(-1) ?? null;
-  // A queued live run can be refused while this tab is open, so ask again.
+  // What a queued live run waits for can change while this tab is open.
   const waitingLive =
     activeRun?.state === "queued" && activeRun.providerId !== "fixture";
   useEffect(() => {

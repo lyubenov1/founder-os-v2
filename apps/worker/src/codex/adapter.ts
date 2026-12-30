@@ -65,6 +65,7 @@ import {
   endLeftoverTrees,
   processTreeDir,
 } from "./process-tree.js";
+import { RUN_LEASE_MS } from "../lease.js";
 import { RpcError, RpcTimeoutError, type RpcId } from "./rpc.js";
 
 type Config = CodexProcessConfig & {
@@ -92,6 +93,9 @@ type Pending = {
 };
 type Run = {
   identity: RunIdentity;
+  projectId: string;
+  /** Aborted once its process is being ended, or may no longer start. */
+  signal: AbortSignal;
   cancel: () => Promise<boolean>;
   respond: AgentProvider["respondToApproval"];
 };
@@ -690,6 +694,8 @@ export function createCodexAdapter(config: Config): AgentProvider {
     });
     const run: Run = {
       identity,
+      projectId: request.projectId,
+      signal: processSignal,
       async cancel() {
         cancellationRequested = true;
         if (!turnSent) {
@@ -1209,6 +1215,28 @@ export function createCodexAdapter(config: Config): AgentProvider {
       }
       runCredentialKey = planMode ? spawn.credentialKey : null;
       denyCommands = planMode;
+      // The end of a run can be stored before its process is told to stop. A
+      // run of another project then still counts as live here, and is waited
+      // for: a lost run is stopped within its lease. Once a run is aborted,
+      // its process counts as an ending tree, for which the next step waits.
+      const waitUntil = Date.now() + RUN_LEASE_MS;
+      while (
+        !processSignal.aborted &&
+        [...active.values()].some(
+          (one) => one.projectId !== request.projectId && !one.signal.aborted,
+        )
+      ) {
+        if (Date.now() >= waitUntil) {
+          cleanup();
+          return reject(
+            error(
+              "policy_blocked",
+              "A Codex run of another project has not stopped yet, so no Codex process was started. Try again.",
+            ),
+          );
+        }
+        await delay(50);
+      }
       // No run may rely on an earlier run's processes having ended until
       // they are proven gone.
       try {
@@ -1222,6 +1250,12 @@ export function createCodexAdapter(config: Config): AgentProvider {
               ? cause.message
               : "The processes of earlier Codex runs could not be checked, so no Codex process was started. Try again; if this persists, restart the worker.",
           ),
+        );
+      }
+      if (processSignal.aborted) {
+        cleanup();
+        return reject(
+          error("invalid_request", "The Codex run was stopped before launch."),
         );
       }
       const readProfile = `founderos-read-${randomUUID()}`;

@@ -35,7 +35,11 @@ A **workspace** is one Markdown root. A **project** is a scope inside it, with i
 - A conversation and its runs get their project once, and it cannot be changed. The app does not show records that have none.
 - The database refuses to start a run without a project, or one whose request names another workspace. The check is in the database so that an older worker using the upgraded database cannot bypass it.
 
-Live providers have a further limit, because one project's run could read another's files. A live turn is refused, when created and when claimed, while the workspace has more than one open project, and no project can be created while a live run is active. This narrows the exposure but guarantees nothing: a finished run does not prove that the provider process, or a command it started, has exited. It is a second barrier beside [read isolation](PROVIDER_COMPATIBILITY.md#read-isolation).
+Live runs of two projects never overlap. The check is made when a turn is claimed, under a lock on the workspace: while a live run of another project is running or awaiting approval, the turn stays queued and its job is retried, however long that takes. The page names the project it waits for, and the turn can be stopped. No project can be created while a live run is active. Runs of one project, and the test provider, are not held back.
+
+- A waiting turn starts when no other project has a live run; it looks again about every five seconds. Turns of one branch start in order. Between projects there is no order: a new turn in the busy project can start before one that waits in another, so steady use of one project can hold back the others.
+- The end of a run can be stored before its processes are gone. The next Codex start waits for them, or is refused; the [limits](PROVIDER_COMPATIBILITY.md#read-isolation) say which processes it cannot see.
+- This separates runs in time only. The files of every open project stay on the disk while a run of one of them works, and [read isolation](PROVIDER_COMPATIBILITY.md#read-isolation) is the only barrier that keeps the run from reading them. It does not cover a hard link placed in a run's folder, which reads the file it shares.
 
 ## Documents
 
@@ -155,6 +159,7 @@ Limit: one web process is assumed. With two, a rejection in one could cross a wr
 
 - The server builds every run. The browser sends only the message, the provider, an optional model and the context choices; for an analysis the server builds the message too.
 - One run per branch is active at a time; queued turns run in order. Closing the browser or restarting the web app does not cancel work.
+- A turn that cannot start yet keeps its job, also when its claim is refused because the run's project cannot be verified for this worker's workspace, so it starts by itself once it can. A queued turn that an earlier version left without a job never starts, also not through a later message of its branch; it stays queued until the owner stops it. The same happens to a queued turn whose job the queue has deleted, which it does when no worker runs for one to two weeks.
 - A claimed run is never executed again. The worker holds a 15 second lease; when it lapses, the run becomes `interrupted` with side effects `unknown`.
 - Each Codex turn starts a new App Server process. The stored thread ID carries the session, and is reused only from the turn right before, when no native turn can still be open and billing, model, scope, sandbox, tools and policy are unchanged. No native turn is open when the provider confirmed the end of the turn, or when the worker recorded that it started no provider process for it, for example because the plan was signed out. A turn cancelled while it was queued is passed over. Any other end is unknown and starts a new session.
 - A stop recorded before the provider starts ends the run without starting it, and no document is recorded as sent. Documents can be recorded as sent although nothing was, if a stop arrives during the final check or the provider refuses to start.

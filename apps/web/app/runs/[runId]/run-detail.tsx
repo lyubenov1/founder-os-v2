@@ -7,13 +7,13 @@ import type { BrowserEvent } from "../../../src/chat/projection";
 import {
   activityText,
   approvalOutcomeText,
-  blockedRunText,
   interruptCauseText,
   isTerminal,
   openApprovals,
   runStateLabels,
   sideEffectsText,
   usageSummary,
+  waitingRunText,
   type ChatApproval,
   type ChatRun,
 } from "../../../src/chat/view";
@@ -248,8 +248,8 @@ function RunView({
       <p className="form-message" role="status">
         {stopMessage || stale}
       </p>
-      {run.state === "queued" && run.blockedReason && (
-        <p>{blockedRunText(run.blockedReason)}</p>
+      {run.state === "queued" && run.waitsForProject && (
+        <p>{waitingRunText(run.waitsForProject)}</p>
       )}
 
       <dl className="history-facts panel">

@@ -194,33 +194,139 @@ describe("native sessions and history", () => {
   });
 });
 
-describe("live providers with several projects", () => {
-  it("are refused at turn creation and again at claim", async () => {
-    const one = await workspace();
-    const { branch } = await conversation(one.projectId);
-    const queued = await started(one.id, branch.id, {
-      providerId: "codex-app-server",
-    });
-    await projects.createProject({
-      id: randomUUID(),
-      workspaceId: one.id,
-      name: "Second",
-    });
-    expect(
-      await runs.claim(queued.runId, "worker:test", 60_000, one.id),
-    ).toEqual({
-      status: "refused",
-      reason: "live_isolation_unverified",
-    });
-    expect(
-      await turn(one.id, branch.id, { providerId: "codex-app-server" }),
-    ).toEqual({ status: "rejected", reason: "live_isolation_unverified" });
-    const separate = await conversation(one.projectId);
-    const fixture = await started(one.id, separate.branch.id);
-    expect(
-      (await runs.claim(fixture.runId, "worker:test", 60_000, one.id)).status,
-    ).toBe("claimed");
+/** Ends a run in the database, as a failed one. */
+const endRun = (runId: string) =>
+  pool.query(
+    "UPDATE runs SET state = 'failed', ended_at = now(), owner_id = NULL, lease_expires_at = NULL, side_effects = 'none', error = '{}' WHERE id = $1",
+    [runId],
+  );
+
+/** A second open project in the workspace. */
+async function secondProject(workspaceId: string) {
+  const created = await projects.createProject({
+    id: randomUUID(),
+    workspaceId,
+    name: "Second",
   });
+  if (created.status !== "created") throw new Error(created.status);
+  return created.project.id;
+}
+
+const live = { providerId: "codex-app-server" } as const;
+
+/**
+ * Holds the workspace row while both operations queue for it, so they run in
+ * the order given. An operation that takes no lock never queues.
+ */
+async function inOrder<A, B>(
+  workspaceId: string,
+  first: () => Promise<A>,
+  second: () => Promise<B>,
+): Promise<[A, B]> {
+  const holder = await pool.connect();
+  const queued = async (count: number) => {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      const { rows } = await pool.query<{ waiting: number }>(
+        "SELECT count(*)::int AS waiting FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+      );
+      if (rows[0]!.waiting >= count) return;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new Error("The operation did not wait for the workspace lock");
+  };
+  try {
+    await holder.query("BEGIN");
+    await holder.query(
+      "SELECT id FROM workspaces WHERE id = $1 FOR NO KEY UPDATE",
+      [workspaceId],
+    );
+    const a = first();
+    await queued(1);
+    const b = second();
+    await queued(2);
+    await holder.query("COMMIT");
+    return await Promise.all([a, b]);
+  } finally {
+    await holder.query("ROLLBACK");
+    holder.release();
+  }
+}
+
+describe("live providers with several projects", () => {
+  async function twoLiveTurns() {
+    const one = await workspace();
+    const second = await secondProject(one.id);
+    const a = await conversation(one.projectId);
+    const b = await conversation(second);
+    return {
+      ...one,
+      second,
+      a: await started(one.id, a.branch.id, live),
+      b: await started(one.id, b.branch.id, live),
+    };
+  }
+  const claim = (workspaceId: string, runId: string) =>
+    runs.claim(runId, "worker:test", 60_000, workspaceId);
+
+  it.each(["running", "awaiting_approval"])(
+    "makes a live turn wait while another project's live run is %s",
+    async (state) => {
+      const { id, projectId, second, a, b } = await twoLiveTurns();
+      expect((await claim(id, a.runId)).status).toBe("claimed");
+      await pool.query("UPDATE runs SET state = $1 WHERE id = $2", [
+        state,
+        a.runId,
+      ]);
+      expect(await claim(id, b.runId)).toEqual({ status: "busy" });
+      expect((await runs.get(b.runId))?.state).toBe("queued");
+      expect(await projects.liveRunElsewhere(id, second)).toBe(
+        "Default project",
+      );
+      expect(await projects.liveRunElsewhere(id, projectId)).toBeNull();
+      // Neither the own project nor the test provider waits.
+      const own = await conversation(projectId);
+      const beside = await started(id, own.branch.id, live);
+      expect((await claim(id, beside.runId)).status).toBe("claimed");
+      const separate = await conversation(second);
+      const fixture = await started(id, separate.branch.id);
+      expect((await claim(id, fixture.runId)).status).toBe("claimed");
+
+      await endRun(a.runId);
+      expect(await claim(id, b.runId)).toEqual({ status: "busy" });
+      await endRun(beside.runId);
+      // The other project's fixture run holds nothing back.
+      expect((await claim(id, b.runId)).status).toBe("claimed");
+    },
+  );
+
+  it("lets a waiting turn be cancelled", async () => {
+    const { id, second, a, b } = await twoLiveTurns();
+    await claim(id, a.runId);
+    expect(await claim(id, b.runId)).toEqual({ status: "busy" });
+    expect(
+      await runs.requestTermination(b.runId, "owner_cancel", second),
+    ).toEqual({ status: "cancelled" });
+    await endRun(a.runId);
+    expect(await claim(id, b.runId)).toEqual({
+      status: "not_queued",
+      state: "cancelled",
+    });
+  });
+
+  it.each(["a", "b"] as const)(
+    "starts one of two racing claims, when %s comes first",
+    async (winner) => {
+      const turns = await twoLiveTurns();
+      const loser = winner === "a" ? "b" : "a";
+      const [first, second] = await inOrder(
+        turns.id,
+        () => claim(turns.id, turns[winner].runId),
+        () => claim(turns.id, turns[loser].runId),
+      );
+      expect(first.status).toBe("claimed");
+      expect(second).toEqual({ status: "busy" });
+    },
+  );
 });
 
 describe("the turn right before", () => {
@@ -306,10 +412,7 @@ describe("a new project and live runs", () => {
           name: initial!.name,
         }),
       ).toMatchObject({ status: "existing" });
-      await pool.query(
-        "UPDATE runs SET state = 'failed', ended_at = now(), owner_id = NULL, lease_expires_at = NULL, side_effects = 'none', error = '{}' WHERE id = $1",
-        [live.runId],
-      );
+      await endRun(live.runId);
       expect(await create(live.id)).toMatchObject({ status: "created" });
     },
   );
@@ -321,44 +424,6 @@ describe("a new project and live runs", () => {
     await claim({ id: one.id, runId });
     expect(await create(one.id)).toMatchObject({ status: "created" });
   });
-
-  /**
-   * Holds the workspace row while both operations queue for it, so they run in
-   * the order given. An operation that takes no lock never queues.
-   */
-  async function inOrder<A, B>(
-    workspaceId: string,
-    first: () => Promise<A>,
-    second: () => Promise<B>,
-  ): Promise<[A, B]> {
-    const holder = await pool.connect();
-    const queued = async (count: number) => {
-      for (let attempt = 0; attempt < 100; attempt += 1) {
-        const { rows } = await pool.query<{ waiting: number }>(
-          "SELECT count(*)::int AS waiting FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
-        );
-        if (rows[0]!.waiting >= count) return;
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
-      throw new Error("The operation did not wait for the workspace lock");
-    };
-    try {
-      await holder.query("BEGIN");
-      await holder.query(
-        "SELECT id FROM workspaces WHERE id = $1 FOR NO KEY UPDATE",
-        [workspaceId],
-      );
-      const a = first();
-      await queued(1);
-      const b = second();
-      await queued(2);
-      await holder.query("COMMIT");
-      return await Promise.all([a, b]);
-    } finally {
-      await holder.query("ROLLBACK");
-      holder.release();
-    }
-  }
 
   it("loses against a claim that came first", async () => {
     const live = await liveTurn();
@@ -374,7 +439,7 @@ describe("a new project and live runs", () => {
     });
   });
 
-  it("makes a claim that came second refuse", async () => {
+  it("does not hold back a claim that came second", async () => {
     const live = await liveTurn();
     const [created, claimed] = await inOrder(
       live.id,
@@ -382,23 +447,6 @@ describe("a new project and live runs", () => {
       () => claim(live),
     );
     expect(created.status).toBe("created");
-    expect(claimed).toEqual({
-      status: "refused",
-      reason: "live_isolation_unverified",
-    });
-  });
-
-  it("makes a live turn created second refuse", async () => {
-    const one = await workspace();
-    const { branch } = await conversation(one.projectId);
-    const [, sent] = await inOrder(
-      one.id,
-      () => create(one.id),
-      () => turn(one.id, branch.id, { providerId: "codex-app-server" }),
-    );
-    expect(sent).toEqual({
-      status: "rejected",
-      reason: "live_isolation_unverified",
-    });
+    expect(claimed.status).toBe("claimed");
   });
 });

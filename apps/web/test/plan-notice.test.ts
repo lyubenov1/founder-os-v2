@@ -1,8 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PlanPrivacyNotice } from "../app/settings/plan-privacy-notice";
-import { codexChatOn, pageProviderOptions } from "../src/chat/page-providers";
+import { codexChatOn } from "../src/chat/page-providers";
 
 const notice = (chatOn: boolean) =>
   renderToStaticMarkup(createElement(PlanPrivacyNotice, { chatOn }));
@@ -21,16 +21,11 @@ describe("the plan privacy notice", () => {
     }
   });
 
-  it("follows the chat page, which needs the opt-in and a single project", () => {
+  it("follows the chat page, which needs the opt-in", () => {
     // The opt-in is not set here.
-    expect(codexChatOn(1)).toBe(false);
-    const selectable = (projects: number, liveProvidersEnabled: boolean) =>
-      pageProviderOptions(projects, {
-        fixtureEnabled: true,
-        liveProvidersEnabled,
-      }).find((option) => option.providerId === "codex-app-server")?.selectable;
-    expect(selectable(1, true)).toBe(true);
-    expect(selectable(1, false)).toBe(false);
-    expect(selectable(2, true)).toBe(false);
+    expect(codexChatOn()).toBe(false);
+    vi.stubEnv("FOUNDEROS_CHAT_LIVE_PROVIDERS", "1");
+    expect(codexChatOn()).toBe(true);
+    vi.unstubAllEnvs();
   });
 });

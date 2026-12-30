@@ -48,6 +48,12 @@ const RUN_JOB_EXPIRY_SECONDS = 24 * 60 * 60;
 /** pg-boss fails an active job whose worker stops sending heartbeats for this long. */
 const RUN_JOB_HEARTBEAT_SECONDS = 10;
 
+/**
+ * A turn that waits for another project looks again at least this often. Once
+ * its retries are used up, every reconcile sends it again.
+ */
+const RUN_RETRY_MAX_SECONDS = 5;
+
 const runJobSchema = z.strictObject({ runId: z.uuid() });
 
 export async function ensureRunQueue(boss: PgBoss) {
@@ -59,9 +65,14 @@ export async function ensureRunQueue(boss: PgBoss) {
     retryLimit: 5,
     retryDelay: 1,
     retryBackoff: true,
-    retryDelayMax: 30,
+    retryDelayMax: RUN_RETRY_MAX_SECONDS,
     expireInSeconds: RUN_JOB_EXPIRY_SECONDS,
     heartbeatSeconds: RUN_JOB_HEARTBEAT_SECONDS,
+  });
+  // An existing queue keeps the options it was created with.
+  await boss.updateQueue(runQueue, {
+    retryBackoff: true,
+    retryDelayMax: RUN_RETRY_MAX_SECONDS,
   });
 }
 
@@ -203,6 +214,40 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
 
   function logFailure(event: string, error: unknown, runId?: string) {
     log({ event, ...(runId && { runId }), detail: causeCode(error) });
+  }
+
+  /**
+   * Whether a job is left to start this queued turn. Jobs of a branch can be
+   * delivered out of order: a completed job that started another turn leaves
+   * its own turn to that turn's job, and so on.
+   */
+  async function hasJob(turnId: string): Promise<boolean> {
+    const seen = new Set<string>();
+    for (let id = turnId; !seen.has(id);) {
+      seen.add(id);
+      const [job] = await boss.findJobs(runQueue, { id });
+      if (!job) return false;
+      if (job.state !== "completed") return true;
+      const output = job.output as Partial<RunJobOutput> | null;
+      if (output?.outcome !== "completed" || !output.runId) return false;
+      id = output.runId;
+    }
+    return false;
+  }
+
+  /**
+   * Queued turns of the branch that no job is left to start. An earlier
+   * version completed the job of a turn it refused, and the owner no longer
+   * expects that turn to run, so no other job may start it.
+   */
+  async function turnsWithoutJob(jobRunId: string): Promise<string[]> {
+    const run = await store.get(jobRunId);
+    if (!run?.branchId) return [];
+    const without: string[] = [];
+    for (const turn of await store.listForBranch(run.branchId))
+      if (turn.state === "queued" && !(await hasJob(turn.id)))
+        without.push(turn.id);
+    return without;
   }
 
   /** Whether the branch of the job's run still has a turn waiting to start. */
@@ -477,6 +522,10 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
       return;
     }
     if (started.status !== "started") {
+      if (started.status === "rejected" && started.noProcess && run.stopping) {
+        await finishUnstarted(run, run.stopping);
+        return;
+      }
       await finish(
         run,
         {
@@ -776,11 +825,19 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
   async function handle(jobRunId: string): Promise<RunJobOutput> {
     // Leave the job for the next worker rather than start a run that would be stopped at once.
     if (stopping) throw new Error("run_worker_stopping");
-    let claim = await store.claim(jobRunId, ownerId, leaseMs, workspaceId);
+    const claimNext = async () =>
+      store.claim(
+        jobRunId,
+        ownerId,
+        leaseMs,
+        workspaceId,
+        await turnsWithoutJob(jobRunId),
+      );
+    let claim = await claimNext();
     if (claim.status === "busy") {
-      // The branch's active turn may be abandoned; settle it and try once more.
+      // The run it waits for may be abandoned; settle it and try once more.
       await reconcile();
-      claim = await store.claim(jobRunId, ownerId, leaseMs, workspaceId);
+      claim = await claimNext();
       if (claim.status === "busy") throw new Error("run_thread_busy");
     }
     switch (claim.status) {
@@ -801,13 +858,14 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
         });
         return { outcome: "duplicate", runId: jobRunId, state: claim.state };
       case "refused":
-        // The run stays queued for the owner to cancel; retrying cannot help.
+        // The run stays queued and so does its job. A completed job would leave
+        // the run waiting until the branch's next job started it.
         log({
           event: "founderos_run_refused",
           runId: jobRunId,
           detail: claim.reason,
         });
-        return { outcome: "rejected", code: claim.reason, runId: jobRunId };
+        throw new Error("run_refused");
     }
 
     // The branch's earliest queued turn, which may not be the job's own run.
@@ -909,6 +967,7 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
         const expected =
           error instanceof Error &&
           (error.message === "run_thread_busy" ||
+            error.message === "run_refused" ||
             error.message === "run_worker_stopping");
         log({
           event: "founderos_run_job_failed",

@@ -35,12 +35,9 @@ import {
   browserRun,
   type Redact,
   browserRunContext,
+  waitsForProject,
 } from "./projection";
-import {
-  conversationRefusal,
-  liveIsolationMessage,
-  turnRefusal,
-} from "./refusals";
+import { conversationRefusal } from "./refusals";
 import { chatRunSpec, chooseProvider } from "./run-spec";
 import { sessionAfter, sessionChoice } from "./session";
 
@@ -373,16 +370,14 @@ export function createChatApi(options: ChatApiOptions) {
         )
           .flat()
           .filter((approval) => approval.state === "pending");
-        const projects = await options
+        const liveElsewhere = await options
           .projects()
-          .listProjects(current.workspace.id);
+          .liveRunElsewhere(current.workspace.id, current.scope);
         const contexts = await options.context().forRuns(
           current.workspace.id,
           current.scope,
           runs.map((run) => run.id),
         );
-        const liveBlocked =
-          projects.filter((project) => project.archivedAt === null).length > 1;
         const sessions = sessionChoices(runs, messages ?? []);
         return json(200, {
           branch: browserBranch(branch),
@@ -393,12 +388,7 @@ export function createChatApi(options: ChatApiOptions) {
             ...browserRun(run, redact),
             context: browserRunContext(contexts.get(run.id), redact),
             session: sessions.get(run.id) ?? null,
-            blockedReason:
-              liveBlocked &&
-              run.state === "queued" &&
-              run.providerId !== "fixture"
-                ? liveIsolationMessage
-                : null,
+            waitsForProject: waitsForProject(run, liveElsewhere, redact),
           })),
           pendingApprovals: approvals.map((approval) =>
             browserApproval(approval, redact),
@@ -502,7 +492,8 @@ export function createChatApi(options: ChatApiOptions) {
             .context()
             .selection(input.context ?? { add: [], leaveOut: [] }),
         );
-        if (started.status !== "started") return turnRefusal(started.reason);
+        if (started.status !== "started")
+          return conversationRefusal(started.reason);
         return json(202, {
           runId: started.runId,
           userMessage: browserMessage(started.userMessage, redact),

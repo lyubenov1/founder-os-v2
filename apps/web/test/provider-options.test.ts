@@ -34,10 +34,8 @@ describe("the ChatGPT plan label", () => {
   it("turns the notice's live chat on only where the chat page would", () => {
     const declaration = providerDeclarations[0];
     choice.value = { status: "usable", declaration, billingMode: "plan" };
-    expect(codexChatOn(1)).toBe(true);
-    // More than one project keeps live chat off on the chat page.
-    expect(codexChatOn(2)).toBe(false);
+    expect(codexChatOn()).toBe(true);
     choice.value = { status: "unavailable", reason: "Off." };
-    expect(codexChatOn(1)).toBe(false);
+    expect(codexChatOn()).toBe(false);
   });
 });

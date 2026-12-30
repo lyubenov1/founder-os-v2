@@ -88,6 +88,7 @@ beforeAll(async () => {
     enqueue: () => Promise.resolve(runEnqueuer(boss)),
     workspace: () => Promise.resolve(workspace),
     fixtureEnabled: true,
+    liveProvidersEnabled: true,
     redact: createRedactor([]),
   });
   history = createHistoryApi({
@@ -543,5 +544,71 @@ describe("run and approval history", () => {
       cookie.split("=")[1]!,
     ])
       expect(text).not.toContain(hidden);
+  });
+});
+
+describe("live turns of two projects", () => {
+  it("accepts both, names the project the second waits for, and cancels it", async () => {
+    const store = createConversationStore(db);
+    const send = async (project: string) => {
+      const made = await store.createConversation({
+        title: "Live",
+        projectId: project,
+      });
+      if (made.status !== "created") throw new Error(made.reason);
+      const branchId = made.branch.id;
+      const response = await api.startTurn(
+        request(
+          `/api/branches/${branchId}/turns`,
+          { content: "Hello", providerId: "codex-app-server" },
+          project,
+        ),
+        params({ branchId }),
+      );
+      // No worker runs, so nothing reaches a provider.
+      expect(response.status).toBe(202);
+      const { runId } = (await response.json()) as { runId: string };
+      return { branchId, runId };
+    };
+    const shown = async (
+      project: string,
+      { branchId, runId }: { branchId: string; runId: string },
+    ) => {
+      const branch = (await (
+        await api.getBranch(
+          read(`/api/branches/${branchId}`, project),
+          params({ branchId }),
+        )
+      ).json()) as { runs: { waitsForProject: string | null }[] };
+      const detail = (await (
+        await history.getRun(
+          read(`/api/history/runs/${runId}`, project),
+          params({ runId }),
+        )
+      ).json()) as { run: { waitsForProject: string | null } };
+      return [branch.runs[0]!.waitsForProject, detail.run.waitsForProject];
+    };
+    const running = await send(first);
+    const waiting = await send(second);
+    expect(await shown(second, waiting)).toEqual([null, null]);
+
+    const runs = createRunStore(db);
+    const claim = (runId: string) =>
+      runs.claim(runId, "worker:test", 60_000, workspace.id);
+    expect((await claim(running.runId)).status).toBe("claimed");
+    expect(await claim(waiting.runId)).toEqual({ status: "busy" });
+    expect(await shown(second, waiting)).toEqual([
+      "Default project",
+      "Default project",
+    ]);
+    expect(await shown(first, running)).toEqual([null, null]);
+
+    const cancelled = await api.cancelRun(
+      request(`/api/runs/${waiting.runId}/cancel`, {}, second),
+      params({ runId: waiting.runId }),
+    );
+    expect(cancelled.status).toBeLessThan(300);
+    expect((await runs.get(waiting.runId))?.state).toBe("cancelled");
+    expect(await shown(second, waiting)).toEqual([null, null]);
   });
 });

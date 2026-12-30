@@ -26,6 +26,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  notInArray,
   or,
   sql,
 } from "drizzle-orm";
@@ -46,7 +47,7 @@ import {
   type Tx,
 } from "./conversations.js";
 import { inProject } from "./project-scope.js";
-import { liveRunsBlocked, lockWorkspace } from "./projects.js";
+import { lockWorkspace, projectWithLiveRun } from "./projects.js";
 import { constraintOf, sqlStateOf } from "./sql-state.js";
 
 /*
@@ -409,16 +410,16 @@ export type ClaimOutcome =
     }
   /** Another delivery already started or finished the run. */
   | { status: "not_queued"; state: RunState }
-  /** An earlier turn on the same branch has not finished; turns run in order. */
+  /**
+   * An earlier turn on the same branch has not finished, or a live run of
+   * another project has not: the turn waits, and its job is retried.
+   */
   | { status: "busy" }
   /**
    * The run has no project, or its project belongs to another workspace than the run
-   * names. It stays queued for the owner to cancel; retrying cannot help.
+   * names or this worker serves. It stays queued, and its job is kept.
    */
-  | {
-      status: "refused";
-      reason: "scope_conflict" | "live_isolation_unverified";
-    }
+  | { status: "refused"; reason: "scope_conflict" }
   | { status: "not_found" };
 
 export type AppendOutcome =
@@ -570,7 +571,7 @@ export async function nativeSessionRule(
 
 /**
  * The run before `position` on the branch, or the last one without it. A run
- * cancelled while it was queued was never claimed, so it is passed over.
+ * that never started is passed over, except, without a position, a queued one.
  */
 async function previousTurn(tx: Tx, branchId: string, position?: number) {
   const [previous] = await tx
@@ -581,7 +582,9 @@ async function previousTurn(tx: Tx, branchId: string, position?: number) {
       and(
         eq(runs.branchId, branchId),
         position === undefined ? undefined : lt(messages.position, position),
-        or(isNotNull(runs.startedAt), eq(runs.state, "queued")),
+        position === undefined
+          ? or(isNotNull(runs.startedAt), eq(runs.state, "queued"))
+          : isNotNull(runs.startedAt),
       ),
     )
     .orderBy(desc(messages.position))
@@ -908,7 +911,8 @@ export function createRunStore(db: Database) {
      * in never depends on which job the queue delivers first. Every turn has
      * one job, so every turn still starts once. A delivery that finds no
      * queued turn on the branch sees `not_queued` and must not execute
-     * anything; one that finds a turn still active sees `busy` and retries.
+     * anything; one that finds a turn still active, or a live run of another
+     * project, sees `busy` and retries.
      */
     async claim(
       runId: string,
@@ -916,6 +920,8 @@ export function createRunStore(db: Database) {
       leaseMs: number,
       /** The workspace the worker resolved from its own configuration. */
       workspaceId: string,
+      /** Queued runs without a job of their own: never started, only cancelled. */
+      withoutJob: readonly string[] = [],
     ): Promise<ClaimOutcome | RunRejected> {
       if (
         !uuidSchema.safeParse(runId).success ||
@@ -948,7 +954,13 @@ export function createRunStore(db: Database) {
             })
             .from(runs)
             .innerJoin(messages, eq(messages.id, runs.userMessageId))
-            .where(and(eq(runs.branchId, branchId), eq(runs.state, "queued")))
+            .where(
+              and(
+                eq(runs.branchId, branchId),
+                eq(runs.state, "queued"),
+                notInArray(runs.id, [...withoutJob]),
+              ),
+            )
             .orderBy(asc(messages.position))
             .limit(1)
             .for("update", { of: runs });
@@ -977,12 +989,13 @@ export function createRunStore(db: Database) {
           if (
             run.providerId !== "fixture" &&
             (await lockWorkspace(tx, project.workspaceId)) &&
-            (await liveRunsBlocked(tx, project.workspaceId))
+            (await projectWithLiveRun(
+              tx,
+              project.workspaceId,
+              run.projectId!,
+            )) !== null
           ) {
-            return {
-              status: "refused",
-              reason: "live_isolation_unverified",
-            } as const;
+            return { status: "busy" } as const;
           }
           const [active] = await tx
             .select({ id: runs.id })

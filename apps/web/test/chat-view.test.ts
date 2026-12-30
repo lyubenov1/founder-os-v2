@@ -14,9 +14,9 @@ import {
   openApprovals,
   titleFromMessage,
   usageSummary,
+  waitingRunText,
   type ChatConversation,
   type RunActivity,
-  blockedRunText,
   sessionForecastText,
 } from "../src/chat/view";
 
@@ -293,10 +293,11 @@ describe("runs that cannot start", () => {
   });
 });
 
-describe("a refused live run and a refused project", () => {
+describe("a waiting live run and a refused project", () => {
   it("says what happened and what to do", () => {
-    const text = blockedRunText("Live providers are off.");
-    expect(text).toContain("will not start. Live providers are off.");
+    const text = waitingRunText("Second");
+    expect(text).toContain('live reply in the project "Second" to end');
+    expect(text).toContain("starts by itself");
     // The button under the run is labelled Stop.
     expect(text).toContain("stop it");
     expect(

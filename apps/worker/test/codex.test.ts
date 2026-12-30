@@ -1751,3 +1751,130 @@ it.each([
   },
   15_000,
 );
+
+/** A live run of one project, and the start of a run of another beside it. */
+async function runsOfTwoProjects() {
+  const context = await setup({
+    ...thread,
+    // The first turn does not end by itself.
+    frames: [],
+    children: [{ ownSession: true }],
+  });
+  const { provider, request, home } = context;
+  const first = await provider.execute(request, controller.signal);
+  if (first.status !== "started") throw new Error("Not started.");
+  const events = first.events[Symbol.asyncIterator]();
+  await events.next();
+  const other = {
+    ...request,
+    runId: randomUUID(),
+    projectId: "00000000-0000-4000-8000-000000000003",
+  };
+  const settled = vi.fn();
+  const second = provider.execute(other, controller.signal);
+  void second.then(settled);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(settled).not.toHaveBeenCalled();
+  const servers = async () =>
+    (await readFile(join(home, "fake.pid"), "utf8")).trim().split("\n").length;
+  expect(await servers()).toBe(1);
+  return {
+    provider,
+    other,
+    home,
+    second,
+    servers,
+    end: () => events.return!(),
+  };
+}
+
+it("starts no run of another project before the live run and its processes are gone", async () => {
+  const { second, servers, home, end } = await runsOfTwoProjects();
+  await end();
+  const result = await second;
+  if (result.status !== "started") throw new Error("Not started.");
+  expect(await servers()).toBe(2);
+  // Nothing of the first run still ran as the second one started.
+  expect(await readFile(join(home, "fake-started.log"), "utf8")).toBe(
+    "running \n",
+  );
+  const events = result.events[Symbol.asyncIterator]();
+  await events.next();
+  await events.return!();
+});
+
+it.each(["is cancelled", "waited for a whole lease"])(
+  "starts no process for a run that waits for another project's and %s",
+  async (reason) => {
+    const { provider, other, second, servers, end } = await runsOfTwoProjects();
+    const now = Date.now();
+    const clock =
+      reason === "is cancelled"
+        ? undefined
+        : vi.spyOn(Date, "now").mockReturnValue(now + 16_000);
+    try {
+      if (!clock) await provider.cancel({ runId: other.runId });
+      expect(await second).toMatchObject({
+        status: "rejected",
+        noProcess: true,
+        error: {
+          message: expect.stringContaining(
+            clock ? "of another project" : "stopped before launch",
+          ) as string,
+        },
+      });
+    } finally {
+      clock?.mockRestore();
+    }
+    expect(await servers()).toBe(1);
+    await end();
+  },
+);
+
+it("is not held back by a run of another project that was given up while it started", async () => {
+  const mode = { ...thread, children: [{ ownSession: true }] };
+  const { provider, request, home, log } = await setup({
+    ...mode,
+    drop: "turn/start",
+  });
+  const lost = new AbortController();
+  const first = provider.execute(request, lost.signal);
+  await vi.waitFor(async () => expect(await log()).toContain("turn/start"), {
+    timeout: 10_000,
+  });
+  lost.abort();
+  // As the supervisor does, nobody reads the events of a start it gave up.
+  await first;
+  await writeFile(
+    join(home, "fake-mode.json"),
+    JSON.stringify({
+      mode: "replay",
+      account,
+      ...mode,
+      threadId: "other",
+      frames: [
+        {
+          method: "turn/completed",
+          params: {
+            threadId: "other",
+            turn: { id: "turn", status: "completed" },
+          },
+        },
+      ],
+    }),
+  );
+  const second = await provider.execute(
+    {
+      ...request,
+      runId: randomUUID(),
+      projectId: "00000000-0000-4000-8000-000000000003",
+    },
+    controller.signal,
+  );
+  if (second.status !== "started") throw new Error("Not started.");
+  expect((await collect(second.events)).at(-1)?.type).toBe("run.completed");
+  // The processes of the first run were gone before the second one started.
+  expect(await readFile(join(home, "fake-started.log"), "utf8")).toBe(
+    "running \n",
+  );
+});

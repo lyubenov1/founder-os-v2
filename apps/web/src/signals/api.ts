@@ -14,7 +14,7 @@ import {
 import type { LocalWebConfig, OwnerStore } from "@founderos/security";
 import { z } from "zod";
 import type { ChatApiOptions } from "../chat/api";
-import { turnRefusal } from "../chat/refusals";
+import { conversationRefusal } from "../chat/refusals";
 import { chatRunSpec, chooseProvider } from "../chat/run-spec";
 import { titleFromMessage } from "../chat/view";
 import { providerIdSchema } from "@founderos/providers";
@@ -267,7 +267,7 @@ export function createSignalApi(options: SignalApiOptions) {
           });
         return started.reason === "turn_too_large"
           ? tooLarge(size)
-          : turnRefusal(started.reason);
+          : conversationRefusal(started.reason);
       },
     ),
 

@@ -13,6 +13,7 @@ import {
   type Stage,
   type WeightsVersion,
 } from "../../src/opportunities/client";
+import { MODEL_WORDS } from "../../src/signals/client";
 import { useUnsavedWarning } from "../../src/signals/unsaved";
 import { DecisionDialog } from "./decision-dialog";
 import { WeightsEditor } from "./weights-editor";
@@ -319,6 +320,7 @@ export function OpportunitiesWorkspace({
                 <tr key={item.id}>
                   <th scope="row">
                     <a href={href(item.id)}>{item.name}</a>
+                    {item.modelOrigin && <p>{MODEL_WORDS}.</p>}
                   </th>
                   <td>{STAGE_LABELS[item.stage]}</td>
                   <td>{item.score ? scoreText(item.score) : "Not scored"}</td>
@@ -345,6 +347,7 @@ export function OpportunitiesWorkspace({
                   .map((item) => (
                     <li key={item.id}>
                       <a href={href(item.id)}>{item.name}</a>
+                      {item.modelOrigin && <p>{MODEL_WORDS}.</p>}
                       <p>{item.score ? scoreText(item.score) : "Not scored"}</p>
                       {move(item)}
                     </li>

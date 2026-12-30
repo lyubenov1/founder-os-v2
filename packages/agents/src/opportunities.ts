@@ -14,7 +14,12 @@ import {
   evidenceOf,
   experimentsOf,
 } from "./opportunity-experiments.js";
-import { createLinkStore, linksOf } from "./opportunity-links.js";
+import {
+  createLinkStore,
+  linksOf,
+  modelOrigins,
+  type ModelOrigin,
+} from "./opportunity-links.js";
 import {
   DEFAULT_WEIGHTS,
   DEFAULT_WEIGHTS_VERSION,
@@ -74,7 +79,11 @@ function toScore(row: typeof scores.$inferSelect) {
   };
 }
 
-function toSummary(row: typeof opportunities.$inferSelect, fields: unknown) {
+function toSummary(
+  row: typeof opportunities.$inferSelect,
+  fields: unknown,
+  origins: Map<string, ModelOrigin>,
+) {
   const stage = row.stage as Stage;
   const record = fields as OpportunityFields;
   return {
@@ -87,6 +96,8 @@ function toSummary(row: typeof opportunities.$inferSelect, fields: unknown) {
     customer: record.customer,
     problem: record.problem,
     nextAction: record.nextAction,
+    /** Set when every version may contain a model's words. */
+    modelOrigin: origins.get(row.id) ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -182,11 +193,12 @@ export function createOpportunityStore(db: Database) {
             .orderBy(scores.opportunityId, desc(scores.version))
         : [];
       const byId = new Map(latest.map((row) => [row.opportunityId, row]));
+      const origins = await modelOrigins(db, ids);
       return rows.map(({ opportunity, fields }) => {
         const score = byId.get(opportunity.id);
         const summary = score ? toScore(score) : null;
         return {
-          ...toSummary(opportunity, fields),
+          ...toSummary(opportunity, fields, origins),
           score:
             summary && summary.mean !== null
               ? { mean: summary.mean, scoredWeight: summary.scoredWeight }
@@ -218,7 +230,7 @@ export function createOpportunityStore(db: Database) {
             .where(eq(scores.opportunityId, id))
             .orderBy(asc(scores.version));
           return {
-            ...toSummary(opportunity, fields),
+            ...toSummary(opportunity, fields, await modelOrigins(tx, [id])),
             fields: fields as OpportunityFields,
             revisions: revisionRows.map((row) => ({
               seq: row.seq,

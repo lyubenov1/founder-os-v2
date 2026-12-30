@@ -11,15 +11,19 @@ import {
   createDocumentService,
   createDocumentStore,
   createKnowledgeService,
+  createOpportunityStore,
   createProjectStore,
   createRunHistoryStore,
   createRunStore,
   createSignalStore,
+  createVentureStore,
   MAX_PROMPT_CHARS,
   OUTSIDE_LABEL,
+  signalMarkdown,
   UNVERIFIED_LABEL,
   type DocumentService,
   type KnowledgeService,
+  type OpportunityStore,
   type ProposalSource,
   type SignalStore,
 } from "@founderos/agents";
@@ -59,6 +63,7 @@ let boss: ReturnType<typeof createQueueClient>;
 let documents: DocumentService;
 let knowledge: KnowledgeService;
 let store: SignalStore;
+let opportunities: OpportunityStore;
 let cookie: string;
 let api: ReturnType<typeof createSignalApi>;
 let supervisor: Awaited<ReturnType<typeof startRunSupervisor>>;
@@ -114,6 +119,7 @@ beforeAll(async () => {
     redact,
   });
   store = createSignalStore(db);
+  opportunities = createOpportunityStore(db);
   api = createSignalApi({
     config,
     owners: () => owners,
@@ -774,6 +780,266 @@ describe("accepting from a draft", () => {
     expect(await read(2)).toMatchObject({ author: "owner", runId: null });
     expect(await read(3)).toMatchObject({ author: "model", runId });
     expect(await read(4)).toMatchObject({ author: "model", runId: null });
+  });
+
+  /** An opportunity started from an insight, as the Signals page does it. */
+  async function startedFrom(
+    signalId: string,
+    insightId: string,
+    project = first,
+  ) {
+    const id = randomUUID();
+    const made = await opportunities.createFromEvidence(project, {
+      id,
+      fields: { name: insight.statement, problem: insight.implications },
+      link: { signalId, insightId, role: "supports", note: "" },
+    });
+    expect(made).toEqual({ status: "ok", id });
+    return id;
+  }
+  const originOf = async (id: string, project = first) =>
+    (await opportunities.get(project, id))!.modelOrigin;
+
+  it("keeps the label on what is started from an accepted insight", async () => {
+    // A project of its own, as it can have one venture.
+    const project = randomUUID();
+    await createProjectStore(db).createProject({
+      id: project,
+      workspaceId: workspace.id,
+      name: "Labelled",
+    });
+    const signalId = await captured(post("good"), project);
+    const { runId } = await start(signalId, {}, project);
+    await expect
+      .poll(async () => (await createRunStore(db).get(runId))!.state, {
+        timeout: 20_000,
+      })
+      .toBe("succeeded");
+    const insightId = randomUUID();
+    await store.addInsight(scope(project), signalId, {
+      ...insight,
+      id: insightId,
+      sourceRunId: runId,
+    });
+    const id = await startedFrom(signalId, insightId, project);
+    const origin = { signalId, insightId };
+    // Neither new words nor removing the link takes the label off.
+    await opportunities.edit(project, id, {
+      expectedRevision: 1,
+      fields: { name: "My own words" },
+    });
+    const { links } = (await opportunities.get(project, id))!;
+    expect(links).toMatchObject([{ model: true }]);
+    await opportunities.unlink(project, id, { linkId: links[0]!.id });
+    expect(await originOf(id, project)).toEqual(origin);
+    expect(await opportunities.list(project)).toMatchObject([
+      { id, name: "My own words", modelOrigin: origin },
+    ]);
+    // Nor can the database be told otherwise.
+    for (const table of ["opportunities", "opportunity_links"])
+      await expect(
+        pool.query(
+          `UPDATE ${table} SET created_at = now() WHERE project_id = $1`,
+          [project],
+        ),
+      ).rejects.toMatchObject({ code: "23001" });
+
+    await opportunities.link(project, id, {
+      signalId,
+      insightId,
+      role: "supports",
+      note: "",
+    });
+    expect(
+      signalMarkdown(
+        (await store.get(scope(project), signalId))!,
+        await store.linkedOpportunities(scope(project), signalId),
+      ),
+    ).toContain(
+      "- My own words (supports, through an insight). May contain a model's words.",
+    );
+
+    // Its decisions and experiments name it, so what is proposed from them
+    // carries the label.
+    const hypothesisId = randomUUID();
+    const experimentId = randomUUID();
+    const ok = expect.objectContaining({ status: "ok" }) as unknown;
+    const steps = [
+      () =>
+        opportunities.addHypothesis(project, id, {
+          id: hypothesisId,
+          statement: "They pay.",
+        }),
+      () =>
+        opportunities.addExperiment(project, id, {
+          id: experimentId,
+          fields: {
+            hypothesisId,
+            type: "interview",
+            population: "",
+            method: "",
+            measure: "Paid",
+            successThreshold: "1",
+            plannedStart: null,
+            plannedEnd: null,
+            costCeilingMinor: null,
+            currency: null,
+          },
+        }),
+      () =>
+        opportunities.moveExperiment(project, id, {
+          experimentId,
+          expectedRevision: 1,
+          to: "planned",
+        }),
+      () =>
+        opportunities.moveExperiment(project, id, {
+          experimentId,
+          expectedRevision: 2,
+          to: "running",
+        }),
+      () =>
+        opportunities.observe(project, id, {
+          id: randomUUID(),
+          experimentId,
+          observedOn: "2026-01-02",
+          what: "One paid.",
+          source: "Call",
+          quantity: null,
+          kind: "did",
+        }),
+      () =>
+        opportunities.moveExperiment(project, id, {
+          experimentId,
+          expectedRevision: 3,
+          to: "completed",
+          outcome: "met",
+        }),
+      ...(
+        [
+          "screening",
+          "researching",
+          "validating",
+          "validated",
+          "venture",
+        ] as const
+      ).map(
+        (to, expectedDecision) => () =>
+          opportunities.decide(project, id, {
+            to,
+            expectedDecision,
+            rationale: "Mine.",
+            confirmedEvidence: [experimentId],
+          }),
+      ),
+    ];
+    for (const step of steps) expect(await step()).toEqual(ok);
+    for (const ref of [
+      { record: "decision", id, seq: 1 },
+      { record: "experiment", id: experimentId },
+    ] as const)
+      expect(await knowledge.source(project, ref)).toMatchObject({
+        author: "model",
+      });
+
+    const ventures = createVentureStore(db);
+    const [venture] = await ventures.list(project);
+    expect(venture).toMatchObject({ modelOrigin: origin });
+    await ventures.edit(project, venture!.id, {
+      expectedRevision: 1,
+      fields: { name: "Else", objective: "", businessModel: "", market: "" },
+    });
+    expect(await ventures.get(project, venture!.id)).toMatchObject({
+      revision: 2,
+      modelOrigin: origin,
+    });
+  });
+
+  it("labels no opportunity for a link, or for what came later", async () => {
+    const { signalId, runId } = await analysed();
+    const accepted = randomUUID();
+    await store.addInsight(scope(), signalId, {
+      ...insight,
+      id: accepted,
+      sourceRunId: runId,
+    });
+    const claimId = randomUUID();
+    await store.addClaim(scope(), signalId, { ...claim, id: claimId });
+    const own = randomUUID();
+    await store.addInsight(scope(), signalId, {
+      ...insight,
+      id: own,
+      claimIds: [claimId],
+    });
+
+    // Written by the owner, then linked to a labelled insight.
+    const written = randomUUID();
+    await opportunities.create(first, {
+      id: written,
+      fields: { name: "Mine" },
+    });
+    await opportunities.link(first, written, {
+      signalId,
+      insightId: accepted,
+      role: "supports",
+      note: "",
+    });
+    expect(await opportunities.get(first, written)).toMatchObject({
+      modelOrigin: null,
+      links: [{ model: true }],
+    });
+
+    // Started from an insight that has the label only since then.
+    const before = await startedFrom(signalId, own);
+    await store.correctClaim(scope(), signalId, claimId, {
+      ...claim,
+      reason: "Again",
+      expectedVersion: 1,
+      sourceRunId: runId,
+    });
+    expect(await originOf(before)).toBeNull();
+    const after = await startedFrom(signalId, own);
+    expect(await originOf(after)).toEqual({ signalId, insightId: own });
+  });
+
+  it("writes the label with a decision and keeps it when that is edited", async () => {
+    const { signalId, runId } = await analysed();
+    const insightId = randomUUID();
+    await store.addInsight(scope(), signalId, {
+      ...insight,
+      id: insightId,
+      sourceRunId: runId,
+    });
+    const id = await startedFrom(signalId, insightId);
+    await opportunities.decide(first, id, {
+      to: "screening",
+      expectedDecision: 0,
+      rationale: "Mine.",
+    });
+    const ref = { record: "decision", id, seq: 1 } as const;
+    const source = (await knowledge.source(first, ref))!;
+    if (!("sha256" in source) || !source.sha256) throw new Error("No hash.");
+    const review = await propose(
+      { ...ref, sha256: source.sha256 },
+      source.text,
+    );
+    expect(review.author).toBe("model");
+    expect(review.after).toContain(UNVERIFIED_LABEL);
+    const edited = await knowledge.edit(first, review.id, 1, {
+      text: "Rewritten.",
+      kind: "fact",
+      reason: "",
+      target: {
+        mode: "create",
+        scope: "project",
+        path: review.target.path.replace(/^projects\/[^/]+\//, ""),
+        title: "Learned",
+      },
+    });
+    expect(edited.ok).toBe(true);
+    const next = (await knowledge.detail(first, review.id))!;
+    expect(next.author).toBe("model");
+    expect(next.after).toContain(UNVERIFIED_LABEL);
   });
 
   it("labels the messages of an analysis as outside text", async () => {

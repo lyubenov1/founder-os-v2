@@ -142,7 +142,7 @@ export function createRecordReader(db: Database, workspaceId: string) {
     return {
       label: `Decision ${seq} on ${found.name}`,
       outside: false,
-      model: false,
+      model: found.modelOrigin !== null,
       runId: null,
       href: `/opportunities/${id}`,
       text: paragraphs([
@@ -185,7 +185,7 @@ export function createRecordReader(db: Database, workspaceId: string) {
     return {
       label: `Experiment on ${found.name}`,
       outside: false,
-      model: false,
+      model: found.modelOrigin !== null,
       runId: null,
       href: `/opportunities/${row.opportunityId}`,
       text: paragraphs([

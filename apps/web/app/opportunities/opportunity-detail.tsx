@@ -14,6 +14,7 @@ import { DecisionDialog } from "./decision-dialog";
 import { EvidencePanel } from "./evidence-panel";
 import { ExperimentsPanel } from "./experiments-panel";
 import { HistoryPanel } from "./history-panel";
+import { ModelOriginNote } from "./model-origin";
 import { RecordPanel } from "./record-panel";
 import { ScorePanel } from "./score-panel";
 
@@ -104,6 +105,10 @@ export function OpportunityDetailView({
         {back}
         <h1>{found.name}</h1>
         <p>Stage: {STAGE_LABELS[found.stage]}</p>
+        <ModelOriginNote
+          origin={found.modelOrigin}
+          query={`?project=${projectId}`}
+        />
         {converted ? (
           <p>
             This opportunity became a venture and no longer changes.{" "}

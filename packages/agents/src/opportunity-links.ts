@@ -1,6 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { schema, type Database } from "@founderos/database/connection";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { z } from "zod";
 import {
   fromEvidenceSchema,
@@ -39,6 +51,65 @@ const currentRevision = and(
   eq(revisions.opportunityId, opportunities.id),
   eq(revisions.seq, opportunities.revision),
 );
+
+export type ModelOrigin = { signalId: string; insightId: string };
+
+/**
+ * The opportunities that may contain a model's words, each with the insight it
+ * was started from: one that carried the label then, as its own text or that
+ * of a claim shown with it was accepted from a run.
+ *
+ * Only `createFromEvidence` writes an opportunity and a link in one
+ * transaction, so only its link has exactly the opportunity's time; a link
+ * added later never has. Neither time can change (migrations 0012 and 0016),
+ * and a removed link is kept, so the label stays.
+ */
+export async function modelOrigins(source: Source, opportunityIds: string[]) {
+  if (opportunityIds.length === 0) return new Map<string, ModelOrigin>();
+  const rows = await source
+    .select({
+      opportunityId: links.opportunityId,
+      signalId: links.signalId,
+      insightId: insights.id,
+    })
+    .from(links)
+    // Compared in the database: a JavaScript date drops the microseconds.
+    .innerJoin(
+      opportunities,
+      and(
+        eq(opportunities.id, links.opportunityId),
+        eq(opportunities.createdAt, links.createdAt),
+      ),
+    )
+    .innerJoin(insights, eq(insights.id, links.insightId))
+    .where(
+      and(
+        inArray(links.opportunityId, opportunityIds),
+        or(
+          isNotNull(insights.sourceRunId),
+          exists(
+            source
+              .select({ one: sql`1` })
+              .from(insightClaims)
+              .innerJoin(
+                claimVersions,
+                eq(claimVersions.claimId, insightClaims.claimId),
+              )
+              .where(
+                and(
+                  eq(insightClaims.insightId, insights.id),
+                  isNotNull(claimVersions.sourceRunId),
+                  lte(claimVersions.createdAt, opportunities.createdAt),
+                ),
+              ),
+          ),
+        ),
+      ),
+    );
+  return new Map<string, ModelOrigin>(
+    rows.map(({ opportunityId, ...origin }) => [opportunityId, origin]),
+  );
+}
 
 /** The target exists in the project, and an insight belongs to the signal. */
 async function targetExists(
@@ -141,6 +212,11 @@ export async function linksOf(tx: Source, opportunityId: string) {
       removedAt: row.removedAt?.toISOString() ?? null,
       signalTitle: signal.title,
       statement: insight?.statement ?? null,
+      /** The insight shown may contain a model's words. */
+      model:
+        insight !== undefined &&
+        (insight.sourceRunId !== null ||
+          own.some((v) => v.sourceRunId !== null)),
       verdict: verdicts[0]?.verdict ?? null,
       support: claimSupport([...latest.values()]),
       changes,
@@ -150,14 +226,14 @@ export async function linksOf(tx: Source, opportunityId: string) {
 
 /** The project's active links with the opportunities' current names. */
 export async function activeLinks(
-  source: Pick<Database, "select">,
+  source: Source,
   projectId: string,
   signalId?: string,
 ) {
   if (!isUuid(projectId) || (signalId !== undefined && !isUuid(signalId))) {
     return [];
   }
-  return source
+  const rows = await source
     .select({
       id: links.id,
       opportunityId: links.opportunityId,
@@ -177,6 +253,14 @@ export async function activeLinks(
       ),
     )
     .orderBy(asc(links.createdAt), asc(links.id));
+  const origins = await modelOrigins(source, [
+    ...new Set(rows.map((row) => row.opportunityId)),
+  ]);
+  return rows.map((row) => ({
+    ...row,
+    /** The name may contain a model's words. */
+    model: origins.has(row.opportunityId),
+  }));
 }
 
 export function createLinkStore(db: Database) {
@@ -278,7 +362,8 @@ export function createLinkStore(db: Database) {
     /**
      * Creates an opportunity with its first link, both or neither. A repeated
      * request with the same ID and content creates nothing; other content is a
-     * conflict.
+     * conflict. One transaction, and so one time, for both: `modelOrigins`
+     * knows by it what the opportunity was started from.
      */
     async createFromEvidence(projectId: string, input: unknown) {
       const parsed = fromEvidenceSchema.safeParse(input);

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { schema, type Database } from "@founderos/database/connection";
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { z } from "zod";
+import { modelOrigins, type ModelOrigin } from "./opportunity-links.js";
 import { rejected, type Source, type Tx } from "./opportunity-shared.js";
 import { isUuid } from "./project-scope.js";
 import {
@@ -68,12 +69,18 @@ const currentRevision = and(
   eq(revisions.seq, ventures.revision),
 );
 
-function toSummary(row: typeof ventures.$inferSelect, fields: unknown) {
+function toSummary(
+  row: typeof ventures.$inferSelect,
+  fields: unknown,
+  origins: Map<string, ModelOrigin>,
+) {
   return {
     id: row.id,
     opportunityId: row.opportunityId,
     revision: row.revision,
     fields: fields as VentureFields,
+    /** That of its opportunity, whose text it started with. */
+    modelOrigin: origins.get(row.opportunityId) ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -164,7 +171,11 @@ export function createVentureStore(db: Database) {
         .from(ventures)
         .innerJoin(revisions, currentRevision)
         .where(eq(ventures.projectId, projectId));
-      return rows.map((row) => toSummary(row.venture, row.fields));
+      const origins = await modelOrigins(
+        db,
+        rows.map((row) => row.venture.opportunityId),
+      );
+      return rows.map((row) => toSummary(row.venture, row.fields, origins));
     },
 
     /** Everything about one venture, read from one snapshot. */
@@ -203,7 +214,11 @@ export function createVentureStore(db: Database) {
               asc(decisions.id),
             );
           return {
-            ...toSummary(found.venture, found.fields),
+            ...toSummary(
+              found.venture,
+              found.fields,
+              await modelOrigins(tx, [found.venture.opportunityId]),
+            ),
             revisions: revisionRows.map((row) => ({
               seq: row.seq,
               fields: row.fields as VentureFields,

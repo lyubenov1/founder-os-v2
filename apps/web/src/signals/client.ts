@@ -33,13 +33,16 @@ export type Analysis = {
   draft: AnalysisDraft | null;
 };
 
+/** Said of all text that may hold accepted model text. */
+export const MODEL_WORDS = "May contain a model’s words";
+
 /** The label of a record that may hold accepted model text, or "". */
 export const modelText = (item: {
   model: boolean;
   sourceRunId: string | null;
 }) =>
   item.model
-    ? `May contain a model’s words.${item.sourceRunId ? " Accepted from an analysis." : ""}`
+    ? `${MODEL_WORDS}.${item.sourceRunId ? " Accepted from an analysis." : ""}`
     : "";
 
 export const label = (value: string) => value.replaceAll("_", " ");

@@ -10,6 +10,7 @@ import {
   type HistoryEntry,
   type OpportunityDetail,
 } from "../../src/opportunities/client";
+import { MODEL_WORDS } from "../../src/signals/client";
 import { linkName } from "./evidence-panel";
 import { ExperimentSummary } from "./experiments-panel";
 import { FieldList } from "./record-panel";
@@ -63,6 +64,7 @@ export function HistoryPanel({
           <p>
             Linked ({ROLE_LABELS[link.role]?.toLowerCase()}): {linkName(link)}
             {link.note && `. ${link.note}`}
+            {link.model && ` (The insight ${MODEL_WORDS.toLowerCase()}.)`}
           </p>
         ),
       };

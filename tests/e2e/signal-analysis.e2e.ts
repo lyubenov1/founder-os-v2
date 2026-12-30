@@ -110,6 +110,40 @@ test("owner reviews a drafted analysis and saves parts of it", async ({
   await panel.getByRole("button", { name: "Save insight" }).click();
   await expect(message).toHaveText("Insight saved from the draft.");
 
+  // What is started from the insight keeps the label, also with other words.
+  const signalPage = page.url();
+  await page
+    .getByRole("region", { name: "Insights", exact: true })
+    .getByRole("button", { name: "Create opportunity" })
+    .click();
+  await page.getByLabel("Opportunity name").fill("Sell honest courses");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Sell honest courses" }),
+  ).toBeVisible();
+  const origin = page.getByText(
+    "May contain a model’s words: it goes back to an insight with that label.",
+  );
+  await expect(origin).toBeVisible();
+  await page.getByRole("tab", { name: "Evidence" }).click();
+  await expect(
+    page.getByText("The insight may contain a model’s words.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "All opportunities" }).click();
+  await expect(
+    page.getByRole("rowheader", { name: /Sell honest courses/ }),
+  ).toContainText("May contain a model’s words.");
+  await page.getByRole("link", { name: "Sell honest courses" }).click();
+  await origin.getByRole("link").click();
+  await expect(page).toHaveURL(signalPage);
+  await expect(
+    page.getByText(
+      "Sell honest courses (supports; may contain a model’s words)",
+    ),
+  ).toBeVisible();
+
   await page
     .getByRole("link", {
       name: "Propose as knowledge: Treat the post as marketing",

@@ -8,6 +8,7 @@ import {
   ROLE_LABELS,
   type LinkOverview,
 } from "../../src/opportunities/client";
+import { MODEL_WORDS } from "../../src/signals/client";
 import { cut } from "../../src/opportunities/cut";
 
 /** The project's links, or null until read; `failed` when they cannot be. */
@@ -111,7 +112,8 @@ export function LinkedOpportunities({
               >
                 {link.name}
               </a>{" "}
-              ({ROLE_LABELS[link.role]?.toLowerCase()})
+              ({ROLE_LABELS[link.role]?.toLowerCase()}
+              {link.model && `; ${MODEL_WORDS.toLowerCase()}`})
             </span>
           ))}
         </p>
@@ -135,6 +137,7 @@ export function LinkedOpportunities({
               >
                 {link.name}
               </a>
+              {link.model && ` (${MODEL_WORDS.toLowerCase()})`}
             </span>
           ))}
         </p>

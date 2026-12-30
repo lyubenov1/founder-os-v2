@@ -38,7 +38,12 @@ const modelText = (item: { model: boolean; sourceRunId: string | null }) =>
 
 export function signalMarkdown(
   detail: SignalDetail,
-  linked: { name: string; role: string; insightId: string | null }[] = [],
+  linked: {
+    name: string;
+    role: string;
+    insightId: string | null;
+    model: boolean;
+  }[] = [],
 ) {
   const { signal, claims, assessments, insights } = detail;
   const out: string[] = [];
@@ -112,7 +117,7 @@ export function signalMarkdown(
   if (linked.length === 0) add("None.");
   for (const link of linked) {
     add(
-      `- ${markdownInline(link.name)} (${link.role}${link.insightId ? ", through an insight" : ""})`,
+      `- ${markdownInline(link.name)} (${link.role}${link.insightId ? ", through an insight" : ""})${link.model ? ". May contain a model's words." : ""}`,
     );
   }
 

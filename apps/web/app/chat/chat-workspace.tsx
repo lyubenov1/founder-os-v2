@@ -32,6 +32,7 @@ import {
   type SessionForecast,
 } from "../../src/chat/view";
 import { Markdown } from "../markdown";
+import { useReady } from "../use-ready";
 import {
   ContextPicker,
   noContextChoice,
@@ -117,6 +118,7 @@ export function ChatWorkspace({
   initialConversationId: string | null;
   initialBranchId: string | null;
 }) {
+  const ready = useReady();
   const [route, setRoute] = useState<Route>({
     conversationId: initialConversationId,
     branchId: initialConversationId ? initialBranchId : null,
@@ -727,6 +729,7 @@ export function ChatWorkspace({
         <button
           type="button"
           className="secondary-button chat-new"
+          disabled={!ready}
           onClick={() => {
             open({ conversationId: null, branchId: null });
             composer.current?.focus();
@@ -1152,6 +1155,7 @@ export function ChatWorkspace({
             ref={composer}
             rows={3}
             value={draft}
+            disabled={!ready}
             placeholder="What should we investigate today?"
             aria-describedby="composer-help"
             onChange={(event) => changeDraft(event.target.value)}
@@ -1162,6 +1166,7 @@ export function ChatWorkspace({
               <span>Provider</span>
               <select
                 value={providerId}
+                disabled={!ready}
                 aria-describedby={provider ? "provider-note" : undefined}
                 onChange={(event) => setProviderId(event.target.value)}
               >

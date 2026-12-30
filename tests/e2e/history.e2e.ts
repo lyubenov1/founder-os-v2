@@ -137,14 +137,8 @@ test("all projects lead to an approval waiting in a second project", async ({
   const project = page.getByRole("combobox", { name: "Project" });
   // The new project opens as a new page.
   await expect(project.locator("option:checked")).toHaveText("Second");
-  // A message typed before the page hydrates is lost, so retry until it holds.
-  const composer = page.getByRole("textbox", { name: "Message" });
-  const sendButton = page.getByRole("button", { name: "Send" });
-  await expect(async () => {
-    await composer.fill("fixture:approval");
-    await expect(sendButton).toBeEnabled({ timeout: 2_000 });
-  }).toPass({ timeout: 30_000 });
-  await sendButton.click();
+  await page.getByRole("textbox", { name: "Message" }).fill("fixture:approval");
+  await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByRole("button", { name: "Deny" })).toBeVisible({
     timeout: 30_000,
   });

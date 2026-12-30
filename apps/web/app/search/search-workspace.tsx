@@ -264,6 +264,7 @@ export function SearchWorkspace({
             <input
               type="checkbox"
               checked={includeOwner}
+              disabled={projects.length === 0}
               onChange={(event) => {
                 clear();
                 setIncludeOwner(event.target.checked);
@@ -274,7 +275,7 @@ export function SearchWorkspace({
           <button
             type="submit"
             className="primary-button"
-            disabled={busy || !projectId || projects.length === 0}
+            disabled={!projectId || projects.length === 0}
           >
             Search
           </button>

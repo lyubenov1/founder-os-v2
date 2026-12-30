@@ -13,6 +13,7 @@ import {
 import { CommandPalette, isMac, opensPalette } from "./command-palette";
 import { PendingCount } from "./pending-count";
 import { CapturedCount, QuickCapture, useQuickCapture } from "./quick-capture";
+import { useReady } from "./use-ready";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { csrfHeader } from "../src/csrf";
@@ -43,11 +44,7 @@ export function WorkspaceShell({
   const [theme, setTheme] = useState(themePreference.value);
   const [signingOut, setSigningOut] = useState(false);
   const [message, setMessage] = useState("");
-  // A sign-out click before the page script is ready would be lost.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useReady();
   const [open, setOpen] = useState<"palette" | "capture" | null>(null);
   // A late close event must not close the dialog opened after it.
   const closed = (name: "palette" | "capture") =>
@@ -153,6 +150,7 @@ export function WorkspaceShell({
               aria-label="Color theme"
               title="Color theme"
               value={theme}
+              disabled={!mounted}
               onChange={(event) => changeTheme(event.target.value)}
             >
               <option value="dark">Dark</option>
@@ -186,6 +184,7 @@ export function WorkspaceShell({
             type="button"
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            disabled={!mounted}
             onClick={() => setCollapsed(!collapsed)}
           >
             <ToggleIcon size={18} aria-hidden="true" />

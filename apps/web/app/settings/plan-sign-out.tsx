@@ -1,15 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useReady } from "../use-ready";
 import { csrfHeader } from "../../src/csrf";
 
 export function PlanSignOut() {
   const [busy, setBusy] = useState(false);
-  // A click before the page script is ready would be lost.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useReady();
 
   async function signOut() {
     setBusy(true);

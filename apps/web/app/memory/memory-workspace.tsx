@@ -14,6 +14,7 @@ import { Revealed } from "./revealed";
 import { ProposalForm, kindLabels, type Draft } from "./proposal-form";
 import { ProposalReview, stateLabels, type Action } from "./proposal-review";
 import { useProjects } from "../use-projects";
+import { useReady } from "../use-ready";
 
 type Source =
   | { messageId: string }
@@ -34,6 +35,7 @@ export function MemoryWorkspace({
 }) {
   const { projects, projectId, setProjectId, projectsFailed, loadProjects } =
     useProjects(initialProjectId);
+  const ready = useReady();
   const [state, setState] = useState("");
   const [kind, setKind] = useState("");
   const [proposals, setProposals] = useState<ProposalSummary[] | null>(null);
@@ -456,6 +458,7 @@ export function MemoryWorkspace({
             State{" "}
             <select
               value={state}
+              disabled={!ready}
               onChange={(event) => {
                 setProposals(null);
                 setState(event.target.value);
@@ -473,6 +476,7 @@ export function MemoryWorkspace({
             Kind{" "}
             <select
               value={kind}
+              disabled={!ready}
               onChange={(event) => {
                 setProposals(null);
                 setKind(event.target.value);

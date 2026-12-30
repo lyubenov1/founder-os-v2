@@ -121,25 +121,11 @@ test("owner can use the empty workspace without a provider", async ({
     ).toHaveCount(2);
     await scan(page);
     const theme = page.getByLabel("Color theme");
-    // The select is React-controlled, so choosing before hydration is undone
-    // when React takes over. Re-select until the theme actually sticks.
-    async function selectTheme(value: "light" | "dark") {
-      await expect(async () => {
-        await theme.selectOption(value);
-        await expect(page.locator("html")).toHaveAttribute(
-          "data-theme",
-          value,
-          {
-            timeout: 2_000,
-          },
-        );
-      }).toPass({ timeout: 30_000 });
-    }
-
-    await selectTheme("light");
+    await theme.selectOption("light");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await scan(page);
-    await selectTheme("dark");
+    await theme.selectOption("dark");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
     await main
       .getByRole("link", { name: "View provider connection requirements" })

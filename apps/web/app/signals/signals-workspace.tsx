@@ -18,6 +18,7 @@ import { InsightItem } from "./insight-item";
 import { useLinks } from "./linked-opportunities";
 import { CapturedCount } from "../quick-capture";
 import { useProjects } from "../use-projects";
+import { useReady } from "../use-ready";
 
 type Tab = ListView["tab"];
 
@@ -31,11 +32,7 @@ export function SignalsWorkspace({
 }) {
   const { projects, projectId, setProjectId, projectsFailed, loadProjects } =
     useProjects(initialProjectId);
-  // Text or a click before the page script is ready would be lost.
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    setReady(true);
-  }, []);
+  const ready = useReady();
   const [tab, setTab] = useState<Tab>(initial.tab);
   const captures = useContext(CapturedCount);
   /** Quick captures that may belong in the list shown. */

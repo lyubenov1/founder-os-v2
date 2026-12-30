@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useReady } from "../use-ready";
 import { csrfHeader } from "../../src/csrf";
 import { leaveConfirmed } from "./starter-preferences";
 
@@ -11,11 +12,7 @@ export function CompleteOnboarding({
 }) {
   const [action, setAction] = useState<"finish" | "skip" | null>(null);
   const [message, setMessage] = useState("");
-  // A click before the page script is ready would be lost.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useReady();
 
   async function complete(nextAction: "finish" | "skip") {
     if (action !== null || (nextAction === "finish" && !workspaceAvailable))

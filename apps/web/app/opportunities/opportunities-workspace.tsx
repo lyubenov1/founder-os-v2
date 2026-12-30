@@ -15,6 +15,7 @@ import {
 } from "../../src/opportunities/client";
 import { MODEL_WORDS } from "../../src/signals/client";
 import { useUnsavedWarning } from "../../src/signals/unsaved";
+import { useReady } from "../use-ready";
 import { DecisionDialog } from "./decision-dialog";
 import { WeightsEditor } from "./weights-editor";
 
@@ -62,6 +63,7 @@ export function OpportunitiesWorkspace({
   projectId: string;
   projects: { id: string; name: string }[];
 }) {
+  const ready = useReady();
   const [list, setList] = useState<List | null>(null);
   const [failed, setFailed] = useState("");
   const [view, setView] = useState<"table" | "board">("table");
@@ -172,6 +174,7 @@ export function OpportunitiesWorkspace({
             Project
             <select
               value={projectId}
+              disabled={!ready}
               onChange={(event) =>
                 window.location.assign(
                   `/opportunities?project=${event.target.value}`,
@@ -212,6 +215,7 @@ export function OpportunitiesWorkspace({
             Stage
             <select
               value={stage}
+              disabled={!ready}
               onChange={(event) => setStage(event.target.value)}
             >
               <option value="">All stages</option>
@@ -229,6 +233,7 @@ export function OpportunitiesWorkspace({
               type="search"
               maxLength={200}
               value={text}
+              disabled={!ready}
               onChange={(event) => setText(event.target.value)}
             />
           </label>
@@ -236,6 +241,7 @@ export function OpportunitiesWorkspace({
             Scored
             <select
               value={scored}
+              disabled={!ready}
               onChange={(event) => setScored(event.target.value)}
             >
               <option value="">Scored or not</option>
@@ -250,6 +256,7 @@ export function OpportunitiesWorkspace({
                 type="button"
                 className="secondary-button"
                 aria-pressed={view === value}
+                disabled={!ready}
                 onClick={() => setView(value)}
               >
                 {value === "table" ? "Table" : "Board"}

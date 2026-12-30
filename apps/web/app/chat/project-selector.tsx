@@ -3,6 +3,7 @@
 import { FolderPlus } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { chatRequest, requestErrorText } from "../../src/chat/client";
+import { useReady } from "../use-ready";
 
 /** Opens a project's chat as a new page, so nothing from the last one stays. */
 function openProject(id: string, path: string) {
@@ -20,6 +21,7 @@ export function ProjectSelector({
   /** The page a chosen project opens. */
   path?: string;
 }) {
+  const ready = useReady();
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
@@ -49,6 +51,7 @@ export function ProjectSelector({
         <span>Project</span>
         <select
           value={current}
+          disabled={!ready}
           onChange={(event) => openProject(event.target.value, path)}
         >
           {projects.map((project) => (
@@ -62,6 +65,7 @@ export function ProjectSelector({
         type="button"
         className="link-button"
         aria-expanded={creating}
+        disabled={!ready}
         onClick={() => setCreating(!creating)}
       >
         <FolderPlus size={15} aria-hidden="true" /> New project

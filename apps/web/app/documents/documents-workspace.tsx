@@ -13,6 +13,7 @@ import {
 import { ContextSettingsPanel } from "./context-settings";
 import { MarkdownPreview } from "./markdown-preview";
 import { useProjects } from "../use-projects";
+import { useReady } from "../use-ready";
 
 /** What the editor shows: a stored document, or a file not yet created. */
 type Target = {
@@ -62,6 +63,7 @@ export function DocumentsWorkspace({
 }) {
   const { projects, projectId, setProjectId, projectsFailed, loadProjects } =
     useProjects(initialProjectId);
+  const ready = useReady();
   const [list, setList] = useState<DocumentList | null>(null);
   /** Why the list could not be loaded. */
   const [listError, setListError] = useState("");
@@ -89,7 +91,7 @@ export function DocumentsWorkspace({
 
   const query = `?project=${projectId}`;
   /** Until the project is known, nothing can be opened or saved in it. */
-  const waiting = busy || !projectId;
+  const waiting = busy || !projectId || !ready;
 
   const load = useCallback(async () => {
     if (!projectId) return null;
@@ -503,6 +505,7 @@ export function DocumentsWorkspace({
             New file{" "}
             <input
               value={newPath}
+              disabled={!ready}
               placeholder="knowledge/notes.md"
               size={32}
               onChange={(event) => setNewPath(event.target.value)}

@@ -85,12 +85,8 @@ test("owner searches a document, opens it, excludes and includes it", async ({
   await inDocuments.click();
   await expect(editor).toHaveValue("# Notes\n\nA pelican <b>lands</b>.\n");
   await page.goBack();
-  // Enter does nothing while the search from the address still runs, and both
-  // searches find one passage, so wait for the text of the second.
+  // Both searches find one passage, so wait for the text of the second.
   await expect(status).toHaveText("1 matching passage.");
-  await expect(
-    page.getByRole("button", { name: "Search", exact: true }),
-  ).toBeEnabled();
   await page.getByLabel("Include owner profile").check();
   await words.fill("heron");
   await words.press("Enter");
@@ -166,7 +162,6 @@ test("search lists matching records apart and comes back with Back", async ({
   const words = page.getByRole("searchbox", { name: "Words", exact: true });
   const status = page.getByRole("main").getByRole("status").first();
   const records = page.getByRole("region", { name: "Records" });
-  const submit = page.getByRole("button", { name: "Search", exact: true });
   await words.fill("walrus");
   await words.press("Enter");
   await expect(status).toHaveText("0 matching passages. 1 matching record.");
@@ -187,9 +182,7 @@ test("search lists matching records apart and comes back with Back", async ({
   await expect(page.getByRole("heading", { name: "Slow payer" })).toBeVisible();
   await page.goBack();
 
-  // Enter does nothing while the search from the address still runs.
   await expect(records.getByText("Narwhals churn")).toBeVisible();
-  await expect(submit).toBeEnabled();
   await words.fill("manatee");
   await words.press("Enter");
   await expect(status).toHaveText("0 matching passages. 1 matching record.");
@@ -197,7 +190,6 @@ test("search lists matching records apart and comes back with Back", async ({
   await expect(page.getByRole("heading", { name: "Reminders" })).toBeVisible();
   await page.goBack();
   await expect(records.getByText("Reminders")).toBeVisible();
-  await expect(submit).toBeEnabled();
 
   // A failed read is named and the other groups are still shown.
   await page.route("**/api/signals/insights?*", (route) => route.abort());

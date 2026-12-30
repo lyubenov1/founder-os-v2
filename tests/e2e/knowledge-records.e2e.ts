@@ -29,6 +29,9 @@ test("owner proposes a saved insight into a document", async ({
     page.getByRole("heading", { name: "Review: Exports" }),
   ).toBeVisible();
   await expect(page.getByText("The written document says so.")).toBeVisible();
+  await expect(
+    page.getByRole("listitem").filter({ hasText: "knowledge/exports.md" }),
+  ).toContainText("from a captured signal, not verified");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
   await page.getByRole("button", { name: "Approve and apply" }).click();

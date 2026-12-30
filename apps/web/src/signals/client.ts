@@ -36,6 +36,24 @@ export type Analysis = {
 /** Said of all text that may hold accepted model text. */
 export const MODEL_WORDS = "May contain a model’s words";
 
+/** The labels of a text by where it came from. */
+export const originLabels = (
+  origin: { model: boolean; outside: boolean } | null,
+) => [
+  ...(origin?.model ? [MODEL_WORDS] : []),
+  ...(origin?.outside ? ["From a captured signal, not verified"] : []),
+];
+
+/** The labels of a linked insight as one sentence, or "". */
+export const insightLabels = (
+  labels: { model: boolean; outside: boolean } | null,
+) => {
+  const texts = originLabels(labels);
+  return texts.length > 0
+    ? `Labels of the insight: ${texts.join("; ").toLowerCase()}.`
+    : "";
+};
+
 /** The label of a record that may hold accepted model text, or "". */
 export const modelText = (item: {
   model: boolean;

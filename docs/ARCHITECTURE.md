@@ -65,7 +65,7 @@ Limits:
 
 Search covers the current revisions of one project's active documents, and the owner profile when asked for. Scope is a condition of the query that ranks and counts, so other documents take no place in results or totals. Every refused read gives the same not-found answer.
 
-Beside the passages, the page lists the project's signals, insights and opportunities that hold the words, read through their own lists and not ranked. A list cut at its page size says so and links to the full list. The words and the owner profile choice stay in the address, so Back returns to the same search.
+Beside the passages, the page lists the project's signals, insights and opportunities that hold the words, read through their own lists and not ranked. Insights and opportunities show their [labels](#signals). A list cut at its page size says so and links to the full list. The words and the owner profile choice stay in the address, so Back returns to the same search.
 
 A document is searchable up to 2000 chunks of at most 1600 characters; the pages say when there is more.
 
@@ -110,16 +110,17 @@ A signal is outside text that the owner pastes and judges. No address is fetched
 - Nothing is stored in the signal until the owner saves a claim, the assessment or an insight, each editable first. It then records its source run, which must be a finished run of a conversation started from that signal; store and database check this. A claim saved from a run is unverified; the owner checks it in a correction. Saving again adds a version, or another insight. Possible opportunities, actions and limitations are only shown.
 - A record with a source run, and every later version of it, is labelled as possibly holding a model's words, on the page and in the export. So is an insight that shows such a claim.
 
-**What starts from labelled text keeps the label; a link alone gives none.** An opportunity started with "Create opportunity" on a labelled insight is labelled in every version, and so are its venture and the knowledge proposed from its decisions and experiments. An opportunity you wrote yourself and then linked to such an insight is not.
+**What starts from labelled text keeps the label; a link alone gives none.** An opportunity started with "Create opportunity" on an insight or a signal carries the labels below in every version, and so do its venture and the knowledge proposed from its decisions and experiments. An opportunity you wrote yourself and then linked to one does not.
 
-- The label is read from what the server recorded: an opportunity started from an insight is written in one transaction with its link to it, which gives both the same unchangeable time. A link made later has another time. Editing the text or removing the link does not take the label off, and the page links to the signal of the insight.
-- What counts is whether the insight had the label when the opportunity was started.
-- This also holds for opportunities that older versions started from an insight. For any other, nothing is claimed: no label means that no model is recorded as a source, not that there was none. Text copied by hand is not detected. A knowledge change that was approved before keeps the label it had then, also if it is written later.
+- "May contain a model's words" holds if the insight had that label when the opportunity was started.
+- "From a captured signal, not verified" holds always if the opportunity was started from the signal itself, whose text is never checked as a whole, and otherwise while the claims of the insight are not all supported now. So it ends when they all are, comes back when one no longer is, and stays for an insight without claims.
+- The origin is read from what the server recorded: such an opportunity is written in one transaction with its link to the signal or insight, which gives both the same unchangeable time. A link made later has another time. Editing the text or removing the link does not take a label off, and the page links to the signal.
+- This also holds for opportunities that older versions started this way. For any other, nothing is claimed: no label means that no such source is recorded, not that there was none. Text copied by hand is not detected. A knowledge change can gain a label until it is approved and never loses one; an approved change keeps those it had then, also if it is written later.
 - The metrics CSV has no label, because nothing in it is taken over from the opportunity.
 
 ## Opportunities
 
-The owner saves and decides everything in a project's pipeline. Nothing in it calls a model or the network, but text started from an insight can hold a model's words and is then [labelled](#signals). The records live only in the database.
+The owner saves and decides everything in a project's pipeline. Nothing in it calls a model or the network, but text started from a signal or an insight keeps its [labels](#signals). The records live only in the database.
 
 - Edits, decisions, scores and weights add versions and are never deleted. An edit of an outdated version is refused.
 - Only a recorded decision changes a stage, never a score or an experiment. It moves one step forward, back to any earlier stage, or to parked or rejected. Reopening goes no further than the stage held before.
@@ -136,7 +137,7 @@ The Overview counts signals that are not archived, opportunities that are still 
 
 ## Ventures
 
-A venture is what a validated opportunity becomes, by a decision of the owner with a rationale. The owner saves and decides everything. Nothing in it calls a model or the network, but text taken over from the opportunity can hold a model's words and is then [labelled](#signals). The records live only in the database.
+A venture is what a validated opportunity becomes, by a decision of the owner with a rationale. The owner saves and decides everything. Nothing in it calls a model or the network, but text taken over from the opportunity keeps its [labels](#signals). The records live only in the database.
 
 - A project has at most one venture, which the database enforces. It starts with the opportunity's name and business model, and its page shows that opportunity's decisions and experiments. New experiments are not recorded on a venture.
 - An edit of the record adds a version. Tasks and milestones replace the earlier text, and are cancelled or dropped instead of deleted. An outdated edit is refused.
@@ -146,7 +147,7 @@ A venture is what a validated opportunity becomes, by a decision of the owner wi
 
 ## Leads and outreach
 
-The owner enters and decides everything on `/growth`; nothing in it calls a model or the network, and the app never sends a message. The name of the opportunity or venture of a lead can hold a model's words and is then [labelled](#signals). The records live only in the database and are never deleted.
+The owner enters and decides everything on `/growth`; nothing in it calls a model or the network, and the app never sends a message. The name of the opportunity or venture of a lead shows its [labels](#signals). The records live only in the database and are never deleted.
 
 - A company has a web domain, a public profile page or both; a contact belongs to one company and has a professional email address, a profile page or both. These identifiers are stored normalised, are unique in the project without regard to letter case and cannot change once saved, so a mark cannot be avoided by entering someone again under the same one. A duplicate is refused with a link to the existing record. A new contact with the name of another at the company (ignoring case, accents, apostrophes, and the order and separators of the parts) is refused until the owner either adds the new identifier to the existing contact or says that it is someone else. Nothing is merged. While a contact of the same name there is marked do-not-contact, the contact, its leads and the lists to choose from show a warning. Only professional, publicly available details belong here, and there is no field for others.
 - A lead names a company, optionally one contact of it, and a validated opportunity. When that becomes a venture, its leads and counts go with it. If the opportunity later leaves the validated stage, its leads stay usable but no new ones can be added. An edit of what was observed adds a version. A missing contact can be filled in once.
@@ -166,7 +167,7 @@ Chat, documents, insights, decisions, experiments and corrected claims change a 
 - **Approved** without **applied** means that the write is unconfirmed, not that it failed. A retry looks for the approved result in the document's revisions first and never writes it twice.
 - If the process stops after writing the file and the file is edited before the next reconcile, nothing shows that the write happened. The change is then conflicted, and the review says when the text is already there.
 - Rejecting never removes a file, not even one left by an unrecorded write. Undo works only while the document is still as the change left it.
-- Text that may hold a model's words is labelled in the review and in the written text. So is an insight from a captured signal while its claims are not all supported, and an excerpt of a document that received such text. An insight counts as model text if it, or a claim it shows, was accepted from an analysis. A corrected claim carries the signal label while the version proposed, or the newest one, is not supported, and the model label if the version or an earlier one was accepted from an analysis. A decision and an experiment carry the model label if their opportunity has it, and never the signal label, even if they rest on a signal. Later versions keep the label, and a change that would hide one is refused. A preference copied to another project keeps it too, until the copy or its source is renamed or moved. The messages of a conversation started from a signal carry the signal label too. Text you paste by hand is not detected, and a reply in any other chat that quotes a signal carries only the model label.
+- Text that may hold a model's words is labelled in the review and in the written text. So is an insight from a captured signal while its claims are not all supported, and an excerpt of a document that received such text. An insight counts as model text if it, or a claim it shows, was accepted from an analysis. A corrected claim carries the signal label while the version proposed, or the newest one, is not supported, and the model label if the version or an earlier one was accepted from an analysis. A decision and an experiment carry the labels that their opportunity has. Later versions keep the label, and a change that would hide one is refused. A preference copied to another project keeps it too, until the copy or its source is renamed or moved. The messages of a conversation started from a signal carry the signal label too. Text you paste by hand is not detected, and a reply in any other chat that quotes a signal carries only the model label.
 - A version of a claim that corrected another can be proposed with the earlier text, the new text and the reason. The proposal names the version and links to the signal; a later correction shows its source as changed.
 - Only an exact excerpt of a project document can go to the owner profile, which every project that turns it on can read. The written text does not name the source; the database record does.
 - A new project document is not marked, so later chats get it only when it is added to a turn; after the write the page says so and links to Documents.

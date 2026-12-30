@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { schema, type Database } from "@founderos/database/connection";
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { z } from "zod";
-import { modelOrigins, type ModelOrigin } from "./opportunity-links.js";
+import { originsOf, type Origin } from "./opportunity-links.js";
 import { rejected, type Source, type Tx } from "./opportunity-shared.js";
 import { isUuid } from "./project-scope.js";
 import {
@@ -72,7 +72,7 @@ const currentRevision = and(
 function toSummary(
   row: typeof ventures.$inferSelect,
   fields: unknown,
-  origins: Map<string, ModelOrigin>,
+  origins: Map<string, Origin>,
 ) {
   return {
     id: row.id,
@@ -80,7 +80,7 @@ function toSummary(
     revision: row.revision,
     fields: fields as VentureFields,
     /** That of its opportunity, whose text it started with. */
-    modelOrigin: origins.get(row.opportunityId) ?? null,
+    origin: origins.get(row.opportunityId) ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -171,7 +171,7 @@ export function createVentureStore(db: Database) {
         .from(ventures)
         .innerJoin(revisions, currentRevision)
         .where(eq(ventures.projectId, projectId));
-      const origins = await modelOrigins(
+      const origins = await originsOf(
         db,
         rows.map((row) => row.venture.opportunityId),
       );
@@ -217,7 +217,7 @@ export function createVentureStore(db: Database) {
             ...toSummary(
               found.venture,
               found.fields,
-              await modelOrigins(tx, [found.venture.opportunityId]),
+              await originsOf(tx, [found.venture.opportunityId]),
             ),
             revisions: revisionRows.map((row) => ({
               seq: row.seq,

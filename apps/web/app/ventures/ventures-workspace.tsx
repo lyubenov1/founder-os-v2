@@ -8,7 +8,7 @@ import {
   UNKNOWN,
 } from "../../src/opportunities/client";
 import type { VentureSummary } from "../../src/ventures/client";
-import { ModelOriginNote } from "../opportunities/model-origin";
+import { OriginNote } from "../opportunities/origin";
 import { useProjects } from "../use-projects";
 
 export function VenturesWorkspace({
@@ -104,8 +104,8 @@ export function VenturesWorkspace({
                 {venture.fields.name}
               </a>
             </h2>
-            <ModelOriginNote
-              origin={venture.modelOrigin}
+            <OriginNote
+              origin={venture.origin}
               query={`?project=${projectId}`}
             />
             <p className="signal-text">

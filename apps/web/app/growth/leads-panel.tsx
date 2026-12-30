@@ -9,7 +9,8 @@ import {
   type GrowthOverview,
 } from "../../src/growth/client";
 import { dateTime } from "../../src/opportunities/client";
-import { MODEL_WORDS } from "../../src/signals/client";
+import { originLabels } from "../../src/signals/client";
+import { OriginLabels } from "../opportunities/origin";
 import { Refused, text, useAddForm } from "../opportunities/add-form";
 import type { Act } from "../opportunities/opportunity-detail";
 import { leadFieldsFrom, LeadInputs } from "./lead-inputs";
@@ -62,7 +63,10 @@ function NewLead({
           {offered.map((subject) => (
             <option key={subject.id} value={subject.id}>
               {subject.name} ({subject.ventureId ? "venture" : "opportunity"}
-              {subject.modelOrigin && `; ${MODEL_WORDS.toLowerCase()}`})
+              {originLabels(subject.origin).map(
+                (text) => `; ${text.toLowerCase()}`,
+              )}
+              )
             </option>
           ))}
         </select>
@@ -181,7 +185,7 @@ export function LeadsPanel({
                     </td>
                     <td>
                       {subject.name}
-                      {subject.modelOrigin && <p>{MODEL_WORDS}.</p>}
+                      <OriginLabels origin={subject.origin} />
                     </td>
                     <td>{dateTime(lead.updatedAt)}</td>
                   </tr>

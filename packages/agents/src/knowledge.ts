@@ -1037,6 +1037,7 @@ export function createKnowledgeService(options: {
         id: proposal.id,
         state: proposal.state as ProposalState,
         author: current.author as "model" | "owner",
+        outside: current.outside,
         kind: current.kind as ProposalKind,
         scope: current.scope,
         mode: current.mode as ChangeMode,

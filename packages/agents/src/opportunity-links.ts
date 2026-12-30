@@ -1,18 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { schema, type Database } from "@founderos/database/connection";
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  exists,
-  inArray,
-  isNotNull,
-  isNull,
-  lte,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import {
   fromEvidenceSchema,
@@ -28,7 +16,7 @@ import {
   type Tx,
 } from "./opportunity-shared.js";
 import { isUuid } from "./project-scope.js";
-import { claimSupport, type CheckStatus } from "./signal-rules.js";
+import { insightState } from "./signal-rules.js";
 
 /*
  * Links between opportunities and the signals and insights of the same
@@ -52,25 +40,42 @@ const currentRevision = and(
   eq(revisions.seq, opportunities.revision),
 );
 
-export type ModelOrigin = { signalId: string; insightId: string };
+/** Where an opportunity's text started, and the labels it has from there. */
+export type Origin = {
+  signalId: string;
+  /** Null if it was started from the signal itself. */
+  insightId: string | null;
+  /** May contain a model's words. */
+  model: boolean;
+  /** From a captured signal, not verified. */
+  outside: boolean;
+};
 
 /**
- * The opportunities that may contain a model's words, each with the insight it
- * was started from: one that carried the label then, as its own text or that
- * of a claim shown with it was accepted from a run.
+ * The opportunities that carry a label, each with what it was started from.
+ * `model`: the insight had that label then, as its own text or that of a claim
+ * shown with it was accepted from a run. `outside`: it was started from the
+ * signal itself, or the claims of the insight are not all supported now.
  *
  * Only `createFromEvidence` writes an opportunity and a link in one
  * transaction, so only its link has exactly the opportunity's time; a link
  * added later never has. Neither time can change (migrations 0012 and 0016),
- * and a removed link is kept, so the label stays.
+ * and a removed link is kept, so the origin stays.
  */
-export async function modelOrigins(source: Source, opportunityIds: string[]) {
-  if (opportunityIds.length === 0) return new Map<string, ModelOrigin>();
+export async function originsOf(source: Source, opportunityIds: string[]) {
+  const origins = new Map<string, Origin>();
+  if (opportunityIds.length === 0) return origins;
   const rows = await source
     .select({
       opportunityId: links.opportunityId,
       signalId: links.signalId,
-      insightId: insights.id,
+      insight: { id: insights.id, sourceRunId: insights.sourceRunId },
+      version: {
+        claimId: claimVersions.claimId,
+        status: claimVersions.status,
+        sourceRunId: claimVersions.sourceRunId,
+      },
+      later: sql<boolean>`${claimVersions.createdAt} > ${opportunities.createdAt}`,
     })
     .from(links)
     // Compared in the database: a JavaScript date drops the microseconds.
@@ -81,35 +86,45 @@ export async function modelOrigins(source: Source, opportunityIds: string[]) {
         eq(opportunities.createdAt, links.createdAt),
       ),
     )
-    .innerJoin(insights, eq(insights.id, links.insightId))
-    .where(
-      and(
-        inArray(links.opportunityId, opportunityIds),
-        or(
-          isNotNull(insights.sourceRunId),
-          exists(
-            source
-              .select({ one: sql`1` })
-              .from(insightClaims)
-              .innerJoin(
-                claimVersions,
-                eq(claimVersions.claimId, insightClaims.claimId),
-              )
-              .where(
-                and(
-                  eq(insightClaims.insightId, insights.id),
-                  isNotNull(claimVersions.sourceRunId),
-                  lte(claimVersions.createdAt, opportunities.createdAt),
-                ),
-              ),
-          ),
-        ),
-      ),
-    );
-  return new Map<string, ModelOrigin>(
-    rows.map(({ opportunityId, ...origin }) => [opportunityId, origin]),
-  );
+    .leftJoin(insights, eq(insights.id, links.insightId))
+    .leftJoin(insightClaims, eq(insightClaims.insightId, insights.id))
+    .leftJoin(claimVersions, eq(claimVersions.claimId, insightClaims.claimId))
+    .where(inArray(links.opportunityId, opportunityIds))
+    .orderBy(desc(claimVersions.version));
+  for (const own of groups(rows, (row) => row.opportunityId)) {
+    const { opportunityId, signalId, insight } = own[0]!;
+    const stateOf = (some: typeof own) =>
+      insight &&
+      insightState(
+        insight,
+        byClaim(some.flatMap(({ version }) => version ?? [])),
+      );
+    const model = stateOf(own.filter((row) => !row.later))?.model ?? false;
+    const outside = stateOf(own)?.outside ?? true;
+    if (model || outside)
+      origins.set(opportunityId, {
+        signalId,
+        insightId: insight?.id ?? null,
+        model,
+        outside,
+      });
+  }
+  return origins;
 }
+
+/** The rows of each key, in the order given. */
+function groups<T>(rows: T[], key: (row: T) => string) {
+  const found = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = found.get(key(row));
+    if (group) group.push(row);
+    else found.set(key(row), [row]);
+  }
+  return [...found.values()];
+}
+
+const byClaim = <T extends { claimId: string }>(versions: T[]) =>
+  groups(versions, (version) => version.claimId);
 
 /** The target exists in the project, and an insight belongs to the signal. */
 async function targetExists(
@@ -191,10 +206,10 @@ export async function linksOf(tx: Source, opportunityId: string) {
             (c) => c.insightId === insight.id && c.claimId === v.claimId,
           )),
     );
-    const latest = new Map<string, CheckStatus>();
-    for (const v of own) {
-      if (!latest.has(v.claimId)) latest.set(v.claimId, v.status);
-    }
+    const { support, ...labels } = insightState(
+      insight ?? { sourceRunId: null },
+      byClaim(own),
+    );
     const verdicts = assessed.filter((a) => a.signalId === row.signalId);
     const since = (at: Date | null) => at !== null && at > row.createdAt;
     const changes = [
@@ -212,13 +227,10 @@ export async function linksOf(tx: Source, opportunityId: string) {
       removedAt: row.removedAt?.toISOString() ?? null,
       signalTitle: signal.title,
       statement: insight?.statement ?? null,
-      /** The insight shown may contain a model's words. */
-      model:
-        insight !== undefined &&
-        (insight.sourceRunId !== null ||
-          own.some((v) => v.sourceRunId !== null)),
+      /** Of the insight shown; null for a signal. */
+      labels: insight ? labels : null,
       verdict: verdicts[0]?.verdict ?? null,
-      support: claimSupport([...latest.values()]),
+      support,
       changes,
     };
   });
@@ -253,13 +265,13 @@ export async function activeLinks(
       ),
     )
     .orderBy(asc(links.createdAt), asc(links.id));
-  const origins = await modelOrigins(source, [
+  const origins = await originsOf(source, [
     ...new Set(rows.map((row) => row.opportunityId)),
   ]);
   return rows.map((row) => ({
     ...row,
-    /** The name may contain a model's words. */
-    model: origins.has(row.opportunityId),
+    /** The labels of the name. */
+    origin: origins.get(row.opportunityId) ?? null,
   }));
 }
 
@@ -362,7 +374,7 @@ export function createLinkStore(db: Database) {
     /**
      * Creates an opportunity with its first link, both or neither. A repeated
      * request with the same ID and content creates nothing; other content is a
-     * conflict. One transaction, and so one time, for both: `modelOrigins`
+     * conflict. One transaction, and so one time, for both: `originsOf`
      * knows by it what the opportunity was started from.
      */
     async createFromEvidence(projectId: string, input: unknown) {

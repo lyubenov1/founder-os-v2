@@ -42,7 +42,7 @@ export function signalMarkdown(
     name: string;
     role: string;
     insightId: string | null;
-    model: boolean;
+    origin: { model: boolean; outside: boolean } | null;
   }[] = [],
 ) {
   const { signal, claims, assessments, insights } = detail;
@@ -116,8 +116,14 @@ export function signalMarkdown(
   add("## Linked opportunities");
   if (linked.length === 0) add("None.");
   for (const link of linked) {
+    const labels = [
+      ...(link.origin?.model ? [" May contain a model's words."] : []),
+      ...(link.origin?.outside
+        ? [" From a captured signal, not verified."]
+        : []),
+    ];
     add(
-      `- ${markdownInline(link.name)} (${link.role}${link.insightId ? ", through an insight" : ""})${link.model ? ". May contain a model's words." : ""}`,
+      `- ${markdownInline(link.name)} (${link.role}${link.insightId ? ", through an insight" : ""})${labels.length > 0 ? "." : ""}${labels.join("")}`,
     );
   }
 

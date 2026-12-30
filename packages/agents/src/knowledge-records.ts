@@ -43,7 +43,7 @@ export type RecordRef = {
 export type RecordText = {
   text: string;
   label: string;
-  /** Rests on a captured signal whose claims are not all supported. */
+  /** From a captured signal, not verified. */
   outside: boolean;
   /** May contain a model's words the owner accepted. */
   model: boolean;
@@ -80,7 +80,7 @@ export function createRecordReader(db: Database, workspaceId: string) {
     );
     return {
       label: `Insight from ${found.signal.title || "an untitled signal"}`,
-      outside: item.support !== "supported",
+      outside: item.outside,
       model: item.model,
       runId: item.sourceRunId,
       href: `/signals/${row.signalId}`,
@@ -141,8 +141,8 @@ export function createRecordReader(db: Database, workspaceId: string) {
     if (!found || !item) return null;
     return {
       label: `Decision ${seq} on ${found.name}`,
-      outside: false,
-      model: found.modelOrigin !== null,
+      outside: found.origin?.outside ?? false,
+      model: found.origin?.model ?? false,
       runId: null,
       href: `/opportunities/${id}`,
       text: paragraphs([
@@ -184,8 +184,8 @@ export function createRecordReader(db: Database, workspaceId: string) {
     );
     return {
       label: `Experiment on ${found.name}`,
-      outside: false,
-      model: found.modelOrigin !== null,
+      outside: found.origin?.outside ?? false,
+      model: found.origin?.model ?? false,
       runId: null,
       href: `/opportunities/${row.opportunityId}`,
       text: paragraphs([

@@ -529,6 +529,7 @@ export function MemoryWorkspace({
                 · {stateLabels[item.state]} · {kindLabels[item.kind]}
                 {item.author === "model" &&
                   " · may contain a model’s words, unverified"}
+                {item.outside && " · from a captured signal, not verified"}
               </li>
             ))}
           </ul>

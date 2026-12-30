@@ -71,6 +71,7 @@ const detail: SignalDetail = {
       createdAt: "2026-01-01T00:00:00.000Z",
       claims: [{ id: "c", statement: hostile, status: "supported" }],
       support: "supported",
+      outside: false,
     },
   ],
 };

@@ -17,8 +17,8 @@ import {
 import {
   createLinkStore,
   linksOf,
-  modelOrigins,
-  type ModelOrigin,
+  originsOf,
+  type Origin,
 } from "./opportunity-links.js";
 import {
   DEFAULT_WEIGHTS,
@@ -82,7 +82,7 @@ function toScore(row: typeof scores.$inferSelect) {
 function toSummary(
   row: typeof opportunities.$inferSelect,
   fields: unknown,
-  origins: Map<string, ModelOrigin>,
+  origins: Map<string, Origin>,
 ) {
   const stage = row.stage as Stage;
   const record = fields as OpportunityFields;
@@ -96,8 +96,8 @@ function toSummary(
     customer: record.customer,
     problem: record.problem,
     nextAction: record.nextAction,
-    /** Set when every version may contain a model's words. */
-    modelOrigin: origins.get(row.id) ?? null,
+    /** Set when every version carries a label. */
+    origin: origins.get(row.id) ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -193,7 +193,7 @@ export function createOpportunityStore(db: Database) {
             .orderBy(scores.opportunityId, desc(scores.version))
         : [];
       const byId = new Map(latest.map((row) => [row.opportunityId, row]));
-      const origins = await modelOrigins(db, ids);
+      const origins = await originsOf(db, ids);
       return rows.map(({ opportunity, fields }) => {
         const score = byId.get(opportunity.id);
         const summary = score ? toScore(score) : null;
@@ -230,7 +230,7 @@ export function createOpportunityStore(db: Database) {
             .where(eq(scores.opportunityId, id))
             .orderBy(asc(scores.version));
           return {
-            ...toSummary(opportunity, fields, await modelOrigins(tx, [id])),
+            ...toSummary(opportunity, fields, await originsOf(tx, [id])),
             fields: fields as OpportunityFields,
             revisions: revisionRows.map((row) => ({
               seq: row.seq,

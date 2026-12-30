@@ -799,7 +799,7 @@ describe("accepting from a draft", () => {
     return id;
   }
   const originOf = async (id: string, project = first) =>
-    (await opportunities.get(project, id))!.modelOrigin;
+    (await opportunities.get(project, id))!.origin;
 
   it("keeps the label on what is started from an accepted insight", async () => {
     // A project of its own, as it can have one venture.
@@ -823,18 +823,18 @@ describe("accepting from a draft", () => {
       sourceRunId: runId,
     });
     const id = await startedFrom(signalId, insightId, project);
-    const origin = { signalId, insightId };
+    const origin = { signalId, insightId, model: true, outside: true };
     // Neither new words nor removing the link takes the label off.
     await opportunities.edit(project, id, {
       expectedRevision: 1,
       fields: { name: "My own words" },
     });
     const { links } = (await opportunities.get(project, id))!;
-    expect(links).toMatchObject([{ model: true }]);
+    expect(links).toMatchObject([{ labels: { model: true, outside: true } }]);
     await opportunities.unlink(project, id, { linkId: links[0]!.id });
     expect(await originOf(id, project)).toEqual(origin);
     expect(await opportunities.list(project)).toMatchObject([
-      { id, name: "My own words", modelOrigin: origin },
+      { id, name: "My own words", origin },
     ]);
     // Nor can the database be told otherwise.
     for (const table of ["opportunities", "opportunity_links"])
@@ -857,7 +857,7 @@ describe("accepting from a draft", () => {
         await store.linkedOpportunities(scope(project), signalId),
       ),
     ).toContain(
-      "- My own words (supports, through an insight). May contain a model's words.",
+      "- My own words (supports, through an insight). May contain a model's words. From a captured signal, not verified.",
     );
 
     // Its decisions and experiments name it, so what is proposed from them
@@ -941,18 +941,19 @@ describe("accepting from a draft", () => {
     ] as const)
       expect(await knowledge.source(project, ref)).toMatchObject({
         author: "model",
+        outside: true,
       });
 
     const ventures = createVentureStore(db);
     const [venture] = await ventures.list(project);
-    expect(venture).toMatchObject({ modelOrigin: origin });
+    expect(venture).toMatchObject({ origin });
     await ventures.edit(project, venture!.id, {
       expectedRevision: 1,
       fields: { name: "Else", objective: "", businessModel: "", market: "" },
     });
     expect(await ventures.get(project, venture!.id)).toMatchObject({
       revision: 2,
-      modelOrigin: origin,
+      origin,
     });
 
     // A lead shows the name, so it says the same.
@@ -985,7 +986,7 @@ describe("accepting from a draft", () => {
         },
       }),
     ).toEqual(ok);
-    const subject = { id, name: "Else", modelOrigin: origin };
+    const subject = { id, name: "Else", origin };
     expect(await growth.overview(project)).toMatchObject({
       subjects: [subject],
     });
@@ -1022,8 +1023,8 @@ describe("accepting from a draft", () => {
       note: "",
     });
     expect(await opportunities.get(first, written)).toMatchObject({
-      modelOrigin: null,
-      links: [{ model: true }],
+      origin: null,
+      links: [{ labels: { model: true, outside: true } }],
     });
 
     // Started from an insight that has the label only since then.
@@ -1034,9 +1035,10 @@ describe("accepting from a draft", () => {
       expectedVersion: 1,
       sourceRunId: runId,
     });
-    expect(await originOf(before)).toBeNull();
+    const labels = { signalId, insightId: own, outside: true };
+    expect(await originOf(before)).toEqual({ ...labels, model: false });
     const after = await startedFrom(signalId, own);
-    expect(await originOf(after)).toEqual({ signalId, insightId: own });
+    expect(await originOf(after)).toEqual({ ...labels, model: true });
   });
 
   it("writes the label with a decision and keeps it when that is edited", async () => {
@@ -1062,6 +1064,7 @@ describe("accepting from a draft", () => {
     );
     expect(review.author).toBe("model");
     expect(review.after).toContain(UNVERIFIED_LABEL);
+    expect(review.after).toContain(OUTSIDE_LABEL);
     const edited = await knowledge.edit(first, review.id, 1, {
       text: "Rewritten.",
       kind: "fact",
@@ -1074,9 +1077,14 @@ describe("accepting from a draft", () => {
       },
     });
     expect(edited.ok).toBe(true);
+    const listed = (await knowledge.list(first)).find(
+      (item) => item.id === review.id,
+    );
+    expect(listed).toMatchObject({ author: "model", outside: true });
     const next = (await knowledge.detail(first, review.id))!;
     expect(next.author).toBe("model");
     expect(next.after).toContain(UNVERIFIED_LABEL);
+    expect(next.after).toContain(OUTSIDE_LABEL);
   });
 
   it("labels the messages of an analysis as outside text", async () => {

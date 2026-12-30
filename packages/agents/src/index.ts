@@ -24,7 +24,7 @@ export type { OpportunityRejection } from "./opportunity-shared.js";
 export * from "./run-history.js";
 export { causeCode } from "./sql-state.js";
 export { activeLinks } from "./opportunity-links.js";
-export type { ModelOrigin } from "./opportunity-links.js";
+export type { Origin } from "./opportunity-links.js";
 export { createVentureStore } from "./ventures.js";
 export type {
   VentureDetail,

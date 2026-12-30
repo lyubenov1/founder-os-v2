@@ -12,7 +12,7 @@ import {
   type VentureDetail,
 } from "../../src/ventures/client";
 import type { Act } from "../opportunities/opportunity-detail";
-import { ModelOriginNote } from "../opportunities/model-origin";
+import { OriginNote } from "../opportunities/origin";
 import { FieldList, RecordPanel } from "../opportunities/record-panel";
 import { Tabs } from "../tabs";
 import { DecisionsPanel } from "./decisions-panel";
@@ -105,7 +105,7 @@ export function VentureDetailView({
         {back}
         <h1>{found.fields.name}</h1>
         <p>Venture since {dateTime(found.createdAt)}</p>
-        <ModelOriginNote origin={found.modelOrigin} query={query} />
+        <OriginNote origin={found.origin} query={query} />
       </div>
       {failed && <p role="alert">{failed}</p>}
       <Tabs

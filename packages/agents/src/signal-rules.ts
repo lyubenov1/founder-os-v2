@@ -98,6 +98,24 @@ export function claimSupport(statuses: CheckStatus[]) {
     : ("partly_supported" as const);
 }
 
+/**
+ * What is known about where an insight's text comes from. `claims` holds the
+ * versions of each claim shown with it, newest first.
+ */
+export function insightState(
+  insight: { sourceRunId: string | null },
+  claims: { status: CheckStatus; sourceRunId: string | null }[][],
+) {
+  const support = claimSupport(claims.map((versions) => versions[0]!.status));
+  return {
+    /** Its own text, or that of a claim, was accepted from a run. */
+    model: [insight, ...claims.flat()].some((row) => row.sourceRunId !== null),
+    support,
+    /** From a captured signal, and its claims are not all supported now. */
+    outside: support !== "supported",
+  };
+}
+
 /** Text PostgreSQL can store unchanged. */
 const stored = z
   .string()

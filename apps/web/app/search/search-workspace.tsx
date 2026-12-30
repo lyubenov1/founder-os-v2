@@ -21,11 +21,11 @@ import {
 } from "../../src/opportunities/client";
 import {
   listAddress as signalsAddress,
-  MODEL_WORDS,
   type InsightList,
   type SignalList,
 } from "../../src/signals/client";
 import { MarkdownPreview } from "../documents/markdown-preview";
+import { OriginLabels } from "../opportunities/origin";
 import { useProjects } from "../use-projects";
 
 const WHY_TEXT_ONLY = {
@@ -486,7 +486,7 @@ function RecordGroups({
                 Insight:{" "}
                 <a href={signalHref(insight.signalId)}>{insight.statement}</a>
                 <p>From {insight.signalTitle || "an untitled signal"}</p>
-                {insight.model && <p>{MODEL_WORDS}.</p>}
+                <OriginLabels origin={insight} />
               </li>
             ))}
           </ul>
@@ -517,7 +517,7 @@ function RecordGroups({
                 {item.name}
               </a>{" "}
               · {STAGE_LABELS[item.stage]}
-              {item.modelOrigin && <p>{MODEL_WORDS}.</p>}
+              <OriginLabels origin={item.origin} />
               {item.problem && <p>{item.problem}</p>}
             </li>
           ))}

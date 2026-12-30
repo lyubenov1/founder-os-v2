@@ -111,14 +111,17 @@ test("owner reviews a drafted analysis and saves parts of it", async ({
     page.getByRole("heading", { name: "Sell honest courses" }),
   ).toBeVisible();
   const origin = page.getByText(
-    "May contain a model’s words: it goes back to an insight with that label.",
+    "May contain a model’s words. From a captured signal, not verified. It goes back to an insight of this signal.",
   );
   await expect(origin).toBeVisible();
   await page.getByRole("tab", { name: "Evidence" }).click();
   await expect(
-    page.getByText("The insight may contain a model’s words.", {
-      exact: true,
-    }),
+    page.getByText(
+      "Labels of the insight: may contain a model’s words; from a captured signal, not verified.",
+      {
+        exact: true,
+      },
+    ),
   ).toBeVisible();
   await page.getByRole("link", { name: "All opportunities" }).click();
   await expect(
@@ -129,7 +132,7 @@ test("owner reviews a drafted analysis and saves parts of it", async ({
   await expect(page).toHaveURL(signalPage);
   await expect(
     page.getByText(
-      "Sell honest courses (supports; may contain a model’s words)",
+      "Sell honest courses (supports; may contain a model’s words; from a captured signal, not verified)",
     ),
   ).toBeVisible();
   await page.getByRole("link", { name: "Search", exact: true }).click();
@@ -146,7 +149,9 @@ test("owner reviews a drafted analysis and saves parts of it", async ({
         .getByRole("region", { name: "Records" })
         .getByRole("listitem")
         .filter({ hasText: record }),
-    ).toContainText("May contain a model’s words.");
+    ).toContainText(
+      "May contain a model’s words.From a captured signal, not verified.",
+    );
   }
   await page.goto(signalPage);
 

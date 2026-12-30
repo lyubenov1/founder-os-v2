@@ -30,7 +30,7 @@ import {
   type InteractionType,
   type LeadStage,
 } from "./growth-rules.js";
-import { modelOrigins } from "./opportunity-links.js";
+import { originsOf } from "./opportunity-links.js";
 import { rejected, type Source, type Tx } from "./opportunity-shared.js";
 import { isUuid } from "./project-scope.js";
 import { holds } from "./venture-shared.js";
@@ -104,14 +104,14 @@ async function subjectsOf(source: Source, projectId: string) {
     )
     .where(eq(opportunities.projectId, projectId))
     .orderBy(asc(opportunities.createdAt), asc(opportunities.id));
-  const origins = await modelOrigins(
+  const origins = await originsOf(
     source,
     rows.map((row) => row.id),
   );
   return rows.map((row) => ({
     ...row,
-    /** Set if the name may contain a model's words. */
-    modelOrigin: origins.get(row.id) ?? null,
+    /** Set if the name carries a label. */
+    origin: origins.get(row.id) ?? null,
   }));
 }
 
@@ -306,7 +306,7 @@ export function createGrowthStore(db: Database) {
             id: subject.id,
             name: subject.name,
             ventureId: subject.ventureId,
-            modelOrigin: subject.modelOrigin,
+            origin: subject.origin,
           },
           revisions: revisionRows.map((row) => ({
             seq: row.seq,

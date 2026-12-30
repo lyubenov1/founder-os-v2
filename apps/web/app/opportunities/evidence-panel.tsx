@@ -9,7 +9,7 @@ import {
   type LinkOverview,
   type OpportunityDetail,
 } from "../../src/opportunities/client";
-import { label, MODEL_WORDS, supportLabels } from "../../src/signals/client";
+import { insightLabels, label, supportLabels } from "../../src/signals/client";
 import { useUnsavedWarning } from "../../src/signals/unsaved";
 import type { Act } from "./opportunity-detail";
 
@@ -100,7 +100,7 @@ export function EvidencePanel({
                 {supportLabels[link.support]}
               </span>
             </p>
-            {link.model && <p>The insight {MODEL_WORDS.toLowerCase()}.</p>}
+            {insightLabels(link.labels) && <p>{insightLabels(link.labels)}</p>}
             {link.note && <p>Note: {link.note}</p>}
             {link.changes.length > 0 && (
               <p>Changed since it was linked: {link.changes.join(", ")}.</p>

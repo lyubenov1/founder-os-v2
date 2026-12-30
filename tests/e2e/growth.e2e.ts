@@ -802,14 +802,16 @@ test("a lead whose answer was lost can be cleared for a new entry", async ({
   await expect(signal).toHaveValue("");
 });
 
-test("a lead says that the name it shows may hold a model's words", async ({
-  page,
-  slot,
-}) => {
+test("a lead shows the labels of the name it shows", async ({ page, slot }) => {
   await signIn(page, slot);
   const { leadId } = await entered(page);
-  // The label is tested with the records; this adds it to what the page gets.
-  const modelOrigin = { signalId: "signal", insightId: "insight" };
+  // The labels are tested with the records; this adds them to what the page gets.
+  const origin = {
+    signalId: "signal",
+    insightId: "insight",
+    model: true,
+    outside: true,
+  };
   await page.route(/\/api\/growth(\/[^/?]+)?(\?|$)/, async (route) => {
     const response = await route.fetch();
     const found = (await response.json()) as {
@@ -820,33 +822,35 @@ test("a lead says that the name it shows may hold a model's words", async ({
       response,
       json: {
         ...found,
-        ...(found.subject && { subject: { ...found.subject, modelOrigin } }),
+        ...(found.subject && { subject: { ...found.subject, origin } }),
         ...(found.subjects && {
-          subjects: found.subjects.map((item) => ({ ...item, modelOrigin })),
+          subjects: found.subjects.map((item) => ({ ...item, origin })),
         }),
       },
     });
   });
-  const words = "May contain a model’s words";
+  const words =
+    "May contain a model’s words. From a captured signal, not verified.";
   await page.goto(`${slot.origin}/growth`);
   const leads = page.getByRole("tabpanel", { name: "Leads" });
   await expect(leads.getByRole("cell", { name: words })).toBeVisible();
   await leads.getByText("New lead", { exact: true }).click();
   await leads.getByLabel("For the opportunity or venture").selectOption({
-    label: "Invoice chasing (opportunity; may contain a model’s words)",
+    label:
+      "Invoice chasing (opportunity; may contain a model’s words; from a captured signal, not verified)",
   });
   await presentable(page);
   await page.getByRole("tab", { name: "Counts" }).click();
   await expect(
     page.getByRole("article", { name: "Invoice chasing" }),
-  ).toContainText(`${words}.`);
+  ).toContainText(words.replace(". ", "."));
 
   await page.goto(`${slot.origin}/growth/${leadId}`);
   await expect(
-    page.getByRole("tabpanel", { name: "Lead" }).getByText(`${words}: it goes`),
+    page.getByRole("tabpanel", { name: "Lead" }).getByText(`${words} It goes`),
   ).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "an insight with that label" }),
+    page.getByRole("link", { name: "an insight of this signal" }),
   ).toHaveAttribute("href", /^\/signals\/signal/);
   await presentable(page);
 });

@@ -1,5 +1,5 @@
 import { shareText, type Subject } from "../../src/growth/client";
-import { MODEL_WORDS } from "../../src/signals/client";
+import { OriginLabels } from "../opportunities/origin";
 
 /** Plain counts of the recorded interactions, each with what it is a part of. */
 export function CountsPanel({ subjects }: { subjects: readonly Subject[] }) {
@@ -14,7 +14,7 @@ export function CountsPanel({ subjects }: { subjects: readonly Subject[] }) {
       {subjects.length === 0 ? (
         <p>No validated opportunity or venture yet, so nothing to count.</p>
       ) : (
-        subjects.map(({ id, name, ventureId, modelOrigin, counts }) => {
+        subjects.map(({ id, name, ventureId, origin, counts }) => {
           const ofContacted = (part: number) =>
             shareText(part, counts.contacted);
           const facts = {
@@ -42,7 +42,7 @@ export function CountsPanel({ subjects }: { subjects: readonly Subject[] }) {
               <h3>
                 {name} ({ventureId ? "venture" : "opportunity"})
               </h3>
-              {modelOrigin && <p>{MODEL_WORDS}.</p>}
+              <OriginLabels origin={origin} />
               <dl className="history-facts">
                 {Object.entries(facts).map(([label, value]) => (
                   <div key={label}>

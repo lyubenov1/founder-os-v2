@@ -406,7 +406,7 @@ describe("leads", () => {
         id: opportunityId,
         name: "Invoices",
         ventureId: null,
-        modelOrigin: null,
+        origin: null,
       },
       fields: leadFields,
     });

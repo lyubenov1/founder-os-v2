@@ -21,10 +21,10 @@ import {
   assessmentSchema,
   captureSchema,
   claimSchema,
-  claimSupport,
   correctionSchema,
   findExcerpt,
   insightSchema,
+  insightState,
   SCORE_WEIGHTS,
   SIGNAL_PAGE_SIZE,
   weightedScore,
@@ -289,17 +289,16 @@ export function createSignalStore(db: Database) {
         implications: row.implications,
         tags: row.tags,
         sourceRunId: row.sourceRunId,
-        /** Its own text, or that of a claim shown with it. */
-        model:
-          row.sourceRunId !== null ||
-          linked.some((claim) => claim.versions[0]!.model),
         createdAt: row.createdAt.toISOString(),
         claims: linked.map((claim) => ({
           id: claim.id,
           statement: claim.versions[0]!.statement,
           status: claim.versions[0]!.status,
         })),
-        support: claimSupport(linked.map((c) => c.versions[0]!.status)),
+        ...insightState(
+          row,
+          linked.map((claim) => claim.versions),
+        ),
       };
     });
   }

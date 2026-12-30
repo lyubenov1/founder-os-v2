@@ -109,6 +109,79 @@ describe("opportunity links", () => {
     expect(await create()).toEqual({ status: "ok", id: sent.id });
   });
 
+  it("keeps the signal label while the claims of its insight are not all supported", async () => {
+    const { scope, signalId } = await evidence(first);
+    const claimIds = [randomUUID(), randomUUID()];
+    const claim = {
+      statement: "Claim",
+      excerpt: "",
+      kind: "fact",
+      status: "unverified",
+      evidence: [],
+    };
+    for (const id of claimIds)
+      await signals.addClaim(scope, signalId, { ...claim, id });
+    const insightId = randomUUID();
+    await signals.addInsight(scope, signalId, {
+      id: insightId,
+      statement: "Both hold.",
+      implications: "Go.",
+      tags: [],
+      claimIds,
+    });
+    const start = async (insight: string | null) => {
+      const sent = request({ signalId, insightId: insight });
+      await store.createFromEvidence(first, sent);
+      return sent.id;
+    };
+    const fromInsight = await start(insightId);
+    const fromSignal = await start(null);
+    const written = randomUUID();
+    await store.create(first, { id: written, fields: { name: "Mine" } });
+    await store.link(first, written, {
+      signalId,
+      insightId,
+      role: "supports",
+      note: "",
+    });
+    const originOf = async (id: string) => (await store.get(first, id))!.origin;
+    const correct = (
+      claimId: string,
+      expectedVersion: number,
+      status: string,
+    ) =>
+      signals.correctClaim(scope, signalId, claimId, {
+        ...claim,
+        status,
+        evidence: [{ note: "Checked." }],
+        expectedVersion,
+        reason: "Checked",
+      });
+    const labelled = { signalId, insightId, model: false, outside: true };
+
+    // New words and a removed link change nothing.
+    await store.edit(first, fromInsight, {
+      expectedRevision: 1,
+      fields: { name: "Mine" },
+    });
+    const [link] = (await store.get(first, fromInsight))!.links;
+    await store.unlink(first, fromInsight, { linkId: link!.id });
+    expect(await originOf(fromInsight)).toEqual(labelled);
+    await correct(claimIds[0]!, 1, "supported");
+    expect(await originOf(fromInsight)).toEqual(labelled);
+    await correct(claimIds[1]!, 1, "supported");
+    expect(await originOf(fromInsight)).toBeNull();
+    // The captured text itself is never checked as a whole.
+    expect(await originOf(fromSignal)).toEqual({
+      ...labelled,
+      insightId: null,
+    });
+    await correct(claimIds[1]!, 2, "contradicted");
+    expect(await originOf(fromInsight)).toEqual(labelled);
+    // A link alone gives no label.
+    expect(await originOf(written)).toBeNull();
+  });
+
   it("creates nothing and links nothing across projects", async () => {
     const mine = await evidence(first);
     const theirs = await evidence(second);

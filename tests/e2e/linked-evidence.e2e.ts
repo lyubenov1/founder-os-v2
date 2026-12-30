@@ -72,6 +72,14 @@ test("owner goes from a captured signal to an active opportunity", async ({
     page.getByRole("heading", { name: "Payment reminders" }),
   ).toBeVisible();
 
+  // No claim supports the insight, so the label of its signal stays.
+  await expect(
+    page.getByText(
+      "From a captured signal, not verified. It goes back to an insight of this signal.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+
   // The signal names what is linked through its insight.
   const opportunityUrl = page.url();
   await page.goto(signalUrl);

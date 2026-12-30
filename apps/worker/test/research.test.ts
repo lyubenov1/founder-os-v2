@@ -22,6 +22,12 @@ import type {
   SearchResult,
 } from "../src/research/web-search.js";
 
+const nothing = {
+  request: "",
+  earlierMessages: [],
+  titles: [],
+  documents: [],
+};
 const plan = (questions: unknown[], topic = "Tools for small shops") =>
   `\`\`\`json\n${JSON.stringify({ topic, questions })}\n\`\`\``;
 
@@ -30,8 +36,12 @@ describe("the plan that leaves", () => {
     documents: [
       "We can spend at most 48,500 on this. Our first pilot customer has agreed to pay after the trial month.",
       "Zephyr merges with Quill in spring quietly.",
+      "秘密の計画です",
     ],
-    messages: [
+    titles: ["Plans", "Repair shops", "Sale of the Lund branch"],
+    request: "Tools for repair shops",
+    earlierMessages: [
+      "Cobalt Meridian",
       "My uncle Bertil will leave his job at the harbour office when the first three shops pay us.",
     ],
   };
@@ -63,6 +73,12 @@ describe("the plan that leaves", () => {
     "What is in ~/deals/a.md?",
     "What is in C:\\deals?",
     "Who is behind (/srv/x)?",
+    "What is in ../private/deal.md?",
+    "What is in private/deal.md?",
+    "What is in /秘密/deal?",
+    "Who runs Cobalt Meridian?",
+    "What is the sale of the Lund branch?",
+    "なぜ秘密の計画ですか",
     "x".repeat(201),
     42,
   ])("drops %s", (question) => {
@@ -75,7 +91,8 @@ describe("the plan that leaves", () => {
   });
 
   it("allows the usual words of the subject", () => {
-    const question = "Do small shops want to buy and/or rent tools in 2027?";
+    const question =
+      "Do repair shops want tools for repair shops and/or plans in 2027?";
     expect(readSearchPlan(plan([question]), own).plan?.questions).toEqual([
       question,
     ]);
@@ -134,7 +151,10 @@ describe("links", () => {
   // apps/web/test/research-links.test.ts.
   it.each([
     ["Fact [1].", "Fact [&#91;1&#93;](<https://seen.example/a>)."],
-    ["See https://seen.example/a.", "See <https://seen.example/a>."],
+    [
+      "See https://seen.example/a.",
+      "See [https://seen.example/a](<https://seen.example/a>).",
+    ],
     ["[here](https://seen.example/a)", "[here](<https://seen.example/a>)"],
     ["Fact [9].", "Fact &#91;9&#93;."],
   ])("writes %s as %s", (given, expected) => {
@@ -268,7 +288,7 @@ function setup(
   const run = async (onEvent?: (event: AgentEvent) => void) => {
     const started = await provider.research(
       request,
-      { planPrompt: "CONTEXT-PRIVATE", documents: [], messages: [] },
+      { planPrompt: "CONTEXT-PRIVATE", own: nothing },
       new AbortController().signal,
     );
     if (started.status !== "started") throw new Error(started.status);
@@ -429,6 +449,47 @@ describe("a research run", () => {
     expect(t.searches).toHaveLength(2);
   });
 
+  it("starts no other search once the time for searching is over", async () => {
+    const t = setup(
+      [{ reply: plan(six) }, { reply: "Investigate." }],
+      [
+        () => ({ stop: "time_limit", text: "Found." }),
+        () => ({ stop: "search_limit" }),
+      ],
+    );
+    const { end, warnings } = await t.run();
+    expect(end.type).toBe("run.completed");
+    expect(warnings).toEqual(["research_time_limit"]);
+    expect(t.searches).toHaveLength(2);
+  });
+
+  it("stores long addresses and patterns whole", async () => {
+    const url = `https://long.example/${"u".repeat(3_000)}`;
+    const pattern = "p".repeat(3_000);
+    const t = setup(
+      [{ reply: plan(["Q?"]) }, { reply: "Investigate." }],
+      [
+        () => ({
+          text: "Found.",
+          actions: [
+            { type: "open_page", url },
+            { type: "find_in_page", url, pattern },
+          ],
+        }),
+        found("two"),
+      ],
+    );
+    const { steps } = await t.run();
+    const whole = (name: string) =>
+      steps
+        .filter((one) => one.startsWith(`${name}: `))
+        .map((one) => one.slice(name.length + 2))
+        .join("");
+    expect(whole("Opened")).toBe(url);
+    expect(whole("Looked in")).toBe(url);
+    expect(whole("Looked for")).toBe(pattern);
+  });
+
   it("stores findings of any size and every returned address", async () => {
     const addresses = Array.from(
       { length: 120 },
@@ -514,7 +575,7 @@ describe("a research run", () => {
     const t = setup([], []);
     const outcome = await t.provider.research(
       { ...t.request, providerSessionId: "old" },
-      { planPrompt: "p", documents: [], messages: [] },
+      { planPrompt: "p", own: nothing },
       new AbortController().signal,
     );
     expect(outcome).toMatchObject({ status: "rejected", noProcess: true });

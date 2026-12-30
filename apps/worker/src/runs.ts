@@ -12,6 +12,7 @@ import {
   textNotOwn,
   toApprovalRequestedEvent,
   type ApprovalRecord,
+  type ClaimOutcome,
   supervisorEvent,
   type EnqueueRun,
   type RunRecord,
@@ -405,7 +406,7 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
     claimed: RunRecord,
     run: ActiveRun,
     request: Parameters<AgentProvider["execute"]>[0],
-    owner: { prompt: string; messages: string[] },
+    owner: Extract<ClaimOutcome, { status: "claimed" }>["owner"],
   ) {
     const provider = run.provider;
     if (!provider) {
@@ -544,8 +545,12 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
               request,
               {
                 planPrompt: renderContextPrompt(own, owner.prompt),
-                documents: own.map((one) => one.text),
-                messages: owner.messages,
+                own: {
+                  request: owner.request,
+                  earlierMessages: owner.earlierMessages,
+                  titles: own.map((one) => one.title),
+                  documents: own.map((one) => one.text),
+                },
               },
               signal,
             )

@@ -20,6 +20,7 @@ import {
   readSearchPlan,
   sourceList,
   MAX_QUESTIONS,
+  type OwnTexts,
   type SearchPlan,
 } from "./text.js";
 import {
@@ -44,9 +45,7 @@ import {
 export type ResearchInputs = {
   /** The owner's message with context, without any text from outside. */
   planPrompt: string;
-  /** What is in it, which the plan must not quote. */
-  documents: readonly string[];
-  messages: readonly string[];
+  own: OwnTexts;
 };
 
 export type ResearchProvider = AgentProvider & {
@@ -136,17 +135,36 @@ const failure = (
 const brief = (text: string, max = 1_900) =>
   text.length > max ? `${text.slice(0, max)}…` : text;
 
-function described(action: SearchAction, asked?: string) {
-  switch (action.type) {
-    case "search":
-      return `Searched: ${asked ?? "(query not given)"}`;
-    case "open_page":
-      return `Opened: ${action.url ?? "(address not given)"}`;
-    case "find_in_page":
-      return `Looked for "${action.pattern ?? ""}" in ${action.url ?? "a page"}`;
-    case "other":
-      return "Used the search service";
-  }
+/**
+ * The entries that record an action whole: what was asked, and for a search
+ * the addresses it returned, in as many entries as they need.
+ */
+function entries(action: SearchAction) {
+  if (action.type === "other")
+    return [{ asked: "Used the search service", returned: null }];
+  const parts = (name: string, items: readonly string[]) =>
+    joinWithin(items, MAX_ENTRY_CHARS).map((one) => `${name}: ${one}`);
+  const given = (item: string | null) => [item || "(not given)"];
+  const asked =
+    action.type === "search"
+      ? parts("Searched", action.queries.length ? action.queries : given(null))
+      : action.type === "open_page"
+        ? parts("Opened", given(action.url))
+        : [
+            ...parts("Looked in", given(action.url)),
+            ...parts("Looked for", given(action.pattern)),
+          ];
+  const returned =
+    action.type === "search"
+      ? parts("Returned", action.sources.length ? action.sources : ["nothing"])
+      : [];
+  return Array.from(
+    { length: Math.max(asked.length, returned.length) },
+    (_, i) => ({
+      asked: asked[i] ?? "More addresses of the same search",
+      returned: returned[i] ?? null,
+    }),
+  );
 }
 
 export function createResearchProvider(config: {
@@ -322,7 +340,7 @@ export function createResearchProvider(config: {
     }
     const { plan, dropped } = readSearchPlan(
       planned.messages.at(-1) ?? "",
-      inputs,
+      inputs.own,
     );
     if (!plan) {
       yield* stopped(
@@ -393,33 +411,8 @@ export function createResearchProvider(config: {
       });
       for (;;) {
         while (queue.length > 0) {
-          const action = queue.shift()!;
-          // Every query and which addresses it returned stay with the run, in
-          // as many entries as they need.
-          const asked =
-            action.type === "search"
-              ? joinWithin(action.queries, MAX_ENTRY_CHARS)
-              : [];
-          const returned =
-            action.type === "search"
-              ? joinWithin(action.sources, MAX_ENTRY_CHARS)
-              : [];
-          for (let i = 0; i < Math.max(1, asked.length, returned.length); i++)
-            yield* step(
-              "web_search",
-              i === 0
-                ? described(action, asked[0])
-                : asked[i]
-                  ? `Searched (continued): ${asked[i]}`
-                  : "More addresses of the same search",
-              action.type === "search"
-                ? returned[i]
-                  ? `Returned: ${returned[i]}`
-                  : i === 0
-                    ? "Returned: nothing"
-                    : null
-                : null,
-            );
+          for (const { asked, returned } of entries(queue.shift()!))
+            yield* step("web_search", asked, returned);
         }
         if (results) break;
         await new Promise<void>((resolve) => {
@@ -432,8 +425,15 @@ export function createResearchProvider(config: {
     }
     const asked = ({ topic, questions }: SearchPlan) =>
       `${topic && `Topic: ${topic}\n\n`}Questions:\n${questions.map((one) => `- ${one}`).join("\n")}`;
-    const limited = ({ stop }: SearchResult) =>
-      stop === "search_limit" || stop === "time_limit";
+    /** The end of time outranks a search limit, and what ends the run both. */
+    const rank = (result?: SearchResult) =>
+      !result?.stop
+        ? 0
+        : result.stop === "search_limit"
+          ? 1
+          : result.stop === "time_limit"
+            ? 2
+            : 3;
     let used = 0;
     let stop: SearchResult | undefined;
     const keep = (results: SearchResult[]) => {
@@ -441,12 +441,11 @@ export function createResearchProvider(config: {
         used += result.started;
         // The text is numbered even when a search stopped: it is still shown.
         if (result.text.trim()) findings.push(sources.number(result));
-        // What ends the run outranks a limit, which only ends the searches.
-        if (result.stop && (!stop || limited(stop))) stop = result;
+        if (result.stop && rank(result) > rank(stop)) stop = result;
       }
     };
     /** A limit ends the searches, not the run; anything else ends the run. */
-    const fatal = () => (stop && !limited(stop) ? stop : undefined);
+    const fatal = () => (rank(stop) === 3 ? stop : undefined);
 
     let cut = false;
     const carry = () => {

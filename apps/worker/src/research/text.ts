@@ -13,14 +13,33 @@ const MAX_QUESTION_CHARS = 200;
 const DOCUMENT_WORDS = 8;
 /** More, because a neutral description of the idea shares words with it. */
 const MESSAGE_WORDS = 12;
+/** From here on a text that is shorter still counts as quoted whole. */
+const WHOLE_TEXT_WORDS = 2;
+/** Titles often just name the subject, which a search must be able to say. */
+const WHOLE_TITLE_WORDS = 4;
+
+/** What the plan was written from, and must not quote. */
+export type OwnTexts = {
+  /** The message that asks for the research. */
+  request: string;
+  earlierMessages: readonly string[];
+  titles: readonly string[];
+  documents: readonly string[];
+};
 
 export type SearchPlan = { topic: string; questions: string[] };
 
+/** The words of a text; in a script without spaces, each character is one. */
 const words = (text: string) =>
-  text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  text
+    .toLowerCase()
+    .match(
+      /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]|[\p{L}\p{N}]+/gu,
+    ) ?? [];
 
 /** Addresses, long numbers and key-like strings never belong in a search. */
-const localPath = /(?:^|[\s("'`=:,[])(?:~?\/[\w.-]+|~\\|[A-Za-z]:\\|\\\\)/;
+const localPath =
+  /(?:^|[\s("'`=:,[])(?:~|\.{1,2}|[A-Za-z]:)?[\\/]+[^\s\\/]|[^\s\\/][\\/][^\s\\/]*\.[a-z]\w{0,4}\b/iu;
 const personal =
   /[^\s@]+@[^\s@]+\.[^\s@]+|(?:\d[\s().-]?){9,}|\b(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{24,}\b/i;
 
@@ -32,7 +51,7 @@ const personal =
  */
 export function readSearchPlan(
   reply: string,
-  own: { documents: readonly string[]; messages: readonly string[] },
+  own: OwnTexts,
 ): { plan: SearchPlan | null; dropped: number } {
   const from = reply.indexOf("{");
   const to = reply.lastIndexOf("}");
@@ -48,11 +67,11 @@ export function readSearchPlan(
 
   const passages = new Set<string>();
   const figures = new Set<string>();
-  const add = (text: string, length: number) => {
+  /** Its passages of `length` words; a shorter text whole, from `whole` words. */
+  const add = (text: string, length: number, whole: number) => {
     const all = words(text);
-    // A short text counts as a passage whole, unless it is only a word or two.
     const size = Math.min(length, all.length);
-    if (size > 2)
+    if (size >= whole)
       for (let i = 0; i + size <= all.length; i++)
         passages.add(all.slice(i, i + size).join(" "));
     for (const figure of text.match(/\d[\d.,' ]*\d/g) ?? []) {
@@ -62,11 +81,15 @@ export function readSearchPlan(
         figures.add(digits);
     }
   };
-  for (const text of own.documents) add(text, DOCUMENT_WORDS);
-  for (const text of own.messages) add(text, MESSAGE_WORDS);
+  for (const text of own.documents) add(text, DOCUMENT_WORDS, WHOLE_TEXT_WORDS);
+  for (const text of own.titles) add(text, DOCUMENT_WORDS, WHOLE_TITLE_WORDS);
+  for (const text of own.earlierMessages)
+    add(text, MESSAGE_WORDS, WHOLE_TEXT_WORDS);
+  // A short request is the subject itself, so only its passages count.
+  add(own.request, MESSAGE_WORDS, MESSAGE_WORDS);
   const quotes = (text: string) => {
     const all = words(text);
-    for (let size = 3; size <= MESSAGE_WORDS; size++)
+    for (let size = WHOLE_TEXT_WORDS; size <= MESSAGE_WORDS; size++)
       for (let i = 0; i + size <= all.length; i++)
         if (passages.has(all.slice(i, i + size).join(" "))) return true;
     return false;
@@ -158,6 +181,14 @@ export function createSources() {
 }
 export type Sources = ReturnType<typeof createSources>;
 
+/** Text that Markdown shows as it is, also as the address of a link. */
+const literal = (text: string) =>
+  text.replace(
+    /[&[\]<>*_`\\]/g,
+    (character) => `&#${character.codePointAt(0)!};`,
+  );
+const linkTo = (label: string, url: string) => `[${label}](<${literal(url)}>)`;
+
 /** What may become a link: a link, a plain address, or the number of a source. */
 const linkLike =
   /\[([^[\]\n]*)\]\(<?(https?:\/\/[^\s()<>]+)>?\)|<?(https?:\/\/[^\s<>`"'()[\]]+)>?|\[(\d{1,3})\](?!\()/gi;
@@ -179,14 +210,18 @@ export function linkSources(text: string, sources: Sources) {
     let link: string | null = null;
     let rest = "";
     if (target !== undefined && sources.has(target)) {
-      link = `[${inert(label!)}](<${plainAddress(target)}>)`;
+      link = linkTo(inert(label!), plainAddress(target)!);
     } else if (bare !== undefined) {
-      const address = bare.replace(/[.,;:!?*_]+$/, "");
+      // Punctuation after an address, unless the address itself ends so.
+      const address = sources.has(bare)
+        ? bare
+        : bare.replace(/[.,;:!?*_]+$/, "");
       rest = bare.slice(address.length);
-      if (sources.has(address)) link = `<${plainAddress(address)}>`;
+      if (sources.has(address))
+        link = linkTo(literal(address), plainAddress(address)!);
     } else if (number !== undefined) {
       const source = sources.get(Number(number));
-      if (source) link = `[&#91;${number}&#93;](<${source.url}>)`;
+      if (source) link = linkTo(`&#91;${number}&#93;`, source.url);
     }
     // An exclamation mark would turn the link into an image.
     if (link) before = before.replace(/!$/, "&#33;");
@@ -228,13 +263,14 @@ export function joinWithin(items: readonly string[], max: number) {
 /** The list the app writes itself; with a text, only of the sources it names. */
 export function sourceList(sources: Sources, text?: string) {
   const named = text && new Set(text.match(/\[\d{1,3}\]/g));
-  const title = (text: string) => text.replace(/[\\`*_[\]<>\n\r]/g, " ").trim();
+  const title = (text: string) =>
+    text.replace(/[\\`*_[\]<>&\n\r]/g, " ").trim();
   return sources
     .list()
     .filter(({ number }) => !named || named.has(`[${number}]`))
     .map(
       ({ number, url, title: name }) =>
-        `${number}. [${title(name) || "Untitled"}](<${url}>)`,
+        `${number}. ${linkTo(title(name) || "Untitled", url)}`,
     )
     .join("\n");
 }

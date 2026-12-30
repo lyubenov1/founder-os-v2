@@ -409,7 +409,7 @@ export type ClaimOutcome =
       request: AgentRequest;
       nativeSession: NativeSessionChoice;
       /** The message with only the owner's own earlier messages, and each alone. */
-      owner: { prompt: string; messages: string[] };
+      owner: { prompt: string; request: string; earlierMessages: string[] };
     }
   /** Another delivery already started or finished the run. */
   | { status: "not_queued"; state: RunState }
@@ -1053,7 +1053,11 @@ export function createRunStore(db: Database) {
             );
           const conversationId = claimed.conversationId!;
           let prompt = next.content;
-          const owner = { prompt: next.content, messages: [next.content] };
+          const owner = {
+            prompt: next.content,
+            request: next.content,
+            earlierMessages: [] as string[],
+          };
           // A follow-up turn continues the native thread only of the turn right
           // before it on the branch, and only when nothing that scopes the
           // thread changed. After any other turn the thread is out of date.
@@ -1101,7 +1105,7 @@ export function createRunStore(db: Database) {
               own.map(historyEntry),
               next.content,
             );
-            owner.messages.push(...own.map((one) => one.content));
+            owner.earlierMessages.push(...own.map((one) => one.content));
           }
           const request = agentRequestSchema.parse({
             contractVersion: CONTRACT_VERSION,

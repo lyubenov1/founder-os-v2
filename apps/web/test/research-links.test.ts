@@ -1,7 +1,11 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { createSources, linkSources } from "../../worker/src/research/text";
+import {
+  createSources,
+  linkSources,
+  sourceList,
+} from "../../worker/src/research/text";
 import { Markdown } from "../app/markdown";
 
 const sources = createSources();
@@ -18,12 +22,13 @@ sources.number({
 });
 
 /** Where the shown text leads. */
-const links = (text: string) =>
+const shown = (text: string) =>
   [
-    ...renderToStaticMarkup(
-      createElement(Markdown, { text: linkSources(text, sources) }),
-    ).matchAll(/(?:href|src)="([^"]*)"/g),
-  ].map((match) => match[1]);
+    ...renderToStaticMarkup(createElement(Markdown, { text })).matchAll(
+      /(?:href|src)="([^"]*)"/g,
+    ),
+  ].map((match) => match[1]!);
+const links = (text: string) => shown(linkSources(text, sources));
 
 it.each([
   "[here](https://evil.example/x)",
@@ -59,4 +64,23 @@ it.each([
   "[1](https://seen.example/a)",
 ])("links %s to its source", (text) => {
   expect(links(text)).toEqual(["https://seen.example/a"]);
+});
+
+it("keeps an address that holds an entity as the service returned it", () => {
+  const url = "https://seen.example/a&sol;b?x=1&copy=2&y=*z*_w_";
+  const own = createSources();
+  own.addAction({ type: "search", queries: [], sources: [url] });
+  own.number({
+    text: "x",
+    citations: [{ url, title: "A &sol; B", start: 0, end: 1 }],
+  });
+  for (const text of [
+    linkSources("Fact [1].", own),
+    linkSources(`See ${url} now.`, own),
+    linkSources(`[here](${url})`, own),
+    sourceList(own),
+  ])
+    expect(shown(text).map((one) => one.replaceAll("&amp;", "&"))).toEqual([
+      url,
+    ]);
 });

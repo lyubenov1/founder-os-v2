@@ -12,6 +12,7 @@ import {
 } from "@founderos/providers";
 import {
   createSources,
+  cutAt,
   fitFindings,
   joinWithin,
   messageParts,
@@ -121,6 +122,20 @@ const stopErrors: Record<
   incomplete: ["temporarily_unavailable", "The search ended early."],
 };
 
+/** What stands for a search that was not sent, because its time was over. */
+const NOT_SEARCHED: SearchResult = {
+  status: "stopped",
+  stop: "time_limit",
+  code: null,
+  httpStatus: null,
+  text: "",
+  citations: [],
+  actions: [],
+  started: 0,
+  tokens: null,
+  durationMs: 0,
+};
+
 const failure = (
   code: ProviderError["code"],
   message: string,
@@ -133,7 +148,7 @@ const failure = (
 });
 
 const brief = (text: string, max = 1_900) =>
-  text.length > max ? `${text.slice(0, max)}…` : text;
+  text.length > max ? `${cutAt(text, max)}…` : text;
 
 /**
  * The entries that record an action whole: what was asked, and for a search
@@ -385,15 +400,21 @@ export function createResearchProvider(config: {
     }
     const queue: SearchAction[] = [];
     let wake: (() => void) | undefined;
-    const ask = (instructions: string, input: string, maxActions: number) =>
-      search({
+    const ask = async (
+      instructions: string,
+      input: string,
+      maxActions: number,
+    ): Promise<SearchResult> => {
+      const left = deadline - ASSESS_MS - Date.now();
+      if (left <= 0) return NOT_SEARCHED;
+      return search({
         accessToken: access.accessToken,
         model,
         instructions,
         input,
         limits: {
           maxActions,
-          maxDurationMs: Math.max(1, deadline - ASSESS_MS - Date.now()),
+          maxDurationMs: left,
         },
         signal,
         onAction(action) {
@@ -402,6 +423,7 @@ export function createResearchProvider(config: {
           wake?.();
         },
       });
+    };
     /** Waits for the searches and reports each action as it happens. */
     async function* watch(searches: Promise<SearchResult>[]) {
       let results: SearchResult[] | undefined;

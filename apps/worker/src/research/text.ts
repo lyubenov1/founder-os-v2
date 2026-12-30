@@ -34,12 +34,24 @@ const words = (text: string) =>
   text
     .toLowerCase()
     .match(
-      /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]|[\p{L}\p{N}]+/gu,
+      /(?:(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}])[\p{L}\p{N}])+|\p{L}/gu,
     ) ?? [];
+
+/** The numbers of a text that say something: three digits or more, no year. */
+const figuresOf = (text: string) =>
+  (text.match(/\d[\d.,' ]*\d/g) ?? [])
+    .map((figure) => figure.replace(/\D/g, ""))
+    .filter((digits) => digits.length >= 3 && !/^(19|20)\d\d$/.test(digits));
+
+/** The first `max` characters, never with half a character at the end. */
+export function cutAt(text: string, max: number) {
+  const half = /[\uD800-\uDBFF]/.test(text[max - 1] ?? "");
+  return text.slice(0, half && max > 1 && text.length > max ? max - 1 : max);
+}
 
 /** Addresses, long numbers and key-like strings never belong in a search. */
 const localPath =
-  /(?:^|[\s("'`=:,[])(?:~|\.{1,2}|[A-Za-z]:)?[\\/]+[^\s\\/]|[^\s\\/][\\/][^\s\\/]*\.[a-z]\w{0,4}\b/iu;
+  /(?:^|[\s("'`=:,[])(?:~|\.{1,2}|[A-Za-z]:)?[\\/]+[^\s\\/]|[^\s\\/][\\/][^\s\\/]*\.[a-z]\w{0,4}\b|[^\s\\/][\\/][^\s\\/]+[\\/]/iu;
 const personal =
   /[^\s@]+@[^\s@]+\.[^\s@]+|(?:\d[\s().-]?){9,}|\b(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{24,}\b/i;
 
@@ -74,12 +86,7 @@ export function readSearchPlan(
     if (size >= whole)
       for (let i = 0; i + size <= all.length; i++)
         passages.add(all.slice(i, i + size).join(" "));
-    for (const figure of text.match(/\d[\d.,' ]*\d/g) ?? []) {
-      const digits = figure.replace(/\D/g, "");
-      // Years are too common to say anything.
-      if (digits.length >= 4 && !/^(19|20)\d\d$/.test(digits))
-        figures.add(digits);
-    }
+    for (const figure of figuresOf(text)) figures.add(figure);
   };
   for (const text of own.documents) add(text, DOCUMENT_WORDS, WHOLE_TEXT_WORDS);
   for (const text of own.titles) add(text, DOCUMENT_WORDS, WHOLE_TITLE_WORDS);
@@ -100,9 +107,7 @@ export function readSearchPlan(
     !localPath.test(text) &&
     !personal.test(text) &&
     !quotes(text) &&
-    !(text.match(/\d[\d.,' ]*\d/g) ?? []).some((figure) =>
-      figures.has(figure.replace(/\D/g, "")),
-    );
+    !figuresOf(text).some((figure) => figures.has(figure));
   const given = questions
     .slice(0, MAX_QUESTIONS)
     .map((one) => (typeof one === "string" ? one.trim() : ""));
@@ -158,7 +163,7 @@ export function createSources() {
         const known = cited.get(url);
         if (known) return known.number;
         const number = cited.size + 1;
-        cited.set(url, { number, url, title: citation.title.slice(0, 300) });
+        cited.set(url, { number, url, title: cutAt(citation.title, 300) });
         return number;
       });
       for (let i = ordered.length - 1; i >= 0; i--) {
@@ -223,8 +228,11 @@ export function linkSources(text: string, sources: Sources) {
       const source = sources.get(Number(number));
       if (source) link = linkTo(`&#91;${number}&#93;`, source.url);
     }
-    // An exclamation mark would turn the link into an image.
-    if (link) before = before.replace(/!$/, "&#33;");
+    // Before a link, these would make an image of it or undo it.
+    if (link)
+      before = before.replace(/[!\\]+$/, (marks) =>
+        marks.replaceAll("!", "&#33;").replaceAll("\\", "&#92;"),
+      );
     result += before + (link ? link + inert(rest) : inert(whole));
     end = match.index + whole.length;
   }
@@ -237,9 +245,7 @@ export function messageParts(text: string, max = 60_000) {
   let left = text;
   while (left.length > max) {
     const line = left.lastIndexOf("\n", max);
-    let at = line > max / 2 ? line : max;
-    // Never between the halves of one character.
-    if (/[\uD800-\uDBFF]/.test(left[at - 1]!)) at -= 1;
+    const at = line > max / 2 ? line : cutAt(left, max).length;
     parts.push(left.slice(0, at));
     left = left.slice(at);
   }
@@ -250,8 +256,9 @@ export function messageParts(text: string, max = 60_000) {
 export function joinWithin(items: readonly string[], max: number) {
   const lines: string[] = [];
   for (const item of items)
-    for (let i = 0; i < item.length; i += max) {
-      const piece = item.slice(i, i + max);
+    for (let left = item; left.length > 0;) {
+      const piece = cutAt(left, max);
+      left = left.slice(piece.length);
       const last = lines.at(-1);
       if (last !== undefined && last.length + piece.length + 3 <= max)
         lines[lines.length - 1] = `${last} | ${piece}`;
@@ -286,7 +293,7 @@ export function fitFindings(findings: readonly string[], max: number) {
     .map((text, index) => ({ text, index }))
     .sort((a, b) => a.text.length - b.text.length);
   shortFirst.forEach(({ text, index }, done) => {
-    const part = text.slice(0, Math.floor(left / (findings.length - done)));
+    const part = cutAt(text, Math.floor(left / (findings.length - done)));
     left -= part.length;
     kept.set(index, part);
   });

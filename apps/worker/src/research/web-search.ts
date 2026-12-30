@@ -74,7 +74,9 @@ const object = (value: unknown): Json =>
     ? (value as Json)
     : {};
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
-const text = (value: unknown) => (typeof value === "string" ? value : null);
+/** Half characters and null cannot be stored; the length stays, for citations. */
+const text = (value: unknown) =>
+  typeof value === "string" ? value.replace(/[\p{Cs}\0]/gu, "\uFFFD") : null;
 const count = (value: unknown) =>
   Number.isSafeInteger(value) && Number(value) >= 0 ? Number(value) : null;
 

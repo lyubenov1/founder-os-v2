@@ -227,3 +227,15 @@ it("refuses an oversized input before anything is sent", async () => {
   });
   expect(fake).not.toHaveBeenCalled();
 });
+
+it("replaces what a database cannot store, without moving citations", async () => {
+  const result = await run(
+    answer(
+      stream([
+        { type: "response.output_text.delta", delta: "a\0b\uD83D c" },
+        done,
+      ]),
+    ),
+  );
+  expect(result.text).toBe("a\uFFFDb\uFFFD c");
+});

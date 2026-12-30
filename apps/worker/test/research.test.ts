@@ -37,11 +37,13 @@ describe("the plan that leaves", () => {
       "We can spend at most 48,500 on this. Our first pilot customer has agreed to pay after the trial month.",
       "Zephyr merges with Quill in spring quietly.",
       "秘密の計画です",
+      "Budget 875, since 2019",
     ],
     titles: ["Plans", "Repair shops", "Sale of the Lund branch"],
     request: "Tools for repair shops",
     earlierMessages: [
       "Cobalt Meridian",
+      "ACME秘密計画",
       "My uncle Bertil will leave his job at the harbour office when the first three shops pay us.",
     ],
   };
@@ -79,6 +81,9 @@ describe("the plan that leaves", () => {
     "Who runs Cobalt Meridian?",
     "What is the sale of the Lund branch?",
     "なぜ秘密の計画ですか",
+    "What is ACME秘密計画?",
+    "Is 875 enough?",
+    "What is in private/deals/README?",
     "x".repeat(201),
     42,
   ])("drops %s", (question) => {
@@ -92,7 +97,7 @@ describe("the plan that leaves", () => {
 
   it("allows the usual words of the subject", () => {
     const question =
-      "Do repair shops want tools for repair shops and/or plans in 2027?";
+      "Do repair shops want tools for repair shops and/or plans since 2019?";
     expect(readSearchPlan(plan([question]), own).plan?.questions).toEqual([
       question,
     ]);
@@ -171,6 +176,10 @@ it("cuts long texts and lists into parts without losing any of them", () => {
   );
   const lines = joinWithin(["aaaa", "bb", "c".repeat(12)], 9);
   expect(lines).toEqual(["aaaa | bb", "c".repeat(9), "ccc"]);
+  expect(joinWithin([`${"p".repeat(8)}😀`], 9)).toEqual(["p".repeat(8), "😀"]);
+  expect(fitFindings([`${"p".repeat(8)}😀`], 9).findings).toEqual([
+    "p".repeat(8),
+  ]);
 });
 
 it("shortens only the longest findings, and never drops one", () => {
@@ -461,6 +470,20 @@ describe("a research run", () => {
     expect(end.type).toBe("run.completed");
     expect(warnings).toEqual(["research_time_limit"]);
     expect(t.searches).toHaveLength(2);
+  });
+
+  it("sends no search when planning used up the time", async () => {
+    const t = setup(
+      [{ reply: plan(six) }],
+      [],
+      // Less than what is kept for the assessment.
+      { maxDurationMs: 60_000, maxActions: 60 },
+    );
+    expect((await t.run()).end).toMatchObject({
+      type: "run.failed",
+      payload: { error: { message: "The research reached its time limit." } },
+    });
+    expect(t.searches).toHaveLength(0);
   });
 
   it("stores long addresses and patterns whole", async () => {

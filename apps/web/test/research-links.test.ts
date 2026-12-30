@@ -67,7 +67,7 @@ it.each([
 });
 
 it("keeps an address that holds an entity as the service returned it", () => {
-  const url = "https://seen.example/a&sol;b?x=1&copy=2&y=*z*_w_";
+  const url = "https://seen.example/a_b&sol;c?x=1&copy=2&y=*z*_w_";
   const own = createSources();
   own.addAction({ type: "search", queries: [], sources: [url] });
   own.number({
@@ -76,6 +76,9 @@ it("keeps an address that holds an entity as the service returned it", () => {
   });
   for (const text of [
     linkSources("Fact [1].", own),
+    linkSources("Fact \\[1].", own),
+    linkSources("Fact \\\\![1].", own),
+    linkSources(`Fact \\${url} now.`, own),
     linkSources(`See ${url} now.`, own),
     linkSources(`[here](${url})`, own),
     sourceList(own),

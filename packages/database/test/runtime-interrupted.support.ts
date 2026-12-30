@@ -457,6 +457,12 @@ if [ -f "$dir/fail" ]; then
     exit 1;;
   esac
 fi
+if [ -f "$dir/unpublished" ]; then
+  # Docker reports another published port than one it can have chosen.
+  case " $* " in *" container inspect "*)
+    run "$@" | sed -E 's/"HostPort": "[0-9]{4,5}"/"HostPort": "1"/'; exit;;
+  esac
+fi
 if [ -f "$dir/swap" ]; then
   # A restore replaces the new network with a copy before the runtime reads it.
   case " $* " in *" $(cat "$dir/swap") "*)

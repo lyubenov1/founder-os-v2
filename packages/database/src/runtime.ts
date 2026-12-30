@@ -1069,7 +1069,7 @@ export async function openRuntime({
         const verified = await inventory(kind);
         if (publishedPort(verified.container, kind) === undefined)
           throw new RuntimeError(
-            "Docker did not publish the owned database's loopback binding.",
+            `Docker did not publish the owned database's loopback binding. It reported ${JSON.stringify(verified.container?.NetworkSettings.Ports)} for a container that is ${verified.container?.State.Running ? "running" : "not running"}.`,
           );
         if (state.phase === "starting")
           await save(kind, { ...state, phase: "idle" });

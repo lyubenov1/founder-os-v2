@@ -139,6 +139,20 @@ it("leaves nothing of a fixture whose start failed", async () => {
   }
 }, 180_000);
 
+it("refuses a wrong published port and says what Docker reported", async () => {
+  const fixture = await makeFixture();
+  try {
+    await writeFile(join(shim, "unpublished"), "");
+    await expect(fixture.start()).rejects.toThrow(
+      'It reported {"5432/tcp":[{"HostIp":"127.0.0.1","HostPort":"1"}]} for a container that is running.',
+    );
+    await rm(join(shim, "unpublished"));
+    await fixture.runtime.stop("test");
+  } finally {
+    await fixture.dispose();
+  }
+}, 180_000);
+
 it.each([
   ["network create", "after"],
   ["network create", "before"],

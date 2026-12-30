@@ -1597,10 +1597,13 @@ time {
   color: var(--text);
 }
 
+/* As wide as the page and at its edge: a control scrolled under it is hidden
+   like under a header, not half covered. */
 .documents > .form-message:not(:empty) {
   position: sticky;
   z-index: 1;
-  top: 8px;
+  top: 0;
+  align-self: stretch;
   padding: 8px 12px;
   border: 1px solid var(--control-line);
   border-radius: 8px;

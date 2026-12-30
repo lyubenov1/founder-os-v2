@@ -186,16 +186,39 @@ export function linkSources(text: string, sources: Sources) {
   );
 }
 
-/** The list the app writes itself under an assessment. */
-export function sourceList(sources: Sources) {
+/** The list the app writes itself; with a text, only of the sources it names. */
+export function sourceList(sources: Sources, text?: string) {
+  const named = text && new Set(text.match(/\[\d{1,3}\]/g));
   const title = (text: string) => text.replace(/[\\`*_[\]<>\n\r]/g, " ").trim();
   return sources
     .list()
+    .filter(({ number }) => !named || named.has(`[${number}]`))
     .map(
       ({ number, url, title: name }) =>
         `${number}. [${title(name) || "Untitled"}](<${url}>)`,
     )
     .join("\n");
+}
+
+/**
+ * The findings within `max` characters. When they do not fit, each keeps an
+ * equal share, so a later one is never lost to an earlier one.
+ */
+export function fitFindings(findings: readonly string[], max: number) {
+  let left = max;
+  const kept = new Map<number, string>();
+  const shortFirst = findings
+    .map((text, index) => ({ text, index }))
+    .sort((a, b) => a.text.length - b.text.length);
+  shortFirst.forEach(({ text, index }, done) => {
+    const part = text.slice(0, Math.floor(left / (findings.length - done)));
+    left -= part.length;
+    kept.set(index, part);
+  });
+  return {
+    findings: findings.map((_, index) => kept.get(index)!),
+    cut: findings.some((text, index) => kept.get(index)!.length < text.length),
+  };
 }
 
 /** Findings as quoted data, so their text cannot open a section of its own. */

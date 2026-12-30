@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createResearchProvider } from "../src/research/provider.js";
 import {
   createSources,
+  fitFindings,
   linkSources,
   readSearchPlan,
 } from "../src/research/text.js";
@@ -104,6 +105,17 @@ describe("links", () => {
     ["[here](https://seen.example/a)", "[here](<https://seen.example/a>)"],
   ])("writes %s as %s", (given, expected) => {
     expect(linkSources(given, sources)).toBe(expected);
+  });
+});
+
+it("shortens only the longest findings, and never drops one", () => {
+  expect(fitFindings(["aaaa", "bb"], 10)).toEqual({
+    findings: ["aaaa", "bb"],
+    cut: false,
+  });
+  expect(fitFindings(["a".repeat(50), "b".repeat(50), "cc"], 20)).toEqual({
+    findings: ["a".repeat(9), "b".repeat(9), "cc"],
+    cut: true,
   });
 });
 
@@ -294,7 +306,14 @@ describe("a research run", () => {
     expect(steps.join()).toContain("- Q6?");
     expect(text).toContain("[\\[3\\]](<https://three.example/>)");
     expect(text).toContain("`https://evil.example/x`");
-    expect(text).toContain("2. [two](<https://two.example/>)");
+    // Only what the assessment names is listed; the run keeps the rest.
+    expect(text).toContain("3. [three](<https://three.example/>)");
+    expect(text).not.toContain("2. [two]");
+    expect(
+      events.flatMap((one) =>
+        one.type === "tool.completed" ? [one.payload.summary] : [],
+      ),
+    ).toContain("Returned: https://two.example/");
     // Only the session with the assessment is the run's session.
     expect(new Set(events.map((one) => one.providerSessionId))).toEqual(
       new Set([undefined, "session-2"]),
@@ -319,6 +338,20 @@ describe("a research run", () => {
     const { end, warnings } = await t.run();
     expect(end.type).toBe("run.completed");
     expect(warnings).toEqual(["research_search_limit"]);
+  });
+
+  it("hands long findings of every step to the assessment, and says when it shortens", async () => {
+    const long = (mark: string) => () => ({
+      text: `${mark} ${"x".repeat(70_000)}`,
+    });
+    const t = setup(
+      [{ reply: plan(six) }, { reply: "Investigate." }],
+      [long("FIRST"), long("SECOND"), long("FOLLOW-UP")],
+    );
+    const { warnings } = await t.run();
+    for (const mark of ["FIRST", "SECOND", "FOLLOW-UP"])
+      expect(t.prompts[1]).toContain(mark);
+    expect(warnings).toEqual(["research_findings_shortened"]);
   });
 
   it("keeps the findings when the plan's usage ends, and repeats nothing", async () => {

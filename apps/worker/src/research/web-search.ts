@@ -10,7 +10,7 @@
 
 export const SEARCH_ENDPOINT = "https://api.openai.com/v1/responses";
 /** Most text one request may carry. */
-export const MAX_SEARCH_INPUT_CHARS = 64 * 1024;
+export const MAX_SEARCH_INPUT_CHARS = 192 * 1024;
 const MAX_STREAM_BYTES = 32 * 1024 * 1024;
 const MAX_EVENT_CHARS = 8 * 1024 * 1024;
 

@@ -5,7 +5,7 @@ import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   createDatabase,
   createPool,
@@ -153,6 +153,12 @@ export async function createSlot(
       "web",
       directory,
       [
+        // As the launcher does; it matters for the callback of a plan sign-in.
+        ...(options.planDir
+          ? [
+              `--import=${pathToFileURL(join(web, "src/next-request-guard.ts")).href}`,
+            ]
+          : []),
         next.resolve("next/dist/bin/next"),
         "start",
         web,

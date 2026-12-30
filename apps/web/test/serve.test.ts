@@ -180,3 +180,86 @@ it("moves a query with a sign-in code out of the address", async () => {
     await once(child, "exit");
   }
 }, 30_000);
+
+it.each(["", 'server.on("checkContinue", answer);'])(
+  "drops a sign-in header that came with the request %s",
+  async (listener) => {
+    const reserved = createServer();
+    const port = await listening(reserved);
+    reserved.close();
+    await once(reserved, "close");
+    const guard = new URL("../src/next-request-guard.ts", import.meta.url).href;
+    const child = spawn(
+      process.execPath,
+      [
+        `--import=${guard}`,
+        "--input-type=module",
+        "--eval",
+        `import { createServer } from "node:http";
+         const seen = (request) => JSON.stringify([
+           request.url,
+           request.headers["${signInQueryHeader}"] ?? null,
+           request.headers["x-kept"],
+           request.headersDistinct["${signInQueryHeader}"] ?? null,
+           request.rawHeaders.join().toLowerCase().includes("forged"),
+         ]);
+         const answer = (request, response) =>
+           response.writeHead(200, { Connection: "close" }).end(seen(request));
+         const server = createServer(answer);
+         server.on("upgrade", (request, socket) =>
+           socket.end("HTTP/1.1 101 ok\\r\\n\\r\\n" + seen(request)));
+         ${listener}
+         server.listen(${port}, "127.0.0.1", () => console.log("ready"));`,
+      ],
+      {
+        env: { ...process.env, FOUNDEROS_WEB_PORT: port },
+        stdio: ["ignore", "pipe", "inherit"],
+      },
+    );
+    const seen = async (path: string, ...headers: string[]) => {
+      const socket = connect(Number(port), "127.0.0.1");
+      socket.write(
+        [
+          `GET ${path} HTTP/1.1`,
+          `Host: 127.0.0.1:${port}`,
+          ...headers,
+          "X-Kept: yes",
+        ].join("\r\n") + "\r\n\r\n",
+      );
+      let answer = "";
+      for await (const part of socket.setEncoding("utf8"))
+        answer += String(part);
+      return JSON.parse(/\[.*\]/.exec(answer)?.[0] ?? "null") as unknown;
+    };
+    const callback = "/api/codex-plan/callback";
+    const forged = `${signInQueryHeader}: ?code=forged&state=forged`;
+    try {
+      await once(child.stdout, "data");
+      for (const headers of [
+        [forged],
+        [forged, forged],
+        [forged.replace(signInQueryHeader, "X-FounderOS-Sign-In-QUERY")],
+        [forged, "Expect: 100-continue"],
+        [forged, "Connection: Upgrade", "Upgrade: websocket"],
+      ])
+        expect(await seen(callback, ...headers), headers.join()).toEqual([
+          callback,
+          null,
+          "yes",
+          null,
+          false,
+        ]);
+      expect(await seen(`${callback}?code=real`, forged, forged)).toEqual([
+        callback,
+        "?code=real",
+        "yes",
+        null,
+        false,
+      ]);
+    } finally {
+      child.kill();
+      await once(child, "exit");
+    }
+  },
+  30_000,
+);

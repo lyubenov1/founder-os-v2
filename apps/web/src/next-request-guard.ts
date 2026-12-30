@@ -32,6 +32,20 @@ function allowed({ headers, url = "" }: IncomingMessage) {
 }
 
 /**
+ * Only this guard may set the header, so one that came with the request goes,
+ * in every form that Node offers. Node builds the first two from the raw list
+ * when they are first read, so they are read before that list changes.
+ */
+function dropSignInHeader(request: IncomingMessage) {
+  const { headers, headersDistinct, rawHeaders } = request;
+  delete headers[signInQueryHeader];
+  delete headersDistinct[signInQueryHeader];
+  for (let at = rawHeaders.length - 2; at >= 0; at -= 2)
+    if (rawHeaders[at]!.toLowerCase() === signInQueryHeader)
+      rawHeaders.splice(at, 2);
+}
+
+/**
  * Next writes the address of each request to its development log and trace
  * file. The one-time code of a sign-in must not be there, so a query that has
  * one goes on in a header, which only the callback reads.
@@ -58,6 +72,8 @@ Server.prototype.emit = function (
   event: string,
   ...args: unknown[]
 ) {
+  // Also the events that Node emits instead of "request".
+  if (events.has(event)) dropSignInHeader(args[0] as IncomingMessage);
   if (!events.has(event) || allowed(args[0] as IncomingMessage)) {
     if (event === "request") hideSignInCode(args[0] as IncomingMessage);
     return Reflect.apply(emit, this, [event, ...args]) as boolean;

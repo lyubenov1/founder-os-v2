@@ -247,6 +247,48 @@ it.each([
   expect(profiles[0]?.scopes).toContain(PLAN_USAGE_SCOPE);
 });
 
+it("refuses an unknown, a used and an expired state in the moved query", async () => {
+  const dir = await planDir();
+  const fake = harness();
+  const routes = routesFor(dir, fake.fetchImpl);
+  const start = async () => {
+    const response = await routes.signIn(
+      localRequest("/api/codex-plan/sign-in", { cookie }),
+    );
+    const { searchParams } = new URL(response.headers.get("location") ?? "");
+    fake.setExpectedNonce(searchParams.get("nonce") ?? "");
+    return searchParams.get("state") ?? "";
+  };
+  const outcome = async (state: string) => {
+    fake.seen.tokenBody = "";
+    const response = await routes.callback(
+      localRequest("/api/codex-plan/callback", {
+        [signInQueryHeader]: `?code=code-1&state=${state}&client_id=oaiapp_issued`,
+      }),
+    );
+    return [
+      new URL(response.headers.get("location") ?? "").searchParams.get(
+        "outcome",
+      ),
+      // Whether the code was sent to the provider.
+      fake.seen.tokenBody !== "",
+    ];
+  };
+  const refused = ["error", false];
+  expect(await outcome("unknown")).toEqual(refused);
+  const state = await start();
+  expect(await outcome(state)).toEqual(["connected", true]);
+  expect(await outcome(state)).toEqual(refused);
+
+  const late = await start();
+  const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 10 * 60_000);
+  try {
+    expect(await outcome(late)).toEqual(refused);
+  } finally {
+    now.mockRestore();
+  }
+});
+
 it("rejects an unknown callback state and records consent denial without a profile", async () => {
   const dir = await planDir();
   const { fetchImpl } = harness();

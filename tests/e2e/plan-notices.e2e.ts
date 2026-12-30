@@ -1,3 +1,4 @@
+import { request as send } from "node:http";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect } from "@playwright/test";
 import { signIn, test } from "./fixtures.js";
@@ -48,4 +49,38 @@ test("Settings shows the privacy notice before plan sign-in starts", async ({
   await page.goto(`${slot.origin}/chat`);
   await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
   await expect(page.getByText("Using ChatGPT plan")).toHaveCount(0);
+});
+
+test("only the address of the sign-in callback counts, not a header", async ({
+  page,
+  slot,
+}) => {
+  await signIn(page, slot);
+  const started = await page.request.get(
+    `${slot.origin}/api/codex-plan/sign-in`,
+    { maxRedirects: 0 },
+  );
+  const state = new URL(started.headers().location!).searchParams.get("state");
+  // The outcome of a sign-in that the owner declined tells whether the state
+  // was accepted, without a request to the provider.
+  const outcome = (query: string, header: string) =>
+    new Promise<string | null>((resolve, reject) => {
+      send(`${slot.origin}/api/codex-plan/callback${query}`, {
+        headers: { "X-FounderOS-Sign-In-Query": header },
+      })
+        .on("response", (response) => {
+          response.resume();
+          resolve(
+            new URL(response.headers.location!).searchParams.get("outcome"),
+          );
+        })
+        .on("error", reject)
+        .end();
+    });
+  const real = `?code=made-up&error=access_denied&state=${state}`;
+  const forged = "?code=made-up&error=access_denied&state=forged";
+  expect(await outcome("", real)).toBe("error");
+  expect(await outcome(forged, real)).toBe("error");
+  expect(await outcome(real, forged)).toBe("consent_missing");
+  expect(await outcome(real, real)).toBe("error");
 });

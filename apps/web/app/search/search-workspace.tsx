@@ -486,6 +486,7 @@ function RecordGroups({
                 Insight:{" "}
                 <a href={signalHref(insight.signalId)}>{insight.statement}</a>
                 <p>From {insight.signalTitle || "an untitled signal"}</p>
+                {insight.model && <p>{MODEL_WORDS}.</p>}
               </li>
             ))}
           </ul>

@@ -133,16 +133,21 @@ test("owner reviews a drafted analysis and saves parts of it", async ({
     ),
   ).toBeVisible();
   await page.getByRole("link", { name: "Search", exact: true }).click();
-  await page
-    .getByRole("searchbox", { name: "Words", exact: true })
-    .fill("honest courses");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(
-    page
-      .getByRole("region", { name: "Records" })
-      .getByRole("listitem")
-      .filter({ hasText: "Sell honest courses" }),
-  ).toContainText("May contain a model’s words.");
+  for (const [words, record] of [
+    ["honest courses", "Opportunity: Sell honest courses"],
+    ["marketing", "Insight: Treat the post as marketing"],
+  ] as const) {
+    await page
+      .getByRole("searchbox", { name: "Words", exact: true })
+      .fill(words);
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(
+      page
+        .getByRole("region", { name: "Records" })
+        .getByRole("listitem")
+        .filter({ hasText: record }),
+    ).toContainText("May contain a model’s words.");
+  }
   await page.goto(signalPage);
 
   await page

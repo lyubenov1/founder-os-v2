@@ -58,7 +58,31 @@ type TranscriptMessage = {
 type Entry = { dir: "in" | "out"; msg: TranscriptMessage };
 type Frame = TranscriptMessage | "exit" | "approval" | "interrupt";
 
+/** The commands that the fake servers of these folders started and that still run. */
+async function runningChildren(homes: string[]) {
+  const lists = await Promise.all(
+    homes.map((home) =>
+      readFile(join(home, "fake-children.pid"), "utf8").catch(() => ""),
+    ),
+  );
+  return lists
+    .flatMap((list) => list.split("\n").filter(Boolean).map(Number))
+    .filter((pid) => {
+      try {
+        return process.kill(pid, 0);
+      } catch {
+        return false;
+      }
+    });
+}
+
 afterEach(async () => {
+  // The adapter ends a server's commands after the run's last event. A test
+  // process that exits before that leaves them running.
+  await vi.waitFor(
+    async () => expect(await runningChildren(dirs)).toEqual([]),
+    { timeout: 8_000 },
+  );
   await Promise.all(
     // A closed server's record may still be written meanwhile.
     dirs
@@ -1730,23 +1754,6 @@ it.each([
     const started = await readFile(join(home, "fake-started.log"), "utf8");
     expect(started.split("\n").filter(Boolean)).toEqual(
       probe ? ["running ", "running "] : ["running "],
-    );
-    const children = (await readFile(join(home, "fake-children.pid"), "utf8"))
-      .trim()
-      .split("\n")
-      .map(Number);
-    await vi.waitFor(
-      () =>
-        expect(
-          children.filter((pid) => {
-            try {
-              return process.kill(pid, 0);
-            } catch {
-              return false;
-            }
-          }),
-        ).toEqual([]),
-      { timeout: 5_000 },
     );
   },
   15_000,

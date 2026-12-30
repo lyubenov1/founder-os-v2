@@ -1,4 +1,4 @@
-import type { RunSpec } from "@founderos/agents";
+import { RESEARCH_AGENT_VERSION, type RunSpec } from "@founderos/agents";
 import { branchSandboxDir } from "@founderos/core/workspace-location";
 import {
   codexChatRefusal,
@@ -115,12 +115,15 @@ export function chatRunSpec(input: {
   modelId?: string;
   workspace: { id: string; dir: string };
   branchId: string;
+  research?: boolean;
 }): RunSpec {
   return {
     providerId: input.providerId,
     ...(input.modelId === undefined ? {} : { modelId: input.modelId }),
     billingMode: input.billingMode,
-    agentVersionId: CHAT_AGENT_VERSION,
+    agentVersionId: input.research
+      ? RESEARCH_AGENT_VERSION
+      : CHAT_AGENT_VERSION,
     skillVersionIds: [],
     policyVersionId: CHAT_POLICY_VERSION,
     contextManifestId: CHAT_CONTEXT_MANIFEST,

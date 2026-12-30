@@ -130,6 +130,8 @@ export function ChatWorkspace({
     status: "idle",
   });
   const [view, setView] = useState<Loadable<BranchView>>({ status: "idle" });
+  /** Asks for web research with the next message only. */
+  const [research, setResearch] = useState(false);
   const [providerId, setProviderId] = useState(
     () => providers.find((provider) => provider.selectable)?.providerId ?? "",
   );
@@ -343,6 +345,7 @@ export function ChatWorkspace({
     choice: chosen,
     refresh: `${refusals}.${contextToggles}.${data?.messages.length ?? 0}`,
   });
+  const asksResearch = research && context.settings?.research === true;
   const runsByMessage = useMemo(
     () =>
       new Map(
@@ -490,6 +493,7 @@ export function ChatWorkspace({
         content,
         providerId: provider.providerId,
         ...(history.length > 0 ? { historyMessageIds: history } : {}),
+        ...(asksResearch ? { research: true } : {}),
         context: {
           add: choice.add,
           leaveOut: choice.leaveOut,
@@ -497,6 +501,7 @@ export function ChatWorkspace({
       },
     );
     setSending(false);
+    if (started.ok) setResearch(false);
     const moved = target.conversationId !== route.conversationId;
     const same = unchanged();
     const here = stillHere() && (same || !moved);
@@ -1185,6 +1190,17 @@ export function ChatWorkspace({
               </select>
             </label>
             <span className="composer-model">Model: provider default</span>
+            {context.settings?.research && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={research}
+                  disabled={!ready || sending}
+                  onChange={(event) => setResearch(event.target.checked)}
+                />{" "}
+                Research on the web
+              </label>
+            )}
             <button
               type="submit"
               className="primary-button"
@@ -1225,6 +1241,13 @@ export function ChatWorkspace({
               </p>
             ) : (
               <p>Enter sends. Shift+Enter adds a new line.</p>
+            )}
+            {asksResearch && (
+              <p>
+                Research can take up to 30 minutes and goes on when you close
+                this page. Its questions go to an outside search service, so do
+                not write secrets in the message.
+              </p>
             )}
             {transition && <p className="composer-transition">{transition}</p>}
             {sessionNotice && (

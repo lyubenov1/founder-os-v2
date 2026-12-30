@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { schema, type Database } from "@founderos/database/connection";
 import { decodeUtf8, readRevision } from "@founderos/knowledge";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
 import {
   CONTEXT_MANIFEST_FORMAT,
   MAX_CONTEXT_BYTES,
@@ -75,6 +75,13 @@ export type ContextOutcome = {
   withheld: { documentId: string; reason: WithheldReason }[];
 };
 
+export type ContextDocument = {
+  documentId: string;
+  role: ContextRole;
+  title: string;
+  text: string;
+};
+
 export type RerunProblem = {
   documentId: string;
   title: string;
@@ -97,6 +104,7 @@ async function settingsOf(source: Source, projectId: string) {
   return {
     revision: row?.revision ?? 0,
     ownerProfile: row?.ownerProfile ?? false,
+    research: row?.research ?? false,
   };
 }
 
@@ -247,6 +255,44 @@ async function sessionManifests(
       ),
     );
   return rows.map((row) => row.manifest as ContextManifest);
+}
+
+/**
+ * Which of the documents may hold text from outside: an approved change with
+ * that label ever went into one, or it carries the label itself.
+ */
+export async function textFromOutside(
+  source: Source,
+  documentIds: readonly string[],
+) {
+  if (documentIds.length === 0) return new Set<string>();
+  const {
+    knowledgeProposalVersions: versions,
+    knowledgeProposalEvents: events,
+  } = schema;
+  const rows = await source
+    .select({ target: versions.documentId, result: events.documentId })
+    .from(events)
+    .innerJoin(
+      versions,
+      and(
+        eq(versions.proposalId, events.proposalId),
+        eq(versions.version, events.version),
+      ),
+    )
+    .where(
+      and(
+        eq(versions.outside, true),
+        inArray(events.type, ["approved", "applied"]),
+        or(
+          inArray(versions.documentId, [...documentIds]),
+          inArray(events.documentId, [...documentIds]),
+        ),
+      ),
+    );
+  return new Set(
+    rows.flatMap((row) => [row.target, row.result].filter((id) => id !== null)),
+  );
 }
 
 /** The text of a pinned revision, checked against its hash. */
@@ -431,6 +477,14 @@ export function createContextStore(db: Database) {
         return true;
       });
       return { status: found ? "saved" : "not_found" };
+    },
+
+    /** No part of a manifest, so it does not raise the revision. */
+    async setResearch(projectId: string, research: boolean) {
+      await db
+        .insert(settings)
+        .values({ projectId, revision: 0, ownerProfile: false, research })
+        .onConflictDoUpdate({ target: settings.projectId, set: { research } });
     },
 
     async setOwnerProfile(projectId: string, enabled: boolean) {
@@ -782,7 +836,13 @@ export async function assembleContext(
     onRead?: (documentId: string) => Promise<unknown>;
   },
 ): Promise<
-  | { status: "ready"; prompt: string; outcome: ContextOutcome | null }
+  | {
+      status: "ready";
+      prompt: string;
+      outcome: ContextOutcome | null;
+      /** What was read for the prompt. */
+      documents: ContextDocument[];
+    }
   | {
       status: "refused";
       reason: "constraint_withheld" | "session_withdrawn" | "too_large";
@@ -791,14 +851,14 @@ export async function assembleContext(
 > {
   const manifest = await storedManifest(db, input.runId);
   if (!manifest)
-    return { status: "ready", prompt: input.prompt, outcome: null };
+    return {
+      status: "ready",
+      prompt: input.prompt,
+      outcome: null,
+      documents: [],
+    };
   const { workspaceId, projectId } = manifest;
-  const read: {
-    documentId: string;
-    role: ContextRole;
-    title: string;
-    text: string;
-  }[] = [];
+  const read: ContextDocument[] = [];
   const outcome: ContextOutcome = { sent: [], withheld: [] };
   let blocked = false;
   for (const item of manifest.items) {
@@ -870,7 +930,7 @@ export async function assembleContext(
     return { status: "refused", reason: "constraint_withheld", outcome };
   return tooLarge
     ? { status: "refused", reason: "too_large", outcome }
-    : { status: "ready", prompt, outcome };
+    : { status: "ready", prompt, outcome, documents: read };
 }
 
 /**

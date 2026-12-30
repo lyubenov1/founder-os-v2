@@ -28,6 +28,7 @@ const changeBody = z.union([
     role: z.enum(["constraint", "preference"]).nullable(),
   }),
   z.strictObject({ ownerProfile: z.boolean() }),
+  z.strictObject({ research: z.boolean() }),
 ]);
 
 export function createContextApi(options: ContextApiOptions) {
@@ -55,6 +56,8 @@ export function createContextApi(options: ContextApiOptions) {
       const store = options.context();
       if ("ownerProfile" in input.data) {
         await store.setOwnerProfile(current.projectId, input.data.ownerProfile);
+      } else if ("research" in input.data) {
+        await store.setResearch(current.projectId, input.data.research);
       } else {
         const saved = await store.setRole(
           current.workspace.id,

@@ -6,6 +6,9 @@ import {
   createRunStore,
   runIdentity,
   settleContext,
+  renderContextPrompt,
+  RESEARCH_AGENT_VERSION,
+  textFromOutside,
   toApprovalRequestedEvent,
   type ApprovalRecord,
   supervisorEvent,
@@ -30,6 +33,7 @@ import { fromDrizzle, type PgBoss } from "pg-boss";
 import { z } from "zod";
 import { RUN_LEASE_MS } from "./lease.js";
 import { runQueue, workerName } from "./queue.js";
+import type { ResearchProvider } from "./research/provider.js";
 import type { PrepareSandbox } from "./sandbox.js";
 
 /*
@@ -105,6 +109,8 @@ export type RunSupervisorOptions = {
   readonly db: Database;
   readonly boss: PgBoss;
   readonly providers: ReadonlyMap<ProviderId, AgentProvider>;
+  /** Runs research turns; without it they are refused. */
+  readonly research?: ResearchProvider;
   /** Creates the run's sandbox folder before its provider starts. */
   readonly prepareSandbox: PrepareSandbox;
   /** The workspace folder, where pinned document revisions are read. */
@@ -398,6 +404,7 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
     claimed: RunRecord,
     run: ActiveRun,
     request: Parameters<AgentProvider["execute"]>[0],
+    ownerPrompt: string,
   ) {
     const provider = run.provider;
     if (!provider) {
@@ -466,6 +473,18 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
             },
           }),
     });
+    const research =
+      claimed.agentVersionId === RESEARCH_AGENT_VERSION
+        ? options.research
+        : undefined;
+    // Documents that ever took in text from outside are no part of the plan.
+    const outside =
+      research && context.status === "ready"
+        ? await textFromOutside(
+            db,
+            context.documents.map((one) => one.documentId),
+          )
+        : new Set<string>();
     // Nothing may be awaited between this and the provider call.
     const settled = await settleContext(db, {
       runId: claimed.id,
@@ -496,13 +515,23 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
       return;
     }
     request = { ...request, prompt: context.prompt };
+    const own = context.documents.filter((one) => !outside.has(one.documentId));
     const signal = run.controller.signal;
     let started: Awaited<ReturnType<AgentProvider["execute"]>> | "aborted";
     try {
       started = await raceAbort(
-        request.providerSessionId === undefined
-          ? provider.execute(request, signal)
-          : provider.resume(request, signal),
+        research
+          ? research.research(
+              request,
+              {
+                planPrompt: renderContextPrompt(own, ownerPrompt),
+                privateTexts: own.map((one) => one.text),
+              },
+              signal,
+            )
+          : request.providerSessionId === undefined
+            ? provider.execute(request, signal)
+            : provider.resume(request, signal),
         signal,
       );
     } catch (error) {
@@ -874,7 +903,12 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
     let markDone: () => void = () => {};
     const run: ActiveRun = {
       runId,
-      provider: providers.get(claimed.providerId),
+      provider:
+        claimed.agentVersionId === RESEARCH_AGENT_VERSION
+          ? claimed.providerId === options.research?.providerId
+            ? options.research
+            : undefined
+          : providers.get(claimed.providerId),
       identity: runIdentity(claimed),
       stopping: null,
       controller: new AbortController(),
@@ -928,7 +962,7 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
     try {
       // A shutdown that began during the claim did not see this run.
       if (stopping) await stopForShutdown(run);
-      await execute(claimed, run, claim.request);
+      await execute(claimed, run, claim.request, claim.ownerPrompt);
     } finally {
       clearInterval(renewal);
       active.delete(runId);

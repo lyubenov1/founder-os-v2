@@ -11,6 +11,7 @@ import {
   type RunRecord,
   conversationTitleSchema,
   isTerminalRunState,
+  RESEARCH_AGENT_VERSION,
 } from "@founderos/agents";
 import {
   CONTRACT_VERSION,
@@ -124,6 +125,8 @@ const startTurnBody = z.strictObject({
   providerId: providerIdSchema,
   modelId: z.string().min(1).max(100).optional(),
   historyMessageIds: z.array(uuid).max(1000).optional(),
+  /** Asks for web research, which the project must allow. */
+  research: z.boolean().optional(),
   context: z
     .strictObject({
       add: z.array(uuid).max(100),
@@ -485,6 +488,7 @@ export function createChatApi(options: ChatApiOptions) {
                 : { modelId: input.modelId }),
               workspace,
               branchId,
+              research: input.research === true,
             }),
           },
           await options.enqueue(),
@@ -553,6 +557,7 @@ export function createChatApi(options: ChatApiOptions) {
                 ...(run.modelId === null ? {} : { modelId: run.modelId }),
                 workspace: current.workspace,
                 branchId: run.branchId,
+                research: run.agentVersionId === RESEARCH_AGENT_VERSION,
               }),
               parentRunId: run.id,
             },

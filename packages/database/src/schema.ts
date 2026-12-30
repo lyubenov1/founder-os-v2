@@ -1313,6 +1313,8 @@ export const projectContextSettings = pgTable("project_context_settings", {
     .references(() => projects.id, { onDelete: "restrict" }),
   revision: integer().notNull(),
   ownerProfile: boolean("owner_profile").notNull(),
+  /** Whether the owner may start web research in this project. */
+  research: boolean().notNull().default(false),
 });
 
 /** Documents the owner marked as constraints or preferences of a project. */

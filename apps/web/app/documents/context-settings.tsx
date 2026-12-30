@@ -69,6 +69,22 @@ export function ContextSettingsPanel({ projectId }: { projectId: string }) {
             Use the owner profile in this project
             {!settings.profile && " (no owner profile is available yet)"}
           </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={settings.research}
+              disabled={busy}
+              onChange={(event) =>
+                void change({ research: event.target.checked })
+              }
+            />{" "}
+            Allow web research in this project
+          </label>
+          <p>
+            Research starts only when you ask for it in a message. Its search
+            questions are written from your message and documents and can be
+            seen by outside search services.
+          </p>
           {settings.documents.length === 0 && (
             <p>This project has no active documents.</p>
           )}

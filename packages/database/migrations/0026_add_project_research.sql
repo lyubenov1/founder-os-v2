@@ -1,0 +1,1 @@
+ALTER TABLE "project_context_settings" ADD COLUMN "research" boolean DEFAULT false NOT NULL;

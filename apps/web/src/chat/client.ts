@@ -87,6 +87,8 @@ const contextRefusals = new Set([
   "constraint_unavailable",
   "constraints_too_large",
   "document_unavailable",
+  "research_off",
+  "research_from_signal",
 ]);
 
 /** What the owner should know when a request fails. */

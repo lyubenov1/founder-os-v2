@@ -14,9 +14,11 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
   createApprovalStore,
+  createContextStore,
   createConversationStore,
   createProjectStore,
   createRunStore,
+  RESEARCH_AGENT_VERSION,
   type ConversationStore,
   type RunSpec,
   type RunStore,
@@ -54,6 +56,7 @@ import {
   startRunSupervisor,
   type RunSupervisor,
 } from "../src/runs.js";
+import type { ResearchInputs } from "../src/research/provider.js";
 import { sandboxPreparer } from "../src/sandbox.js";
 
 let config: DatabaseConfig;
@@ -1736,4 +1739,101 @@ it("has the sandbox folder in place before each turn reaches the provider", asyn
     await instance.stop();
     await rm(root, { recursive: true, force: true });
   }
+});
+
+describe("research turns", () => {
+  const research = (branchId: string, historyMessageIds: string[] = []) =>
+    conversations.startTurn(
+      {
+        branchId,
+        content: "reply",
+        run: { ...spec(), agentVersionId: RESEARCH_AGENT_VERSION },
+        historyMessageIds,
+      },
+      runEnqueuer(boss),
+    );
+
+  it("start only where the owner allows them, in a new session, and plan from the owner's words", async () => {
+    const context = createContextStore(db);
+    const inputs: ResearchInputs[] = [];
+    const prompts: string[] = [];
+    const sessions: (string | undefined)[] = [];
+    const base = createFixtureProvider({ scripts: scripts("research-chat") });
+    const own = createFixtureProvider({ scripts: scripts("research-own") });
+    const { instance } = await supervisor("unused", undefined, 2_000, {
+      providers: new Map([
+        [
+          "fixture",
+          {
+            ...base,
+            execute: (request, signal) => base.execute(request, signal),
+            resume: (request, signal) => {
+              sessions.push(request.providerSessionId);
+              return own.resume(request, signal);
+            },
+          } satisfies AgentProvider,
+        ],
+      ]),
+      research: {
+        ...own,
+        research: (request, given, signal) => {
+          inputs.push(given);
+          prompts.push(request.prompt);
+          sessions.push(request.providerSessionId);
+          return own.execute({ ...request, prompt: "reply" }, signal);
+        },
+      },
+    });
+    try {
+      const chat = await startTurn("reply");
+      await runIn(["succeeded"], chat.runId);
+      expect(await research(chat.branchId)).toEqual({
+        status: "rejected",
+        reason: "research_off",
+      });
+
+      await context.setResearch(projectId, true);
+      const started = await research(chat.branchId, [
+        chat.userMessage.id,
+        chat.assistantMessage.id,
+      ]);
+      if (started.status !== "started") throw new Error(started.reason);
+      await runIn(["succeeded"], started.runId);
+      expect(prompts[0]).toContain("Hello founder");
+      expect(inputs[0]!.planPrompt).toContain("Prior conversation");
+      expect(inputs[0]!.planPrompt).not.toContain("Hello founder");
+
+      // The next chat turn goes on from the assessment.
+      const next = await startTurn("reply", chat.branchId);
+      await runIn(["succeeded"], next.runId);
+      expect(sessions).toEqual([undefined, "research-own"]);
+
+      // Research after research starts afresh.
+      const again = await research(chat.branchId);
+      if (again.status !== "started") throw new Error(again.reason);
+      await runIn(["succeeded"], again.runId);
+      expect(sessions[2]).toBeUndefined();
+    } finally {
+      await context.setResearch(projectId, false);
+      await instance.stop();
+    }
+  });
+
+  it("fail visibly in a worker that cannot search", async () => {
+    const context = createContextStore(db);
+    await context.setResearch(projectId, true);
+    const { instance } = await supervisor("research-none");
+    try {
+      const chat = await startTurn("reply");
+      await runIn(["succeeded"], chat.runId);
+      const started = await research(chat.branchId);
+      if (started.status !== "started") throw new Error(started.reason);
+      expect(await runIn(["failed"], started.runId)).toMatchObject({
+        sideEffects: "none",
+      });
+    } finally {
+      await context.setResearch(projectId, false);
+      await instance.stop();
+    }
+  });
 });

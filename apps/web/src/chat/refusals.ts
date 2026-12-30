@@ -17,6 +17,8 @@ const statusForConversationRejection = {
   context_changed: 409,
   already_started: 409,
   document_unavailable: 409,
+  research_off: 409,
+  research_from_signal: 409,
 } as const satisfies Record<ConversationRejection, number>;
 
 const contextMessages: Partial<Record<ConversationRejection, string>> = {
@@ -31,6 +33,10 @@ const contextMessages: Partial<Record<ConversationRejection, string>> = {
     "An earlier request was already started, with another provider or other documents. It is in the list; send again to start one with these.",
   document_unavailable:
     "A chosen document is no longer available. Check the context and send again.",
+  research_off:
+    "Web research is off for this project. Turn it on under Documents.",
+  research_from_signal:
+    "This conversation began with captured text, so it cannot start web research. Start a new chat for it.",
 };
 
 /** `message` replaces the usual sentence for the reason, if there is one. */

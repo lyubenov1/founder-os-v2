@@ -183,7 +183,6 @@ function setup(
     accessToken: () =>
       Promise.resolve({ status: "ready", accessToken: "token" } as never),
     redact: same,
-    defaultModel: "fallback",
     limits,
     search(request) {
       const answer = results[searches.push(request) - 1]!(request);

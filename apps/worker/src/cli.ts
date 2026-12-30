@@ -7,7 +7,9 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type Server } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
+import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { createRedactor, ensurePlanAccessToken } from "@founderos/providers";
 import { loadCodexProcessConfig } from "./codex/process.js";
 import { createWorkerCodexProvider } from "./codex/worker-provider.js";
 import {
@@ -20,6 +22,7 @@ import {
 import { workerProviders } from "./fixture-provider.js";
 import { workerHealth } from "./health.js";
 import { createQueueClient } from "./queue.js";
+import { createResearchProvider } from "./research/provider.js";
 import { startRunSupervisor } from "./runs.js";
 import { sandboxPreparer } from "./sandbox.js";
 
@@ -148,14 +151,26 @@ async function main() {
       const providers = workerProviders(db);
       if (providers.has("fixture"))
         console.log("founderos_fixture_provider_enabled");
-      if (codex)
-        providers.set("codex-app-server", createWorkerCodexProvider(db, codex));
+      let research: ReturnType<typeof createResearchProvider> | undefined;
+      if (codex) {
+        const provider = createWorkerCodexProvider(db, codex);
+        providers.set("codex-app-server", provider);
+        // Search runs on the plan sign-in only, never on an API key.
+        const { planDir } = codex;
+        if (planDir && codex.billingMode === "plan")
+          research = createResearchProvider({
+            inner: provider,
+            accessToken: () => ensurePlanAccessToken(planDir),
+            redact: createRedactor([homedir()]),
+          });
+      }
       const supervisor = await startRunSupervisor({
         db,
         workspaceId,
         workspaceDir: process.env.FOUNDEROS_WORKSPACE_DIR!,
         boss,
         providers,
+        ...(research ? { research } : {}),
         prepareSandbox: sandboxPreparer({
           env: process.env,
           checkout: fileURLToPath(new URL("../../..", import.meta.url)),

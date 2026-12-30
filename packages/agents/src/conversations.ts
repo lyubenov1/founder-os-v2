@@ -104,6 +104,9 @@ export function historyEntry(message: { role: string; content: string }) {
   return JSON.stringify({ role: message.role, content: message.content });
 }
 
+/** A turn with this version is a research run: only the owner starts one. */
+export const RESEARCH_AGENT_VERSION = "founderos-research.v0";
+
 /** The prompt that carries the selected history into a new provider session. */
 export function promptWithHistory(entries: string[], prompt: string) {
   return entries.length === 0
@@ -159,6 +162,10 @@ export type ConversationRejection =
   | "history_too_large"
   /** The ID already started a turn with other choices. */
   | "already_started"
+  /** Research is not turned on for the project. */
+  | "research_off"
+  /** The conversation began with text from outside, which no search may follow. */
+  | "research_from_signal"
   | ContextRejection;
 
 export type ConversationRejected = {
@@ -357,6 +364,21 @@ export function createConversationStore(db: Database) {
       return { status: "rejected", reason: "not_found" } as const;
     if (!scope || run.execution.workspaceId.toLowerCase() !== scope.workspaceId)
       return { status: "rejected", reason: "scope_conflict" } as const;
+    if (run.agentVersionId === RESEARCH_AGENT_VERSION) {
+      const [allowed] = await tx
+        .select({ research: schema.projectContextSettings.research })
+        .from(schema.projectContextSettings)
+        .where(eq(schema.projectContextSettings.projectId, scope.projectId))
+        .for("share");
+      if (!allowed?.research)
+        return { status: "rejected", reason: "research_off" } as const;
+      const [conversation] = await tx
+        .select({ signalId: conversations.signalId })
+        .from(conversations)
+        .where(eq(conversations.id, branch.conversationId));
+      if (conversation?.signalId)
+        return { status: "rejected", reason: "research_from_signal" } as const;
+    }
     if (history.length > 0) {
       const selected = ((await transcriptRows(tx, branch.id)) ?? []).filter(
         (message) =>

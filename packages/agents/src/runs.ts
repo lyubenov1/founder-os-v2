@@ -41,6 +41,7 @@ import type { ContextManifest } from "./context-plan.js";
 import {
   historyEntry,
   promptWithHistory,
+  RESEARCH_AGENT_VERSION,
   storedExecutionSchema,
   type MessageStatus,
   type RunSpec,
@@ -407,6 +408,8 @@ export type ClaimOutcome =
       run: RunRecord;
       request: AgentRequest;
       nativeSession: NativeSessionChoice;
+      /** The message with only the owner's own earlier messages. */
+      ownerPrompt: string;
     }
   /** Another delivery already started or finished the run. */
   | { status: "not_queued"; state: RunState }
@@ -602,7 +605,16 @@ async function chooseNativeSession(
   previous: RunRow | undefined,
   next: { providerId: string; scope: SessionScope },
   manifest: ContextManifest | null,
-) {
+): Promise<NativeSessionChoice> {
+  // A session may hold text from outside, so research never continues one.
+  if (next.scope.agentVersionId === RESEARCH_AGENT_VERSION)
+    return { status: "new" };
+  // The session of an assessment holds what a chat turn needs to go on with it.
+  if (previous?.agentVersionId === RESEARCH_AGENT_VERSION)
+    previous = {
+      ...previous,
+      agentVersionId: next.scope.agentVersionId as string,
+    };
   return nativeSessionRule(
     previous && {
       providerId: previous.providerId,
@@ -1041,6 +1053,7 @@ export function createRunStore(db: Database) {
             );
           const conversationId = claimed.conversationId!;
           let prompt = next.content;
+          let ownerPrompt = next.content;
           // A follow-up turn continues the native thread only of the turn right
           // before it on the branch, and only when nothing that scopes the
           // thread changed. After any other turn the thread is out of date.
@@ -1082,6 +1095,11 @@ export function createRunStore(db: Database) {
               )
               .orderBy(asc(messages.position));
             prompt = promptWithHistory(history.map(historyEntry), prompt);
+            // A reply can hold text from outside, so a search plan sees none.
+            ownerPrompt = promptWithHistory(
+              history.filter((one) => one.role === "user").map(historyEntry),
+              ownerPrompt,
+            );
           }
           const request = agentRequestSchema.parse({
             contractVersion: CONTRACT_VERSION,
@@ -1106,6 +1124,7 @@ export function createRunStore(db: Database) {
             run: toRunRecord(claimed),
             request,
             nativeSession,
+            ownerPrompt,
           } as const;
         });
       } catch (error) {

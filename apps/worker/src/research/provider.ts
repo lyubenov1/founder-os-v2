@@ -145,8 +145,6 @@ export function createResearchProvider(config: {
   inner: AgentProvider;
   accessToken: () => Promise<PlanAccessResult>;
   redact: (text: string) => string;
-  /** Used when neither the owner nor the first session names a model. */
-  defaultModel: string;
   search?: typeof searchWeb;
   limits?: { maxDurationMs: number; maxActions: number };
 }): ResearchProvider {
@@ -341,7 +339,14 @@ export function createResearchProvider(config: {
       );
       return;
     }
-    const model = request.modelId ?? planned.model ?? config.defaultModel;
+    // The model the first session ran on, so no other one is ever chosen here.
+    const model = request.modelId ?? planned.model;
+    if (!model) {
+      yield* stopped(
+        failure("model_not_found", "The provider did not name its model."),
+      );
+      return;
+    }
     const queue: SearchAction[] = [];
     let wake: (() => void) | undefined;
     const ask = (instructions: string, input: string, maxActions: number) =>

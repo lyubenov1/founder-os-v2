@@ -11,6 +11,7 @@ type ContextDocument = {
 export type ContextSettings = {
   revision: number;
   ownerProfile: boolean;
+  research: boolean;
   profile: ContextDocument | null;
   documents: ContextDocument[];
   marks: {

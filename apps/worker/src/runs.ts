@@ -900,7 +900,9 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
       // Cut off from the database, the lease lapses and another worker marks
       // the run interrupted. Its provider must stop before that. After a
       // pause or sleep, the renewal is tried first: the lease rules decide.
-      if (unrenewed && Date.now() - renewedAt >= leaseMs - renewMs)
+      // The limit is half an interval before the last tick that is in time, so
+      // that a tick a moment early still counts.
+      if (unrenewed && Date.now() - renewedAt >= leaseMs - 1.5 * renewMs)
         run.controller.abort();
       const sentAt = Date.now();
       unrenewed = true;

@@ -870,6 +870,56 @@ describe("run supervisor with the fixture provider", () => {
     }
   });
 
+  it("stops a cut off provider at the second missed renewal, not at the first or third", async () => {
+    let cut = false;
+    const cutOff = new Proxy(db, {
+      get(target, property, receiver) {
+        if (cut) throw new Error("cut off");
+        return Reflect.get(target, property, receiver) as unknown;
+      },
+    });
+    let signal: AbortSignal | undefined;
+    // Slightly less than a third of the lease, so that the second renewal is
+    // always due a little early, as a timer can be by chance.
+    const renewMs = 1_200;
+    const { instance } = await supervisor(
+      "thr_second",
+      (provider) => ({
+        ...provider,
+        execute(request, given) {
+          signal = given;
+          return provider.execute(request, given);
+        },
+      }),
+      2_000,
+      { db: cutOff, leaseMs: 4_000, renewMs },
+    );
+    try {
+      const turn = await startTurn("hang");
+      const started = await waitFor(async () => {
+        const run = await runs.get(turn.runId);
+        return run && run.lastEventSeq >= 1 ? run : undefined;
+      }, "the first event");
+      // Cut off right after a renewal, so that the wait is known.
+      await waitFor(async () => {
+        const run = await runs.get(turn.runId);
+        return run?.leaseExpiresAt !== started.leaseExpiresAt || undefined;
+      }, "a renewal");
+      cut = true;
+      const at = Date.now();
+      await waitFor(
+        () => Promise.resolve(signal?.aborted ? true : undefined),
+        "the provider to be stopped",
+      );
+      const missed = (Date.now() - at) / renewMs;
+      expect(missed).toBeGreaterThan(1.5);
+      expect(missed).toBeLessThan(2.5);
+    } finally {
+      cut = false;
+      await instance.stop();
+    }
+  });
+
   it("keeps a run whose worker was paused past the cut-off when its lease can still be renewed", async () => {
     let signal: AbortSignal | undefined;
     const { instance } = await supervisor(

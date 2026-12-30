@@ -83,7 +83,15 @@ export function recordBrowserDiagnostics(
     if (message.type() === "error" || message.type() === "warning")
       log(`browser: console ${message.type()}`);
   });
-  page.on("requestfailed", () => log("browser: request failed"));
+  page.on("requestfailed", (request) => {
+    // Only the code and the kind of resource: the address can hold user data.
+    const code = /^net::ERR_[A-Z0-9_]+$/.exec(
+      request.failure()?.errorText ?? "",
+    );
+    log(
+      `browser: ${request.resourceType()} request failed (${code?.[0] ?? "no code"})`,
+    );
+  });
   page.on("response", (response) => {
     if (response.status() >= 400) log(`browser: HTTP ${response.status()}`);
   });

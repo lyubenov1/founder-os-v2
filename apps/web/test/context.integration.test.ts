@@ -15,6 +15,7 @@ import {
   settleContext,
   storedManifest,
   supervisorEvent,
+  textNotOwn,
 } from "@founderos/agents";
 import {
   createDatabase,
@@ -1042,6 +1043,62 @@ describe("recorded run context", () => {
       { documentId: big.id, problem: "limit" },
     ]);
     await context().setRole(workspace.id, first, rule.id, null);
+  });
+
+  it("tells documents that took in a reply or captured text from the owner's own", async () => {
+    const own = await document(first, "own-words", "Mine");
+    const reply = await document(first, "took-reply", "Reply");
+    const captured = await document(first, "took-capture", "Captured");
+    const same = await document(first, "same-text", "Reply");
+    const branch = await conversation();
+    const [message] = await db
+      .select({ id: schema.messages.id })
+      .from(schema.messages)
+      .limit(1);
+    expect(branch).toBeTruthy();
+    for (const [target, author, outside] of [
+      [own, "owner", false],
+      [reply, "model", false],
+      [captured, "owner", true],
+    ] as const) {
+      const id = randomUUID();
+      await db.insert(schema.knowledgeProposals).values({
+        id,
+        projectId: first,
+        sourceMessageId: message!.id,
+        state: "proposed",
+        version: 1,
+      });
+      await db.insert(schema.knowledgeProposalVersions).values({
+        proposalId: id,
+        version: 1,
+        author,
+        outside,
+        text: "t",
+        textSha256: "a".repeat(64),
+        kind: "fact",
+        reason: "r",
+        mode: "append",
+        scope: "project",
+        path: target.path,
+        title: target.title,
+        documentId: target.id,
+        expectedRevision: target.currentRevision,
+      });
+      await db.insert(schema.knowledgeProposalEvents).values({
+        proposalId: id,
+        version: 1,
+        type: "approved",
+        resultSha256: target.currentRevision,
+        documentId: target.id,
+      });
+    }
+    expect(
+      await textNotOwn(
+        db,
+        [own, reply, captured, same].map((one) => one.id),
+      ),
+    ).toEqual(new Set([reply.id, captured.id, same.id]));
   });
 
   it("keeps manifests and outcomes unchanged", async () => {

@@ -408,8 +408,8 @@ export type ClaimOutcome =
       run: RunRecord;
       request: AgentRequest;
       nativeSession: NativeSessionChoice;
-      /** The message with only the owner's own earlier messages. */
-      ownerPrompt: string;
+      /** The message with only the owner's own earlier messages, and each alone. */
+      owner: { prompt: string; messages: string[] };
     }
   /** Another delivery already started or finished the run. */
   | { status: "not_queued"; state: RunState }
@@ -1053,7 +1053,7 @@ export function createRunStore(db: Database) {
             );
           const conversationId = claimed.conversationId!;
           let prompt = next.content;
-          let ownerPrompt = next.content;
+          const owner = { prompt: next.content, messages: [next.content] };
           // A follow-up turn continues the native thread only of the turn right
           // before it on the branch, and only when nothing that scopes the
           // thread changed. After any other turn the thread is out of date.
@@ -1096,10 +1096,12 @@ export function createRunStore(db: Database) {
               .orderBy(asc(messages.position));
             prompt = promptWithHistory(history.map(historyEntry), prompt);
             // A reply can hold text from outside, so a search plan sees none.
-            ownerPrompt = promptWithHistory(
-              history.filter((one) => one.role === "user").map(historyEntry),
-              ownerPrompt,
+            const own = history.filter((one) => one.role === "user");
+            owner.prompt = promptWithHistory(
+              own.map(historyEntry),
+              next.content,
             );
+            owner.messages.push(...own.map((one) => one.content));
           }
           const request = agentRequestSchema.parse({
             contractVersion: CONTRACT_VERSION,
@@ -1124,7 +1126,7 @@ export function createRunStore(db: Database) {
             run: toRunRecord(claimed),
             request,
             nativeSession,
-            ownerPrompt,
+            owner,
           } as const;
         });
       } catch (error) {

@@ -1,7 +1,7 @@
 import {
   checkRunEventStream,
   CONTRACT_VERSION,
-  createRedactor,
+  parseAgentEvent,
   UNKNOWN_USAGE,
   type AgentEvent,
   type AgentProvider,
@@ -12,7 +12,9 @@ import { createResearchProvider } from "../src/research/provider.js";
 import {
   createSources,
   fitFindings,
+  joinWithin,
   linkSources,
+  messageParts,
   readSearchPlan,
 } from "../src/research/text.js";
 import type {
@@ -20,27 +22,33 @@ import type {
   SearchResult,
 } from "../src/research/web-search.js";
 
-const same = (text: string) => text;
 const plan = (questions: unknown[], topic = "Tools for small shops") =>
   `\`\`\`json\n${JSON.stringify({ topic, questions })}\n\`\`\``;
 
 describe("the plan that leaves", () => {
-  it("drops questions that carry private details and keeps the rest", () => {
-    const secret =
-      "We can spend at most 48,500 on this. Our first pilot customer has agreed to pay after the trial month.";
+  const own = {
+    documents: [
+      "We can spend at most 48,500 on this. Our first pilot customer has agreed to pay after the trial month.",
+      "Zephyr merges with Quill in spring quietly.",
+    ],
+    messages: [
+      "My uncle Bertil will leave his job at the harbour office when the first three shops pay us.",
+    ],
+  };
+
+  it("drops what carries private details and keeps the rest", () => {
     const read = readSearchPlan(
       plan([
         "What do such tools cost?",
         "Is 48500 enough to enter this market?",
-        "Who else says our first pilot customer has agreed to pay after the trial?",
+        "Who says our first pilot customer has agreed to pay after the trial?",
+        "Is it true that Zephyr merges with Quill in spring quietly?",
+        "Why would Bertil leave his job at the harbour office when the first three shops pay?",
         "What does someone@example.com sell?",
         "What is behind sk-a1b2c3d4e5f6a7b8c9d0e1f2?",
-        "What is in /srv/owner/notes?",
-        42,
-        "x".repeat(201),
+        "What is in /tmp/deal.md?",
       ]),
-      [secret],
-      createRedactor(["/srv/owner"]),
+      own,
     );
     expect(read).toEqual({
       plan: {
@@ -51,15 +59,45 @@ describe("the plan that leaves", () => {
     });
   });
 
-  it("refuses a plan without a usable topic or question, or that is no plan", () => {
+  it.each([
+    "What is in ~/deals/a.md?",
+    "What is in C:\\deals?",
+    "Who is behind (/srv/x)?",
+    "x".repeat(201),
+    42,
+  ])("drops %s", (question) => {
+    expect(
+      readSearchPlan(plan(["What do they cost?", question]), own),
+    ).toMatchObject({
+      plan: { questions: ["What do they cost?"] },
+      dropped: 1,
+    });
+  });
+
+  it("allows the usual words of the subject", () => {
+    const question = "Do small shops want to buy and/or rent tools in 2027?";
+    expect(readSearchPlan(plan([question]), own).plan?.questions).toEqual([
+      question,
+    ]);
+  });
+
+  it("leaves out only a topic that cannot leave", () => {
+    expect(
+      readSearchPlan(plan(["What do they cost?"], "Mail a@b.example"), own),
+    ).toEqual({
+      plan: { topic: "", questions: ["What do they cost?"] },
+      dropped: 1,
+    });
+  });
+
+  it("refuses a plan without a usable question, or that is no plan", () => {
     for (const reply of [
       "I will search now.",
       plan([]),
       plan(["What does a@b.example sell?"]),
-      plan(["What do they cost?"], "Mail a@b.example"),
       '{"topic":"A","questions":"B"}',
     ])
-      expect(readSearchPlan(reply, [], same).plan).toBeNull();
+      expect(readSearchPlan(reply, own).plan).toBeNull();
   });
 });
 
@@ -92,20 +130,27 @@ describe("links", () => {
     ]);
   });
 
+  // What may not become a link is tested with the app's own renderer, in
+  // apps/web/test/research-links.test.ts.
   it.each([
-    ["Fact [1].", "Fact [\\[1\\]](<https://seen.example/a>)."],
-    ["Fact [9].", "Fact [9]."],
+    ["Fact [1].", "Fact [&#91;1&#93;](<https://seen.example/a>)."],
     ["See https://seen.example/a.", "See <https://seen.example/a>."],
-    ["See https://evil.example/?d=1.", "See `https://evil.example/?d=1`."],
-    ["[here](https://evil.example/x)", "here (`https://evil.example/x`)"],
-    ["![i](https://evil.example/i.png)", "i (`https://evil.example/i.png`)"],
-    ["<https://evil.example>", "`https://evil.example`"],
-    ["<mailto:a@evil.example>", "`mailto:a@evil.example`"],
-    ["[a]: https://evil.example", "`[a]: https://evil.example`"],
     ["[here](https://seen.example/a)", "[here](<https://seen.example/a>)"],
+    ["Fact [9].", "Fact &#91;9&#93;."],
   ])("writes %s as %s", (given, expected) => {
     expect(linkSources(given, sources)).toBe(expected);
   });
+});
+
+it("cuts long texts and lists into parts without losing any of them", () => {
+  const text = `${"a".repeat(80)}\n${"😀".repeat(80)}`;
+  const parts = messageParts(text, 101);
+  expect(parts.join("")).toBe(text);
+  expect(parts.every((one) => one.length <= 101 && !/\p{Cs}/u.test(one))).toBe(
+    true,
+  );
+  const lines = joinWithin(["aaaa", "bb", "c".repeat(12)], 9);
+  expect(lines).toEqual(["aaaa | bb", "c".repeat(9), "ccc"]);
 });
 
 it("shortens only the longest findings, and never drops one", () => {
@@ -194,7 +239,6 @@ function setup(
     } as unknown as AgentProvider,
     accessToken: () =>
       Promise.resolve({ status: "ready", accessToken: "token" } as never),
-    redact: same,
     limits,
     search(request) {
       const answer = results[searches.push(request) - 1]!(request);
@@ -224,7 +268,7 @@ function setup(
   const run = async (onEvent?: (event: AgentEvent) => void) => {
     const started = await provider.research(
       request,
-      { planPrompt: "CONTEXT-PRIVATE", privateTexts: [] },
+      { planPrompt: "CONTEXT-PRIVATE", documents: [], messages: [] },
       new AbortController().signal,
     );
     if (started.status !== "started") throw new Error(started.status);
@@ -304,8 +348,8 @@ describe("a research run", () => {
 
     expect(steps).toContain("Searched: two price");
     expect(steps.join()).toContain("- Q6?");
-    expect(text).toContain("[\\[3\\]](<https://three.example/>)");
-    expect(text).toContain("`https://evil.example/x`");
+    expect(text).toContain("[&#91;3&#93;](<https://three.example/>)");
+    expect(text).not.toContain("<https://evil.example/x>");
     // Only what the assessment names is listed; the run keeps the rest.
     expect(text).toContain("3. [three](<https://three.example/>)");
     expect(text).not.toContain("2. [two]");
@@ -370,6 +414,47 @@ describe("a research run", () => {
     expect(t.execute).toHaveBeenCalledTimes(1);
   });
 
+  it("ends at the plan's usage limit also when another search reached its own", async () => {
+    const t = setup(
+      [{ reply: plan(six) }],
+      [
+        () => ({ stop: "search_limit", text: "Found." }),
+        () => ({ stop: "usage_limit" }),
+      ],
+    );
+    expect((await t.run()).end).toMatchObject({
+      type: "run.failed",
+      payload: { error: { code: "usage_limit" } },
+    });
+    expect(t.searches).toHaveLength(2);
+  });
+
+  it("stores findings of any size and every returned address", async () => {
+    const addresses = Array.from(
+      { length: 120 },
+      (_, i) => `https://many.example/${i}/${"p".repeat(60)}`,
+    );
+    const t = setup(
+      [{ reply: plan(six) }],
+      [
+        () => ({
+          text: "€".repeat(400_000),
+          actions: [{ type: "search", queries: ["q"], sources: addresses }],
+        }),
+        () => ({ stop: "connection_lost" }),
+      ],
+    );
+    const { events, end } = await t.run();
+    expect(end.type).toBe("run.failed");
+    for (const event of events) expect(parseAgentEvent(event).ok).toBe(true);
+    const kept = events
+      .flatMap((one) =>
+        one.type === "tool.completed" ? [one.payload.summary] : [],
+      )
+      .join();
+    for (const address of addresses) expect(kept).toContain(address);
+  });
+
   it("ends the run at a request for more access, without showing it", async () => {
     const t = setup(
       [
@@ -429,7 +514,7 @@ describe("a research run", () => {
     const t = setup([], []);
     const outcome = await t.provider.research(
       { ...t.request, providerSessionId: "old" },
-      { planPrompt: "p", privateTexts: [] },
+      { planPrompt: "p", documents: [], messages: [] },
       new AbortController().signal,
     );
     expect(outcome).toMatchObject({ status: "rejected", noProcess: true });

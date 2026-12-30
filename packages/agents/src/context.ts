@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { schema, type Database } from "@founderos/database/connection";
-import { decodeUtf8, readRevision } from "@founderos/knowledge";
+import { decodeUtf8, foldName, readRevision } from "@founderos/knowledge";
 import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
 import {
   CONTEXT_MANIFEST_FORMAT,
@@ -257,21 +257,33 @@ async function sessionManifests(
   return rows.map((row) => row.manifest as ContextManifest);
 }
 
+/** Whether the owner allows web research in the project now. */
+export async function researchAllowed(source: Source, projectId: string) {
+  return (await settingsOf(source, projectId)).research;
+}
+
 /**
- * Which of the documents may hold text from outside: an approved change with
- * that label ever went into one, or it carries the label itself.
+ * Which of the documents may hold more than the owner's own words: a change
+ * with a model's words or captured text was ever approved for one, for its
+ * path or for a text it had. A preference file also counts as a copy of the
+ * same file of every other project, because copies are not recorded.
  */
-export async function textFromOutside(
+export async function textNotOwn(
   source: Source,
   documentIds: readonly string[],
 ) {
-  if (documentIds.length === 0) return new Set<string>();
   const {
     knowledgeProposalVersions: versions,
     knowledgeProposalEvents: events,
   } = schema;
-  const rows = await source
-    .select({ target: versions.documentId, result: events.documentId })
+  if (documentIds.length === 0) return new Set<string>();
+  const changes = await source
+    .select({
+      target: versions.documentId,
+      path: versions.path,
+      written: events.documentId,
+      sha256: events.resultSha256,
+    })
     .from(events)
     .innerJoin(
       versions,
@@ -282,16 +294,33 @@ export async function textFromOutside(
     )
     .where(
       and(
-        eq(versions.outside, true),
+        or(eq(versions.author, "model"), eq(versions.outside, true)),
         inArray(events.type, ["approved", "applied"]),
-        or(
-          inArray(versions.documentId, [...documentIds]),
-          inArray(events.documentId, [...documentIds]),
-        ),
       ),
     );
+  const place = (path: string) =>
+    foldName(path).replace(/^projects\/[^/]+\/(?=brain\/)/, "");
+  const ids = new Set(changes.flatMap((one) => [one.target, one.written]));
+  const places = new Set(changes.map((one) => place(one.path)));
+  const texts = new Set(changes.map((one) => one.sha256));
+  const rows = await source
+    .select({
+      id: documents.id,
+      path: documents.path,
+      sha256: documentRevisions.sha256,
+    })
+    .from(documents)
+    .leftJoin(documentRevisions, eq(documentRevisions.documentId, documents.id))
+    .where(inArray(documents.id, [...documentIds]));
   return new Set(
-    rows.flatMap((row) => [row.target, row.result].filter((id) => id !== null)),
+    rows
+      .filter(
+        (row) =>
+          ids.has(row.id) ||
+          places.has(place(row.path)) ||
+          (row.sha256 !== null && texts.has(row.sha256)),
+      )
+      .map((row) => row.id),
   );
 }
 

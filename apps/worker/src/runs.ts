@@ -8,7 +8,8 @@ import {
   settleContext,
   renderContextPrompt,
   RESEARCH_AGENT_VERSION,
-  textFromOutside,
+  researchAllowed,
+  textNotOwn,
   toApprovalRequestedEvent,
   type ApprovalRecord,
   supervisorEvent,
@@ -404,7 +405,7 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
     claimed: RunRecord,
     run: ActiveRun,
     request: Parameters<AgentProvider["execute"]>[0],
-    ownerPrompt: string,
+    owner: { prompt: string; messages: string[] },
   ) {
     const provider = run.provider;
     if (!provider) {
@@ -477,14 +478,17 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
       claimed.agentVersionId === RESEARCH_AGENT_VERSION
         ? options.research
         : undefined;
-    // Documents that ever took in text from outside are no part of the plan.
-    const outside =
+    // A reply can hold text from outside, so a document that ever took one in
+    // is no part of the plan.
+    const notOwn =
       research && context.status === "ready"
-        ? await textFromOutside(
+        ? await textNotOwn(
             db,
             context.documents.map((one) => one.documentId),
           )
         : new Set<string>();
+    // The owner may have turned research off while the turn waited.
+    const allowed = !research || (await researchAllowed(db, request.projectId));
     // Nothing may be awaited between this and the provider call.
     const settled = await settleContext(db, {
       runId: claimed.id,
@@ -514,8 +518,23 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
       );
       return;
     }
+    if (!allowed) {
+      await finish(
+        run,
+        {
+          type: "run.failed",
+          error: runError(
+            "Web research was turned off for this project before the turn started. Nothing was sent to a provider.",
+            "policy_blocked",
+          ),
+          sideEffects: "none",
+        },
+        "unstarted",
+      );
+      return;
+    }
     request = { ...request, prompt: context.prompt };
-    const own = context.documents.filter((one) => !outside.has(one.documentId));
+    const own = context.documents.filter((one) => !notOwn.has(one.documentId));
     const signal = run.controller.signal;
     let started: Awaited<ReturnType<AgentProvider["execute"]>> | "aborted";
     try {
@@ -524,8 +543,9 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
           ? research.research(
               request,
               {
-                planPrompt: renderContextPrompt(own, ownerPrompt),
-                privateTexts: own.map((one) => one.text),
+                planPrompt: renderContextPrompt(own, owner.prompt),
+                documents: own.map((one) => one.text),
+                messages: owner.messages,
               },
               signal,
             )
@@ -962,7 +982,7 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
     try {
       // A shutdown that began during the claim did not see this run.
       if (stopping) await stopForShutdown(run);
-      await execute(claimed, run, claim.request, claim.ownerPrompt);
+      await execute(claimed, run, claim.request, claim.owner);
     } finally {
       clearInterval(renewal);
       active.delete(runId);

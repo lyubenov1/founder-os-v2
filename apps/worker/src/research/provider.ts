@@ -13,8 +13,9 @@ import {
 import {
   createSources,
   fitFindings,
+  joinWithin,
+  messageParts,
   linkSources,
-  plainAddress,
   quoteFindings,
   readSearchPlan,
   sourceList,
@@ -43,8 +44,9 @@ import {
 export type ResearchInputs = {
   /** The owner's message with context, without any text from outside. */
   planPrompt: string;
-  /** The document texts in it, which the plan must not quote. */
-  privateTexts: readonly string[];
+  /** What is in it, which the plan must not quote. */
+  documents: readonly string[];
+  messages: readonly string[];
 };
 
 export type ResearchProvider = AgentProvider & {
@@ -67,6 +69,8 @@ const FOLLOW_UP_ACTIONS = 20;
 const ASSESS_MS = 8 * 60_000;
 /** Most findings text one step hands to the next. */
 const MAX_FINDINGS_CHARS = 120_000;
+/** Most characters of queries or addresses in one entry of the run. */
+const MAX_ENTRY_CHARS = 1_800;
 
 type Payload<T extends AgentEvent["type"]> = Extract<
   AgentEvent,
@@ -77,7 +81,7 @@ const planInstructions = `You prepare web research for the owner. Do not answer 
 Reply with one JSON object only: {"topic": "...", "questions": ["..."]}.
 - topic: the subject in one neutral sentence of at most 300 characters.
 - questions: 3 to ${MAX_QUESTIONS} questions of at most 200 characters each, the most decisive first. Cover demand and who pays, existing alternatives and their prices, how buyers decide and what reaching them costs, and at least one question that looks for evidence AGAINST the idea.
-The plan is sent to an outside search service. Never put names of the owner or their contacts, credentials, private figures, plans or sentences of the owner's documents in it. Describe the subject only as far as a search needs.`;
+The plan is sent to an outside search service. Never put names of the owner or their contacts, credentials, private figures, plans or sentences of the owner's documents in it. Describe the subject in your own words, only as far as a search needs.`;
 
 const searchInstructions = `Research the questions with web search and report findings.
 - Cite the source of every factual claim. Prefer primary sources and give dates and figures.
@@ -132,10 +136,10 @@ const failure = (
 const brief = (text: string, max = 1_900) =>
   text.length > max ? `${text.slice(0, max)}…` : text;
 
-function described(action: SearchAction) {
+function described(action: SearchAction, asked?: string) {
   switch (action.type) {
     case "search":
-      return `Searched: ${action.queries.join(" | ") || "(query not given)"}`;
+      return `Searched: ${asked ?? "(query not given)"}`;
     case "open_page":
       return `Opened: ${action.url ?? "(address not given)"}`;
     case "find_in_page":
@@ -148,7 +152,6 @@ function described(action: SearchAction) {
 export function createResearchProvider(config: {
   inner: AgentProvider;
   accessToken: () => Promise<PlanAccessResult>;
-  redact: (text: string) => string;
   search?: typeof searchWeb;
   limits?: { maxDurationMs: number; maxActions: number };
 }): ResearchProvider {
@@ -203,11 +206,16 @@ export function createResearchProvider(config: {
     /** The end of a run that did not complete, with what was found so far. */
     function* stopped(error: ProviderError | null) {
       if (findings.length > 0) {
-        const text = linkSources(findings.join("\n\n"), sources);
-        yield event("message.completed", {
-          messageId: "research-findings",
-          text: `The research stopped before an assessment. This was found until then; it is not checked.\n\n${text}\n\n## Sources\n${sourceList(sources)}`,
-        });
+        const fitted = fitFindings(findings, MAX_FINDINGS_CHARS);
+        const text = linkSources(fitted.findings.join("\n\n"), sources);
+        const parts = messageParts(
+          `The research stopped before an assessment. This was found until then; it is not checked.${fitted.cut ? " The longest parts are shortened." : ""}\n\n${text}\n\n## Sources\n${sourceList(sources)}`,
+        );
+        for (const [index, part] of parts.entries())
+          yield event("message.completed", {
+            messageId: `research-findings-${index + 1}`,
+            text: part,
+          });
       }
       yield error && !cancelled.signal.aborted
         ? event("run.failed", {
@@ -314,8 +322,7 @@ export function createResearchProvider(config: {
     }
     const { plan, dropped } = readSearchPlan(
       planned.messages.at(-1) ?? "",
-      inputs.privateTexts,
-      config.redact,
+      inputs,
     );
     if (!plan) {
       yield* stopped(
@@ -328,12 +335,15 @@ export function createResearchProvider(config: {
     }
     yield* step(
       "research_plan",
-      [plan.topic, ...plan.questions.map((one) => `- ${one}`)].join("\n"),
+      [
+        plan.topic || "(topic left out)",
+        ...plan.questions.map((one) => `- ${one}`),
+      ].join("\n"),
     );
     if (dropped > 0)
       yield event("warning", {
         code: "research_questions_dropped",
-        message: `${dropped} of the planned questions could have carried private details and were not searched.`,
+        message: `${dropped} part${dropped === 1 ? "" : "s"} of the plan could have carried private details and did not leave.`,
       });
 
     // Search.
@@ -384,14 +394,32 @@ export function createResearchProvider(config: {
       for (;;) {
         while (queue.length > 0) {
           const action = queue.shift()!;
-          // Which search returned which pages stays with the run.
-          yield* step(
-            "web_search",
-            described(action),
+          // Every query and which addresses it returned stay with the run, in
+          // as many entries as they need.
+          const asked =
             action.type === "search"
-              ? `Returned: ${action.sources.map((one) => plainAddress(one) ?? "(unreadable address)").join(" ") || "nothing"}`
-              : null,
-          );
+              ? joinWithin(action.queries, MAX_ENTRY_CHARS)
+              : [];
+          const returned =
+            action.type === "search"
+              ? joinWithin(action.sources, MAX_ENTRY_CHARS)
+              : [];
+          for (let i = 0; i < Math.max(1, asked.length, returned.length); i++)
+            yield* step(
+              "web_search",
+              i === 0
+                ? described(action, asked[0])
+                : asked[i]
+                  ? `Searched (continued): ${asked[i]}`
+                  : "More addresses of the same search",
+              action.type === "search"
+                ? returned[i]
+                  ? `Returned: ${returned[i]}`
+                  : i === 0
+                    ? "Returned: nothing"
+                    : null
+                : null,
+            );
         }
         if (results) break;
         await new Promise<void>((resolve) => {
@@ -403,7 +431,9 @@ export function createResearchProvider(config: {
       return results;
     }
     const asked = ({ topic, questions }: SearchPlan) =>
-      `Topic: ${topic}\n\nQuestions:\n${questions.map((one) => `- ${one}`).join("\n")}`;
+      `${topic && `Topic: ${topic}\n\n`}Questions:\n${questions.map((one) => `- ${one}`).join("\n")}`;
+    const limited = ({ stop }: SearchResult) =>
+      stop === "search_limit" || stop === "time_limit";
     let used = 0;
     let stop: SearchResult | undefined;
     const keep = (results: SearchResult[]) => {
@@ -411,14 +441,12 @@ export function createResearchProvider(config: {
         used += result.started;
         // The text is numbered even when a search stopped: it is still shown.
         if (result.text.trim()) findings.push(sources.number(result));
-        if (result.stop) stop ??= result;
+        // What ends the run outranks a limit, which only ends the searches.
+        if (result.stop && (!stop || limited(stop))) stop = result;
       }
     };
     /** A limit ends the searches, not the run; anything else ends the run. */
-    const fatal = () =>
-      stop && stop.stop !== "search_limit" && stop.stop !== "time_limit"
-        ? stop
-        : undefined;
+    const fatal = () => (stop && !limited(stop) ? stop : undefined);
 
     let cut = false;
     const carry = () => {
@@ -507,14 +535,15 @@ export function createResearchProvider(config: {
       );
       return;
     }
-    yield {
-      ...assessed.end,
-      type: "message.completed",
-      payload: {
-        messageId: "research-assessment",
-        text: `${linkSources(text, sources)}\n\n## Sources\n${sourceList(sources, text)}`,
-      },
-    };
+    const parts = messageParts(
+      `${linkSources(text, sources)}\n\n## Sources\n${sourceList(sources, text)}`,
+    );
+    for (const [index, part] of parts.entries())
+      yield {
+        ...assessed.end,
+        type: "message.completed",
+        payload: { messageId: `research-assessment-${index + 1}`, text: part },
+      };
     yield assessed.end;
   }
 

@@ -9,8 +9,10 @@ import type { SearchAction, SearchResult } from "./web-search.js";
 export const MAX_QUESTIONS = 8;
 const MAX_TOPIC_CHARS = 300;
 const MAX_QUESTION_CHARS = 200;
-/** This many words in a row from a private document count as quoting it. */
-const QUOTED_WORDS = 8;
+/** This many words in a row count as quoting a document, or a message. */
+const DOCUMENT_WORDS = 8;
+/** More, because a neutral description of the idea shares words with it. */
+const MESSAGE_WORDS = 12;
 
 export type SearchPlan = { topic: string; questions: string[] };
 
@@ -18,18 +20,19 @@ const words = (text: string) =>
   text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** Addresses, long numbers and key-like strings never belong in a search. */
+const localPath = /(?:^|[\s("'`=:,[])(?:~?\/[\w.-]+|~\\|[A-Za-z]:\\|\\\\)/;
 const personal =
   /[^\s@]+@[^\s@]+\.[^\s@]+|(?:\d[\s().-]?){9,}|\b(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{24,}\b/i;
 
 /**
- * Reads the plan a model wrote. Parts that hold a secret, contact details or
- * a passage or exact figure of a private document are dropped, not repaired.
- * This narrows what can leave; it cannot recognize a private fact in new words.
+ * Reads the plan a model wrote. Parts that hold a secret, contact details, a
+ * local path, or a passage or exact figure of the owner's documents or
+ * messages are dropped, not repaired. This narrows what can leave; it cannot
+ * recognize a private fact in new words.
  */
 export function readSearchPlan(
   reply: string,
-  privateTexts: readonly string[],
-  redact: (text: string) => string,
+  own: { documents: readonly string[]; messages: readonly string[] },
 ): { plan: SearchPlan | null; dropped: number } {
   const from = reply.indexOf("{");
   const to = reply.lastIndexOf("}");
@@ -45,39 +48,47 @@ export function readSearchPlan(
 
   const passages = new Set<string>();
   const figures = new Set<string>();
-  for (const text of privateTexts) {
+  const add = (text: string, length: number) => {
     const all = words(text);
-    for (let i = 0; i + QUOTED_WORDS <= all.length; i++)
-      passages.add(all.slice(i, i + QUOTED_WORDS).join(" "));
+    // A short text counts as a passage whole, unless it is only a word or two.
+    const size = Math.min(length, all.length);
+    if (size > 2)
+      for (let i = 0; i + size <= all.length; i++)
+        passages.add(all.slice(i, i + size).join(" "));
     for (const figure of text.match(/\d[\d.,' ]*\d/g) ?? []) {
       const digits = figure.replace(/\D/g, "");
       // Years are too common to say anything.
       if (digits.length >= 4 && !/^(19|20)\d\d$/.test(digits))
         figures.add(digits);
     }
-  }
-  const allowed = (text: string, max: number) => {
-    const all = words(text);
-    return (
-      all.length > 0 &&
-      text.length <= max &&
-      redact(text) === text &&
-      !personal.test(text) &&
-      !all.some((_, i) =>
-        passages.has(all.slice(i, i + QUOTED_WORDS).join(" ")),
-      ) &&
-      !(text.match(/\d[\d.,' ]*\d/g) ?? []).some((figure) =>
-        figures.has(figure.replace(/\D/g, "")),
-      )
-    );
   };
+  for (const text of own.documents) add(text, DOCUMENT_WORDS);
+  for (const text of own.messages) add(text, MESSAGE_WORDS);
+  const quotes = (text: string) => {
+    const all = words(text);
+    for (let size = 3; size <= MESSAGE_WORDS; size++)
+      for (let i = 0; i + size <= all.length; i++)
+        if (passages.has(all.slice(i, i + size).join(" "))) return true;
+    return false;
+  };
+  const allowed = (text: string, max: number) =>
+    words(text).length > 0 &&
+    text.length <= max &&
+    !localPath.test(text) &&
+    !personal.test(text) &&
+    !quotes(text) &&
+    !(text.match(/\d[\d.,' ]*\d/g) ?? []).some((figure) =>
+      figures.has(figure.replace(/\D/g, "")),
+    );
   const given = questions
     .slice(0, MAX_QUESTIONS)
     .map((one) => (typeof one === "string" ? one.trim() : ""));
   const kept = given.filter((one) => allowed(one, MAX_QUESTION_CHARS));
-  const dropped = given.length - kept.length;
-  return allowed(topic.trim(), MAX_TOPIC_CHARS) && kept.length > 0
-    ? { plan: { topic: topic.trim(), questions: kept }, dropped }
+  const subject = allowed(topic.trim(), MAX_TOPIC_CHARS) ? topic.trim() : "";
+  const dropped = given.length - kept.length + (subject ? 0 : 1);
+  // Without its topic a plan still says what to look for.
+  return kept.length > 0
+    ? { plan: { topic: subject, questions: kept }, dropped }
     : { plan: null, dropped };
 }
 
@@ -147,43 +158,71 @@ export function createSources() {
 }
 export type Sources = ReturnType<typeof createSources>;
 
+/** What may become a link: a link, a plain address, or the number of a source. */
 const linkLike =
-  /!?\[([^\]\n]*)\]\(\s*<?([^\s)>]+)>?(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)|^ {0,3}\[[^\]\n]+\]:.*$|<?\b((?:https?:\/\/|mailto:|www\.)[^\s<>`"')\]]+)>?|\[(\d{1,3})\]/gim;
+  /\[([^[\]\n]*)\]\(<?(https?:\/\/[^\s()<>]+)>?\)|<?(https?:\/\/[^\s<>`"'()[\]]+)>?|\[(\d{1,3})\](?!\()/gi;
 
 /**
  * The text with a link only where the search service returned the address. A
- * number becomes the link of its source; any other address is plain text.
+ * number becomes the link of its source. Everywhere else the characters that
+ * can start a link are written as entities, which Markdown shows and never
+ * acts on, so no other way of writing a link has to be recognized.
  */
 export function linkSources(text: string, sources: Sources) {
-  const plain = (address: string) => `\`${address.replaceAll("`", "")}\``;
-  return text.replace(
-    linkLike,
-    (
-      whole: string,
-      label: string | undefined,
-      target: string | undefined,
-      bare: string | undefined,
-      number: string | undefined,
-    ) => {
-      if (target !== undefined)
-        return sources.has(target)
-          ? `[${label}](<${plainAddress(target)}>)`
-          : `${label} (${plain(target)})`;
-      if (bare !== undefined) {
-        const address = bare.replace(/[.,;:!?*_]+$/, "");
-        const rest = bare.slice(address.length);
-        return sources.has(address)
-          ? `<${plainAddress(address)}>${rest}`
-          : `${plain(address)}${rest}`;
-      }
-      if (number !== undefined) {
-        const source = sources.get(Number(number));
-        return source ? `[\\[${number}\\]](<${source.url}>)` : whole;
-      }
-      // A link definition, which would turn other text into links.
-      return plain(whole.trim());
-    },
-  );
+  const inert = (part: string) =>
+    part.replace(/[[\]<]/g, (character) => `&#${character.codePointAt(0)!};`);
+  let result = "";
+  let end = 0;
+  for (const match of text.matchAll(linkLike)) {
+    const [whole, label, target, bare, number] = match;
+    let before = inert(text.slice(end, match.index));
+    let link: string | null = null;
+    let rest = "";
+    if (target !== undefined && sources.has(target)) {
+      link = `[${inert(label!)}](<${plainAddress(target)}>)`;
+    } else if (bare !== undefined) {
+      const address = bare.replace(/[.,;:!?*_]+$/, "");
+      rest = bare.slice(address.length);
+      if (sources.has(address)) link = `<${plainAddress(address)}>`;
+    } else if (number !== undefined) {
+      const source = sources.get(Number(number));
+      if (source) link = `[&#91;${number}&#93;](<${source.url}>)`;
+    }
+    // An exclamation mark would turn the link into an image.
+    if (link) before = before.replace(/!$/, "&#33;");
+    result += before + (link ? link + inert(rest) : inert(whole));
+    end = match.index + whole.length;
+  }
+  return result + inert(text.slice(end));
+}
+
+/** Text in parts that each fit one stored message, cut at a line where possible. */
+export function messageParts(text: string, max = 60_000) {
+  const parts: string[] = [];
+  let left = text;
+  while (left.length > max) {
+    const line = left.lastIndexOf("\n", max);
+    let at = line > max / 2 ? line : max;
+    // Never between the halves of one character.
+    if (/[\uD800-\uDBFF]/.test(left[at - 1]!)) at -= 1;
+    parts.push(left.slice(0, at));
+    left = left.slice(at);
+  }
+  return [...parts, left];
+}
+
+/** Items joined into as few texts of at most `max` characters as they need. */
+export function joinWithin(items: readonly string[], max: number) {
+  const lines: string[] = [];
+  for (const item of items)
+    for (let i = 0; i < item.length; i += max) {
+      const piece = item.slice(i, i + max);
+      const last = lines.at(-1);
+      if (last !== undefined && last.length + piece.length + 3 <= max)
+        lines[lines.length - 1] = `${last} | ${piece}`;
+      else lines.push(piece);
+    }
+  return lines;
 }
 
 /** The list the app writes itself; with a text, only of the sources it names. */

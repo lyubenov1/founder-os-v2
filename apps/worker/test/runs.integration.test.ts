@@ -56,7 +56,10 @@ import {
   startRunSupervisor,
   type RunSupervisor,
 } from "../src/runs.js";
-import type { ResearchInputs } from "../src/research/provider.js";
+import {
+  createResearchProvider,
+  type ResearchInputs,
+} from "../src/research/provider.js";
 import { sandboxPreparer } from "../src/sandbox.js";
 
 let config: DatabaseConfig;
@@ -1816,6 +1819,127 @@ describe("research turns", () => {
     } finally {
       await context.setResearch(projectId, false);
       await instance.stop();
+    }
+  });
+
+  it("send nothing when the owner turned research off while they waited", async () => {
+    const context = createContextStore(db);
+    await context.setResearch(projectId, true);
+    const created = await conversations.createConversation({
+      title: "Waiting",
+      projectId,
+    });
+    if (created.status !== "created") throw new Error(created.reason);
+    const started = await research(created.branch.id);
+    if (started.status !== "started") throw new Error(started.reason);
+    await context.setResearch(projectId, false);
+    const own = createFixtureProvider({ scripts: scripts("research-off") });
+    let called = false;
+    const { instance } = await supervisor("unused-off", undefined, 2_000, {
+      research: {
+        ...own,
+        research: (request, _given, signal) => {
+          called = true;
+          return own.execute(request, signal);
+        },
+      },
+    });
+    try {
+      expect(await runIn(["failed"], started.runId)).toMatchObject({
+        sideEffects: "none",
+        error: { code: "policy_blocked" },
+      });
+      expect(called).toBe(false);
+    } finally {
+      await instance.stop();
+    }
+  });
+
+  it("end when the worker stops during a search, and are not repeated", async () => {
+    const context = createContextStore(db);
+    await context.setResearch(projectId, true);
+    let reached: () => void = () => {};
+    const searching = new Promise<void>((resolve) => (reached = resolve));
+    let searches = 0;
+    const inner = createFixtureProvider({
+      scripts: {
+        plan: {
+          steps: [
+            emit({
+              type: "session.started",
+              providerSessionId: "plan",
+              payload: {
+                providerId: "fixture",
+                resumed: false,
+                modelId: "model",
+              },
+            }),
+            emit({
+              type: "message.completed",
+              payload: {
+                messageId: "m",
+                text: '{"topic":"Tools","questions":["What do tools cost?"]}',
+              },
+            }),
+            emit({ type: "run.completed", payload: { usage } }),
+          ],
+        },
+      },
+    });
+    const provider = createResearchProvider({
+      inner: {
+        ...inner,
+        execute: (request, signal) =>
+          inner.execute({ ...request, prompt: "plan" }, signal),
+      },
+      accessToken: () =>
+        Promise.resolve({ status: "ready", accessToken: "synthetic" } as never),
+      search: async ({ signal }) => {
+        searches += 1;
+        reached();
+        await new Promise((resolve) =>
+          signal.addEventListener("abort", resolve, { once: true }),
+        );
+        return {
+          status: "stopped",
+          stop: "cancelled",
+          code: null,
+          httpStatus: 200,
+          text: "",
+          citations: [],
+          actions: [],
+          started: 0,
+          tokens: null,
+          durationMs: 1,
+        };
+      },
+    });
+    const first = await supervisor("unused-stop", undefined, 2_000, {
+      research: provider,
+    });
+    try {
+      const created = await conversations.createConversation({
+        title: "Stopped",
+        projectId,
+      });
+      if (created.status !== "created") throw new Error(created.reason);
+      const started = await research(created.branch.id);
+      if (started.status !== "started") throw new Error(started.reason);
+      await searching;
+      await first.instance.stop();
+      await runIn(["interrupted"], started.runId);
+      const second = await supervisor("unused-again", undefined, 2_000, {
+        research: provider,
+      });
+      await delay(1_500);
+      await second.instance.stop();
+      expect(await runs.get(started.runId)).toMatchObject({
+        state: "interrupted",
+      });
+      expect(searches).toBe(1);
+    } finally {
+      await context.setResearch(projectId, false);
+      await first.instance.stop();
     }
   });
 

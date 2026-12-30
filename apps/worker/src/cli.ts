@@ -7,9 +7,8 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type Server } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
-import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { createRedactor, ensurePlanAccessToken } from "@founderos/providers";
+import { ensurePlanAccessToken } from "@founderos/providers";
 import { loadCodexProcessConfig } from "./codex/process.js";
 import { createWorkerCodexProvider } from "./codex/worker-provider.js";
 import {
@@ -161,7 +160,6 @@ async function main() {
           research = createResearchProvider({
             inner: provider,
             accessToken: () => ensurePlanAccessToken(planDir),
-            redact: createRedactor([homedir()]),
           });
       }
       const supervisor = await startRunSupervisor({

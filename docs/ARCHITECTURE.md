@@ -223,19 +223,19 @@ Each checkout owns its database containers, volume, network, loopback ports and 
 
 ## Web research
 
-Off until the owner allows it for a project on the Documents page, and started only by a message that asks for it. It needs the ChatGPT plan connection. `apps/worker/src/research/` runs it as three steps of one run:
+Off until the owner allows it for a project on the Documents page, and started only by a message that asks for it. Turning it off also stops turns that still wait. It needs the ChatGPT plan connection. `apps/worker/src/research/` runs it as three steps of one run:
 
-| Step                                                                    | The owner's documents and messages                                    | Text from outside            | Can search |
-| ----------------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------- | ---------- |
-| Plan: Codex, new session                                                | yes, without replies and without documents that took in captured text | no                           | no         |
-| Search: requests to the OpenAI Responses API with its `web_search` tool | no, only the checked plan                                             | yes                          | yes        |
-| Assess: Codex, new session                                              | yes                                                                   | the findings, as quoted data | no         |
+| Step                                                                    | The owner's documents and messages                                               | Text from outside            | Can search |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------- | ---------- |
+| Plan: Codex, new session                                                | yes, without replies and without documents that took in a reply or captured text | no                           | no         |
+| Search: requests to the OpenAI Responses API with its `web_search` tool | no, only the checked plan                                                        | yes                          | yes        |
+| Assess: Codex, new session                                              | yes                                                                              | the findings, as quoted data | no         |
 
-- **A query counts as public.** The provider may pass it to other search services. So a request that can search never holds a document, file, message or session. Before the plan leaves, the app drops questions with contact details, key-like strings, local paths, or a passage or exact figure of a document. This cannot recognize a private fact in new words, so research is not for secrets.
+- **A query counts as public.** The provider may pass it to other search services. So a request that can search never holds a document, file, message or session. Before the plan leaves, the app drops questions with contact details, key-like strings, local paths, or a passage or exact figure of a document or message. This cannot recognize a private fact in new words, so research is not for secrets.
 - **Pages** come from the provider's index (`external_web_access: false`). No live website is opened. Only an address the search service returned becomes a link in an assessment; any other is plain text. Later chat replies are not filtered this way.
 - **Limits** for each run: 30 minutes and 60 search actions; a few already started may exceed the second. At a limit the searches end, the run says so, and the assessment uses what was found.
 - **No other powers.** A request for more access ends the run. Nothing is repeated, and there is no other route when the plan's usage ends.
-- **Recorded** with the run: the plan, every query with the addresses it returned (shortened when long), and every opened page.
+- **Recorded** with the run: the plan, every query with the addresses it returned, and every opened page.
 - A chat turn may continue the session of an assessment. Research never continues a session, and cannot start in a conversation that began from a captured signal.
 
 ## Safety rules

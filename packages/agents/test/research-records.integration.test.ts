@@ -1,0 +1,467 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  createContextStore,
+  createConversationStore,
+  createDocumentService,
+  createDocumentStore,
+  createKnowledgeService,
+  createProjectStore,
+  createRunStore,
+  matchingDocuments,
+  RESEARCH_AGENT_VERSION,
+  RESEARCH_LABEL,
+  storedManifest,
+  textNotOwn,
+  UNVERIFIED_LABEL,
+  type AutomaticContext,
+  type DocumentService,
+  type KnowledgeService,
+} from "../src/index.js";
+import {
+  createDatabase,
+  createPool,
+  runMigrations,
+  type Database,
+} from "@founderos/database";
+import { createTestDatabase } from "@founderos/database/testing";
+import {
+  CONTRACT_VERSION,
+  UNKNOWN_USAGE,
+  type AgentEvent,
+} from "@founderos/providers";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const workspace = { id: randomUUID(), dir: "" };
+let db: Database;
+let documents: DocumentService;
+let knowledge: KnowledgeService;
+let teardown: (() => Promise<void>) | undefined;
+/** Makes the next write of a document fail after it happened. */
+let failAfterWrite = false;
+
+beforeAll(async () => {
+  const fixture = await createTestDatabase();
+  const pool = createPool(fixture.config, {
+    applicationName: "founderos-test-research-records",
+    max: 5,
+  });
+  await runMigrations(pool);
+  db = createDatabase(pool);
+  teardown = async () => {
+    await pool.end();
+    await fixture.drop();
+  };
+  workspace.dir = await realpath(await mkdtemp(join(tmpdir(), "records-")));
+  await mkdir(join(workspace.dir, "brain"));
+  const projects = createProjectStore(db);
+  const registered = await projects.registerWorkspace(workspace.id);
+  if (registered.status !== "registered") throw new Error(registered.reason);
+  documents = createDocumentService({
+    workspace,
+    store: createDocumentStore(db),
+    projects: () => projects.listProjects(workspace.id),
+  });
+  knowledge = createKnowledgeService({
+    db,
+    workspaceId: workspace.id,
+    workspaceDir: workspace.dir,
+    store: createDocumentStore(db),
+    redact: (text) => text,
+    documents: {
+      ...documents,
+      save: async (input) => {
+        const saved = await documents.save(input);
+        if (failAfterWrite) {
+          failAfterWrite = false;
+          throw new Error("Connection lost.");
+        }
+        return saved;
+      },
+    },
+  });
+});
+
+afterAll(async () => {
+  await teardown?.();
+  if (workspace.dir) await rm(workspace.dir, { recursive: true, force: true });
+});
+
+async function project(name: string) {
+  const made = await createProjectStore(db).createProject({
+    id: randomUUID(),
+    workspaceId: workspace.id,
+    name,
+  });
+  if (made.status !== "created") throw new Error(made.status);
+  return made.project.id;
+}
+
+async function document(projectId: string, name: string, content: string) {
+  const made = await documents.create({
+    projectId,
+    scope: "project",
+    path: `knowledge/${name}.md`,
+    content,
+  });
+  if (made.status !== "saved") throw new Error(made.status);
+  return made.document;
+}
+
+const context = () => createContextStore(db);
+
+async function turn(
+  projectId: string,
+  content: string,
+  options: {
+    research?: boolean;
+    branchId?: string;
+    choice?: { add: string[]; leaveOut: string[] };
+    automatic?: Partial<AutomaticContext>;
+  } = {},
+) {
+  const conversations = createConversationStore(db);
+  let { branchId } = options;
+  if (!branchId) {
+    const made = await conversations.createConversation({
+      title: "Test",
+      projectId,
+    });
+    if (made.status !== "created") throw new Error(made.reason);
+    branchId = made.branch.id;
+  }
+  const started = await conversations.startTurn(
+    {
+      branchId,
+      content,
+      run: {
+        providerId: "fixture",
+        billingMode: "plan",
+        agentVersionId: options.research ? RESEARCH_AGENT_VERSION : "agent-v1",
+        skillVersionIds: [],
+        policyVersionId: "policy-v1",
+        contextManifestId: "manifest-v1",
+        execution: {
+          workspaceId: workspace.id,
+          sandboxDir: "/tmp/records-test",
+          tools: [],
+          limits: {
+            maxDurationMs: 60_000,
+            maxOutputBytes: 1_000,
+            maxToolCalls: 1,
+          },
+        },
+      },
+    },
+    () => Promise.resolve(),
+    context().selection(
+      options.choice ?? { add: [], leaveOut: [] },
+      undefined,
+      { message: content, ...options.automatic },
+    ),
+  );
+  if (started.status !== "started") throw new Error(started.reason);
+  return { ...started, branchId };
+}
+
+/** A research run that ended with this assessment. */
+async function researched(
+  projectId: string,
+  text: string,
+  state: "succeeded" | "failed" = "succeeded",
+) {
+  await context().setResearch(projectId, true);
+  const started = await turn(projectId, "Is it worth it?", { research: true });
+  const runs = createRunStore(db);
+  const claimed = await runs.claim(
+    started.runId,
+    "worker",
+    60_000,
+    workspace.id,
+  );
+  if (claimed.status !== "claimed") throw new Error(claimed.status);
+  const base = {
+    contractVersion: CONTRACT_VERSION,
+    runId: started.runId,
+    timestamp: new Date().toISOString(),
+  };
+  for (const event of [
+    {
+      ...base,
+      type: "session.started",
+      payload: { providerId: "fixture", resumed: false, modelId: null },
+    },
+    {
+      ...base,
+      type: "message.completed",
+      payload: { messageId: "m1", text },
+    },
+    state === "succeeded"
+      ? { ...base, type: "run.completed", payload: { usage: UNKNOWN_USAGE } }
+      : {
+          ...base,
+          type: "run.failed",
+          payload: {
+            error: {
+              code: "unknown",
+              message: "Failed.",
+              retryable: false,
+              providerCode: null,
+              retryAfter: null,
+            },
+            sideEffects: "none",
+            usage: UNKNOWN_USAGE,
+          },
+        },
+  ] as AgentEvent[]) {
+    const added = await runs.append(started.runId, "worker", event);
+    if (added.status !== "appended") throw new Error(added.reason);
+  }
+  return started;
+}
+
+const outcomes = async () =>
+  (await knowledge.saveResearch()).map(({ outcome }) =>
+    outcome.ok ? outcome.state : outcome.code,
+  );
+
+const recordOf = async (projectId: string) =>
+  (await context().view(workspace.id, projectId)).recordId!;
+
+const textOf = async (projectId: string) =>
+  (await documents.open(await recordOf(projectId), projectId))!.content;
+
+async function edit(projectId: string, change: (text: string) => string) {
+  const id = await recordOf(projectId);
+  const found = (await documents.open(id, projectId))!;
+  const saved = await documents.save({
+    id,
+    projectId,
+    content: change(found.content),
+    expectedRevision: found.document.currentRevision,
+  });
+  expect(saved.status).toBe("saved");
+}
+
+describe("the research document", () => {
+  it("is written by the app, updated in place, and keeps its versions", async () => {
+    const id = await project("Kept");
+    const link = "[&#91;1&#93;](<https://a.example/>)";
+    const one = await researched(id, `Investigate ${link}.`);
+    expect(await outcomes()).toEqual(["applied"]);
+    // Nothing is written twice.
+    expect(await outcomes()).toEqual([]);
+    const text = await textOf(id);
+    expect(text).toBe(
+      `---\ntitle: "Research assessment"\n---\n\n${UNVERIFIED_LABEL}\n\n${RESEARCH_LABEL}\n\nInvestigate ${link}.\n`,
+    );
+    const record = await recordOf(id);
+    expect(
+      await readFile(
+        join(workspace.dir, `projects/${id}/knowledge/research-assessment.md`),
+        "utf8",
+      ),
+    ).toBe(text);
+
+    const two = await researched(id, "Narrow.\n\n## What changed\nThe price.");
+    expect(await outcomes()).toEqual(["applied"]);
+    expect(await recordOf(id)).toBe(record);
+    expect(await textOf(id)).toContain("Narrow.");
+    expect(await textOf(id)).not.toContain("Investigate");
+    expect(await createDocumentStore(db).revisions(record)).toHaveLength(2);
+    const saves = await context().researchSaves(id, [one.runId, two.runId]);
+    expect(saves.get(two.runId)).toMatchObject({
+      state: "applied",
+      documentId: record,
+    });
+
+    // Undo brings the earlier assessment back, and research goes on from it.
+    const undone = await knowledge.undo(id, saves.get(two.runId)!.proposalId);
+    expect(undone).toMatchObject({ ok: true, state: "undone" });
+    expect(await textOf(id)).toBe(text);
+    await researched(id, "Pursue.");
+    expect(await outcomes()).toEqual(["applied"]);
+    expect(await textOf(id)).toContain("Pursue.");
+  });
+
+  it("never writes over the owner's edits", async () => {
+    const id = await project("Edited");
+    await researched(id, "Investigate.");
+    await outcomes();
+    await edit(id, (text) => `${text}\nMy own note.\n`);
+    const next = await researched(id, "Reject.");
+    expect(await outcomes()).toEqual(["proposed"]);
+    // It keeps waiting.
+    expect(await outcomes()).toEqual(["proposed"]);
+    expect(await textOf(id)).toContain("My own note.");
+    expect(await textOf(id)).not.toContain("Reject.");
+
+    // The owner decides on exactly what they are shown.
+    const { proposalId } = (
+      await context().researchSaves(id, [next.runId])
+    ).get(next.runId)!;
+    const shown = (await knowledge.detail(id, proposalId))!;
+    expect(shown).toMatchObject({ automatic: true, outside: true });
+    expect(shown.before).toContain("My own note.");
+    expect(
+      await knowledge.approve(
+        id,
+        proposalId,
+        {
+          version: shown.version,
+          textSha256: shown.textSha256,
+          path: shown.target.path,
+          expectedRevision: shown.target.expectedRevision,
+        },
+        "",
+      ),
+    ).toMatchObject({ ok: true, state: "applied" });
+    expect(await textOf(id)).toContain("Reject.");
+    expect(
+      (await createDocumentStore(db).revisions(await recordOf(id))).length,
+    ).toBe(3);
+  });
+
+  it("takes another name when the owner has a document there or removed it", async () => {
+    const id = await project("Taken");
+    const mine = await document(id, "research-assessment", "Mine.\n");
+    const run = await researched(id, "Investigate.");
+    expect(await outcomes()).toEqual(["applied"]);
+    expect(await recordOf(id)).not.toBe(mine.id);
+    expect((await documents.open(mine.id, id))!.content).toBe("Mine.\n");
+    const { proposalId } = (await context().researchSaves(id, [run.runId])).get(
+      run.runId,
+    )!;
+    expect(await knowledge.undo(id, proposalId)).toMatchObject({ ok: true });
+    expect(await recordOf(id)).toBeNull();
+    await researched(id, "Again.");
+    expect(await outcomes()).toEqual(["applied"]);
+    expect(await textOf(id)).toContain("Again.");
+  });
+
+  it("finishes a save that was cut off, once", async () => {
+    const id = await project("Cut off");
+    await researched(id, "One.");
+    await outcomes();
+    await researched(id, "Two.");
+    failAfterWrite = true;
+    expect(await outcomes()).toEqual(["write_failed"]);
+    expect(await outcomes()).toEqual(["applied"]);
+    expect(await textOf(id)).toContain("Two.");
+    expect(
+      await createDocumentStore(db).revisions(await recordOf(id)),
+    ).toHaveLength(2);
+  });
+
+  it("saves nothing of a run that failed", async () => {
+    const id = await project("Failed");
+    await researched(id, "Half a finding.", "failed");
+    expect(await outcomes()).toEqual([]);
+    expect(await recordOf(id)).toBeNull();
+  });
+
+  it("never becomes a constraint or preference, and never counts as the owner's words", async () => {
+    const id = await project("Labels");
+    const run = await researched(id, "From outside.");
+    await outcomes();
+    const record = await recordOf(id);
+    for (const role of ["constraint", "preference"] as const)
+      expect(await context().setRole(workspace.id, id, record, role)).toEqual({
+        status: "research_record",
+      });
+    expect(await textNotOwn(db, [record])).toEqual(new Set([record]));
+    // Quoted into a document of the owner, it is fenced and labelled.
+    const mine = await document(id, "mine", "Mine.\n");
+    const made = await knowledge.create(id, {
+      id: randomUUID(),
+      source: { messageId: run.assistantMessage.id },
+      text: "From outside.",
+      kind: "fact",
+      reason: "",
+      target: { scope: "project", mode: "append", documentId: mine.id },
+    });
+    if (!made.ok) throw new Error(made.code);
+    const detail = (await knowledge.detail(id, made.id))!;
+    expect(detail).toMatchObject({
+      automatic: false,
+      author: "model",
+      outside: true,
+    });
+    expect(detail.after).toContain("```text\nFrom outside.\n```");
+  });
+});
+
+describe("automatic context", () => {
+  const items = async (runId: string) =>
+    (await storedManifest(db, runId))!.items.map((item) => [
+      item.title,
+      item.automatic ?? null,
+    ]);
+
+  it("brings the research and what matches, only from this project", async () => {
+    const id = await project("Matches");
+    const other = await project("Other");
+    await document(other, "secret", "Bicycle repair pricing MARKER-OTHER.");
+    await researched(other, "Bicycle MARKER-OTHER.");
+    await document(id, "pricing", "What bicycle repair shops pay each month.");
+    await document(id, "garden", "Tomatoes need water.");
+    await document(id, "travel", "Trains to Lund.");
+    await document(id, "music", "Chords for guitar.");
+    await researched(id, "Narrow the idea.");
+    await outcomes();
+    const { runId } = await turn(
+      id,
+      "What would bicycle repair shops pay for this?",
+    );
+    expect(await items(runId)).toEqual([
+      ["Research assessment", "record"],
+      ["pricing", "match"],
+    ]);
+    expect((await storedManifest(db, runId))!.unmatched).toBe(3);
+    expect(
+      await matchingDocuments(db, workspace.id, id, "MARKER-OTHER bicycle"),
+    ).toHaveLength(1);
+  });
+
+  it("obeys the owner's choices and ignores documents of other projects", async () => {
+    const id = await project("Choices");
+    const other = await project("Foreign");
+    const foreign = await document(other, "foreign", "Foreign words.");
+    const kept = await document(id, "kept", "Bicycle shops.");
+    await researched(id, "Narrow.");
+    await outcomes();
+    const { runId } = await turn(id, "Bicycle shops", {
+      choice: { add: [kept.id], leaveOut: [await recordOf(id)] },
+      automatic: { near: [foreign.id, randomUUID()] },
+    });
+    expect(await items(runId)).toEqual([["kept", null]]);
+    expect((await storedManifest(db, runId))!.omitted).toMatchObject([
+      { title: "Research assessment", reason: "owner" },
+    ]);
+  });
+
+  it("keeps the best matches first within the limits and names the rest", async () => {
+    const id = await project("Limits");
+    const filler = "word ".repeat(5_000);
+    await document(id, "best", `Bicycle workshop invoices. ${filler}`);
+    await document(id, "good", `Bicycle workshop. ${filler}`);
+    await document(id, "late", `Workshop bicycle. ${filler}`);
+    for (const name of ["x1", "x2", "x3", "x4"])
+      await document(id, name, "Nothing alike here.");
+    const { runId } = await turn(id, "bicycle workshop invoices");
+    const manifest = (await storedManifest(db, runId))!;
+    expect(manifest.items[0]!.title).toBe("best");
+    expect(manifest.items).toHaveLength(2);
+    expect(manifest.omitted).toMatchObject([{ reason: "limit" }]);
+  });
+
+  it("adds nothing for a message without telling words", async () => {
+    const id = await project("Silent");
+    for (const name of ["a1", "a2", "a3", "a4", "a5"])
+      await document(id, name, `Thanks and please go on with ${name}.`);
+    const { runId } = await turn(id, "thanks please continue '); drop table");
+    expect(await items(runId)).toEqual([]);
+  });
+});

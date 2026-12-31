@@ -216,6 +216,70 @@ export function ActionPreview({
   );
 }
 
+/** How often, and how many times, the page asks whether an assessment is saved. */
+const SAVE_CHECK_MS = 1_500;
+const SAVE_CHECKS = 10;
+
+/** Where the assessment of a research run was saved, shortly after its end. */
+function SavedResearch({
+  run: { saved },
+  projectId,
+  onCheck,
+}: {
+  run: ChatRun;
+  projectId: string;
+  /** Reads the conversation again. */
+  onCheck: () => void;
+}) {
+  const [checks, setChecks] = useState(0);
+  const waiting =
+    (!saved || saved.state === "approved") && checks < SAVE_CHECKS;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => {
+      setChecks((count) => count + 1);
+      onCheck();
+    }, SAVE_CHECK_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, checks, onCheck]);
+  if (waiting) return <p>Saving the assessment…</p>;
+  const query = new URLSearchParams({ project: projectId });
+  if (saved?.state === "applied" && saved.documentId) {
+    query.set("document", saved.documentId);
+    return (
+      <p>
+        Saved in this project’s{" "}
+        <a className="provider-link" href={`/documents?${query}`}>
+          research assessment
+        </a>
+        . Later messages use it.
+      </p>
+    );
+  }
+  const review = (
+    <a className="provider-link" href={`/memory?${query}`}>
+      Memory
+    </a>
+  );
+  if (saved?.state === "undone" || saved?.state === "rejected")
+    return (
+      <p>This assessment is not in the research document. See {review}.</p>
+    );
+  if (saved && saved.state !== "approved")
+    return (
+      <p>
+        Not saved over your edits of the research document. Review the update in{" "}
+        {review}.
+      </p>
+    );
+  return (
+    <p>
+      The assessment is not saved as a document. The app tries again after the
+      next research and when the worker starts.
+    </p>
+  );
+}
+
 /** Why Approve is unavailable, in words. */
 const denyOnlyText: Record<ApprovalDenyOnlyReason, string> = {
   no_preview: "the action cannot be shown in full and safely.",
@@ -616,6 +680,10 @@ export function RunBlock({
             {run.reconciliation && <p>{run.reconciliation}</p>}
           </div>
         </div>
+      )}
+
+      {run.research && state === "succeeded" && (
+        <SavedResearch run={run} projectId={projectId} onCheck={onEnded} />
       )}
 
       <ContextUsed

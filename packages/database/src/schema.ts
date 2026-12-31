@@ -1389,6 +1389,11 @@ export const knowledgeProposals = pgTable(
     sourceRecordSeq: integer("source_record_seq"),
     /** Of the document revision, or of the text built from the record. */
     sourceSha256: char("source_sha256", { length: 64 }),
+    /**
+     * The assessment of a research run, which the app writes without asking
+     * while the document holds only what the app wrote.
+     */
+    automatic: boolean().notNull().default(false),
     state: varchar({ length: 12 }).notNull(),
     version: integer().notNull(),
     createdAt: createdAt(),
@@ -1413,6 +1418,13 @@ export const knowledgeProposals = pgTable(
       sql`${table.state} IN ('proposed', 'rejected', 'approved', 'applied', 'conflicted', 'undone')`,
     ),
     index("knowledge_proposals_project_idx").on(table.projectId),
+    uniqueIndex("knowledge_proposals_automatic_run")
+      .on(table.sourceRunId)
+      .where(sql`${table.automatic}`),
+    check(
+      "knowledge_proposals_automatic",
+      sql`NOT ${table.automatic} OR (${table.sourceRunId} IS NOT NULL AND ${table.sourceMessageId} IS NOT NULL)`,
+    ),
   ],
 );
 

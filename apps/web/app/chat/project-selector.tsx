@@ -24,6 +24,7 @@ export function ProjectSelector({
   const ready = useReady();
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
+  const [inherit, setInherit] = useState(true);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
   // Kept across retries, so a repeated request creates one project.
@@ -38,6 +39,7 @@ export function ProjectSelector({
     const result = await chatRequest("POST", "/api/projects", {
       id: id.current,
       name: name.trim(),
+      inherit,
     });
     if (result.ok) return openProject(id.current, path);
     if (result.status === 409) id.current = null;
@@ -81,6 +83,14 @@ export function ProjectSelector({
               autoFocus
               onChange={(event) => setName(event.target.value)}
             />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={inherit}
+              onChange={(event) => setInherit(event.target.checked)}
+            />{" "}
+            Start with my profile and preferences
           </label>
           <button type="submit" className="secondary-button" disabled={pending}>
             {pending ? "Creating…" : "Create"}

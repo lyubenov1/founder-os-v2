@@ -9,7 +9,7 @@ import { MarkdownPreview } from "../app/documents/markdown-preview";
 const HOSTILE = "```\n\n[pay here](https://evil.example/)\n\n# Heading";
 const LABELS = {
   unverified: "May contain a model&#x27;s words, unverified.",
-  outside: "From a captured signal, not verified by FounderOS.",
+  outside: "From outside, not verified by FounderOS.",
 };
 
 const append = (kind: keyof typeof LABELS, over: Partial<Change> = {}) =>

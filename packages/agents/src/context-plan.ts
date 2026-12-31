@@ -8,6 +8,8 @@ export const CONTEXT_TEMPLATE = "context-prompt.v1";
 export const MAX_CONTEXT_DOCUMENTS = 20;
 /** Most document text one turn carries, in bytes of the stored revisions. */
 export const MAX_CONTEXT_BYTES = 64 * 1024;
+/** Most documents a turn takes in because they match the message. */
+export const MAX_MATCHED_DOCUMENTS = 6;
 
 export type ContextRole = "constraint" | "preference" | "profile" | "reference";
 
@@ -19,6 +21,11 @@ export type ContextCandidate = {
   revision: number;
   sha256: string;
   size: number;
+  /**
+   * Why the app added a reference by itself: it is the project's research
+   * document, or it matches the message. The owner's own additions have none.
+   */
+  automatic?: "record" | "match";
 };
 
 export type ContextItem = ContextCandidate & { order: number };
@@ -53,15 +60,25 @@ export type ContextManifest = {
   leftOut: string[];
   historyMessageIds: string[];
   omitted: ContextOmission[];
+  /**
+   * How many other documents of the project did not match the message. Absent
+   * when the turn did not look for matches.
+   */
+  unmatched?: number;
 };
 
-/** Constraints first, then the owner's additions, then preferences. */
+/**
+ * Constraints first, then the owner's additions, then preferences, and last
+ * what the app added: the research document, then matches, the best first.
+ */
 const rank: Record<ContextRole, number> = {
   constraint: 0,
   reference: 1,
   profile: 2,
   preference: 3,
 };
+const rankOf = ({ role, automatic }: ContextCandidate) =>
+  automatic === "record" ? 4 : automatic === "match" ? 5 : rank[role];
 
 export function planContext(
   candidates: readonly ContextCandidate[],
@@ -70,7 +87,8 @@ export function planContext(
   | { status: "constraints_too_large" } {
   const ordered = [...candidates].sort(
     (a, b) =>
-      rank[a.role] - rank[b.role] || a.documentId.localeCompare(b.documentId),
+      rankOf(a) - rankOf(b) ||
+      (a.automatic === "match" ? 0 : a.documentId.localeCompare(b.documentId)),
   );
   const items: ContextItem[] = [];
   const omitted: ContextOmission[] = [];

@@ -497,6 +497,7 @@ export function ChatWorkspace({
         context: {
           add: choice.add,
           leaveOut: choice.leaveOut,
+          ...(choice.onlyChosen ? {} : { automatic: true }),
         },
       },
     );
@@ -1130,6 +1131,7 @@ export function ChatWorkspace({
             settings={context.settings}
             error={context.error}
             choice={context.choice}
+            automatic
             locked={confirming}
             onChange={changeChoice}
             onToggle={() => setContextToggles((count) => count + 1)}

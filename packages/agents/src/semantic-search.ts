@@ -26,6 +26,9 @@ const { documents, documentChunks, embeddingProfiles, chunkEmbeddings } =
 const CANDIDATES = 100;
 const RRF_K = 60;
 const BATCH = 16;
+/** How much of a text is compared, and how many documents that gives. */
+const MAX_NEAR_CHARS = 2_000;
+const MAX_NEAR = 3;
 
 export type SemanticReason =
   | "not_configured"
@@ -409,7 +412,25 @@ export function createSemanticSearch(options: {
     };
   }
 
-  return { search, index };
+  /**
+   * The documents of the project nearest to a text in meaning, or none when
+   * meaning cannot be used for all of them.
+   */
+  async function near(workspaceId: string, projectId: string, text: string) {
+    if (setting.status !== "configured") return [];
+    const { hits, mode } = await search(workspaceId, {
+      projectId,
+      includeOwner: false,
+      query: text.slice(0, MAX_NEAR_CHARS),
+      limit: CANDIDATES,
+      offset: 0,
+    });
+    if (mode !== "hybrid") return [];
+    const found = hits.filter((hit) => hit.by.includes("meaning"));
+    return [...new Set(found.map((hit) => hit.documentId))].slice(0, MAX_NEAR);
+  }
+
+  return { search, index, near };
 }
 
 export type SemanticSearch = ReturnType<typeof createSemanticSearch>;

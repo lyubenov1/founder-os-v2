@@ -183,6 +183,44 @@ export function createSources() {
       }
       return result;
     },
+    /**
+     * An assessment that the app wrote in an earlier run, with its sources
+     * under numbers of this run, so what still holds keeps its source. When
+     * the owner has changed the text, nothing in it counts as returned by a
+     * search, and it comes without its source numbers.
+     */
+    recall(text: string, unchanged: boolean) {
+      const [body = "", list = ""] = text.split(
+        /\n## Sources\n(?![^]*\n## Sources\n)/,
+      );
+      const titles = new Map(
+        [...list.matchAll(builtLink)].map(([, label, address]) => [
+          plainAddress(written(address!)),
+          written(label!),
+        ]),
+      );
+      return body.replace(
+        builtLink,
+        (_link, label: string, address: string) => {
+          const url = unchanged ? plainAddress(written(address)) : null;
+          const isNumber = /^\[\d{1,3}\]$/.test(written(label));
+          if (!url) return isNumber ? "" : written(label);
+          returned.add(url);
+          let known = cited.get(url);
+          if (!known) {
+            known = {
+              number: cited.size + 1,
+              url,
+              title: cutAt(titles.get(url) ?? "", 300),
+            };
+            cited.set(url, known);
+          }
+          return isNumber
+            ? `[${known.number}]`
+            : `${written(label)} [${known.number}]`;
+        },
+      );
+    },
     has: (address: string) => {
       const url = plainAddress(address);
       return url !== null && returned.has(url);
@@ -201,6 +239,13 @@ const literal = (text: string) =>
     (character) => `&#${character.codePointAt(0)!};`,
   );
 const linkTo = (label: string, url: string) => `[${label}](<${literal(url)}>)`;
+
+/** A link as `linkTo` writes it, and the text its entities stand for. */
+const builtLink = /\[([^[\]\n]{1,2000})\]\(<([^<>\s]{1,4000})>\)/g;
+const written = (text: string) =>
+  text.replace(/&#(\d{1,6});/g, (_entity, code) =>
+    String.fromCodePoint(Math.min(Number(code), 0x10ffff)),
+  );
 
 /** What may become a link: a link, a plain address, or the number of a source. */
 const linkLike =

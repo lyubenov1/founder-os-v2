@@ -84,6 +84,8 @@ On the Documents page the owner marks documents as constraints or preferences an
 - A turn carries at most 20 documents and 64 KiB of document text. A constraint that is unavailable or does not fit refuses the turn; other documents that do not fit are left out.
 - The worker checks every item again just before the provider starts, and records once what it sent and withheld. If it must withhold a constraint, the run ends before the provider is called.
 - A provider session cannot forget. It continues only while constraints and preferences are the same and nothing it was given has been withdrawn; otherwise the run is refused or a new session starts.
+- **Automatic context.** Unless the owner unticks it for a message, the chat page also asks the server to add the project's [research document](#research-documents) and at most 6 documents that match the message, inside the same limits. Matching compares the message's telling words with the search index, and with embeddings on also adds up to 3 documents near in meaning. The project is a condition of the query, not a filter on its result. The run shows which documents came this way and how many project documents did not match. What the owner leaves out stays out.
+- A new project starts with the owner profile and a copy of the owner's preference files, unless the owner unticks that when creating it. The copies are the project's own: later changes to the originals do not reach them.
 - A new session gets earlier messages only if the owner selects them: at most 50, and 64 KiB.
 - Before sending, the composer says when the next turn will likely start a new session, and why, by the rule the run applies: a marked document changed, was left out or unmarked, a document given to the session was withdrawn, the model changed, the provider did not confirm that the last turn ended, or the last turn has no session to continue. Nothing is shown in a chat without an earlier turn. It is a forecast; the run decides, and sending never waits for it. A change of provider has its own notice.
 - The chat document list filters by title; ticked documents stay shown.
@@ -161,7 +163,7 @@ Limits: identifiers are compared as text, and only common tracking parts of a li
 
 ## Knowledge review
 
-Chat, documents, insights, decisions, experiments and corrected claims change a document only through a proposal that the owner approves on `/memory`. No request field skips this. The review shows the exact text, the document before and after, the source and who will see it.
+Chat, documents, insights, decisions, experiments and corrected claims change a document only through a proposal that the owner approves on `/memory`. No request field skips this; the one exception is the app's own [research document](#research-documents). The review shows the exact text, the document before and after, the source and who will see it.
 
 - An approval binds one version: the text's hash, the destination path and the destination's revision. Changing the destination needs a new version to review, and a destination that changed or moved meanwhile makes the change conflicted.
 - **Approved** without **applied** means that the write is unconfirmed, not that it failed. A retry looks for the approved result in the document's revisions first and never writes it twice.
@@ -237,6 +239,15 @@ Off until the owner allows it for a project on the Documents page, and started o
 - **No other powers.** A request for more access ends the run. Nothing is repeated, and there is no other route when the plan's usage ends.
 - **Recorded** with the run: the plan, every query with the addresses it returned, and every opened page.
 - A chat turn may continue the session of an assessment. Research never continues a session, and cannot start in a conversation that began from a captured signal.
+
+### Research documents
+
+After a research run succeeds, the app saves its assessment to one document of the project, `knowledge/research-assessment.md` or the next free name. The model has no part in the write: it names no file and gets no tool for it.
+
+- It is a [proposal](#knowledge-review) that the app itself makes and, in one case only, approves: when the document is new, or its current text is exactly one the app wrote. Once the owner has changed the document, an update waits on `/memory` for the owner's decision.
+- Each version stays in the document's history and can be undone. A save that a crash cut off is tried again after the next research run and when the worker starts, and is not written twice.
+- The document carries the outside label, cannot be marked as a constraint or preference, and never reaches the step that plans searches. A reply from a conversation with research counts as outside text when it is proposed for another document.
+- The next assessment gets the earlier one as quoted data, with its sources under new numbers if the app wrote the text, and is asked to say what changed. Planning does not see it, so a later run may repeat a search.
 
 ## Safety rules
 

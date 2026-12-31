@@ -6,6 +6,7 @@ import {
   CONTEXT_MANIFEST_FORMAT,
   MAX_CONTEXT_BYTES,
   MAX_CONTEXT_DOCUMENTS,
+  MAX_MATCHED_DOCUMENTS,
   planContext,
   renderContextPrompt,
   sameDocuments,
@@ -18,6 +19,11 @@ import {
 } from "./context-plan.js";
 import { MAX_PROMPT_CHARS, type Tx } from "./conversations.js";
 import { readable } from "./documents.js";
+import {
+  matchingDocuments,
+  researchRecord,
+  researchSaves,
+} from "./research-records.js";
 import type { TerminationIntent } from "./runs.js";
 import { causeCode } from "./sql-state.js";
 
@@ -40,6 +46,13 @@ const {
 export type MarkRole = "constraint" | "preference";
 
 export type ContextSelection = { add: string[]; leaveOut: string[] };
+
+/** Asks for the documents that a turn needs without the owner choosing them. */
+export type AutomaticContext = {
+  message: string;
+  /** Documents near the message in meaning, if that could be searched. */
+  near?: readonly string[];
+};
 
 export type ContextRejection =
   | "constraint_required"
@@ -450,6 +463,7 @@ export function createContextStore(db: Database) {
       const profile = available.find((d) => d.scope === "owner");
       const marked = await marksOf(db, projectId);
       const readableIds = new Set(available.map((d) => d.documentId));
+      const record = await researchRecord(db, projectId);
       return {
         ...current,
         profile: profile ? shown(profile) : null,
@@ -460,17 +474,27 @@ export function createContextStore(db: Database) {
           title: mark.title,
           available: readableIds.has(mark.documentId),
         })),
+        /** The research document, which the app writes. */
+        recordId:
+          record && readableIds.has(record.documentId)
+            ? record.documentId
+            : null,
       };
     },
 
-    /** Marks or unmarks a document. Only an active one of the project is marked. */
+    /**
+     * Marks or unmarks a document. Only an active one of the project is marked,
+     * and never the research document: it holds text from outside, and the app
+     * changes it.
+     */
     async setRole(
       workspaceId: string,
       projectId: string,
       documentId: string,
       role: MarkRole | null,
-    ): Promise<{ status: "saved" } | { status: "not_found" }> {
+    ): Promise<{ status: "saved" | "not_found" | "research_record" }> {
       let found = true;
+      let record = false;
       await change(projectId, async (tx) => {
         const where = and(
           eq(marks.projectId, projectId),
@@ -482,6 +506,9 @@ export function createContextStore(db: Database) {
           await tx.delete(marks).where(where);
           return true;
         }
+        record =
+          (await researchRecord(tx, projectId))?.documentId === documentId;
+        if (record) return false;
         const [document] = await tx
           .select({ id: documents.id })
           .from(documents)
@@ -505,7 +532,9 @@ export function createContextStore(db: Database) {
           });
         return true;
       });
-      return { status: found ? "saved" : "not_found" };
+      return {
+        status: record ? "research_record" : found ? "saved" : "not_found",
+      };
     },
 
     /** No part of a manifest, so it does not raise the revision. */
@@ -539,6 +568,7 @@ export function createContextStore(db: Database) {
         documents: string[];
         tooLarge: (message: string) => void;
       },
+      automatic?: AutomaticContext,
     ): BuildManifest {
       return async (tx, scope) => {
         const { workspaceId, projectId } = scope;
@@ -554,6 +584,7 @@ export function createContextStore(db: Database) {
           documentId: string,
           role: ContextRole,
           title: string,
+          automatic?: ContextCandidate["automatic"],
         ) => {
           chosen.add(documentId);
           const found = available.get(documentId);
@@ -570,6 +601,7 @@ export function createContextStore(db: Database) {
               revision,
               sha256,
               size,
+              ...(automatic && { automatic }),
             });
           }
         };
@@ -597,6 +629,30 @@ export function createContextStore(db: Database) {
             return { status: "rejected", reason: "document_unavailable" };
           added.push(documentId);
           offer(documentId, "reference", found.title);
+        }
+        let unmatched: number | undefined;
+        if (automatic) {
+          const isOpen = (id: string) =>
+            !chosen.has(id) && available.get(id)?.scope === "project";
+          const record = await researchRecord(tx, projectId);
+          if (record && isOpen(record.documentId)) {
+            const { documentId, title } = available.get(record.documentId)!;
+            offer(documentId, "reference", title, "record");
+          }
+          const matches = new Set([
+            ...(await matchingDocuments(
+              tx,
+              workspaceId,
+              projectId,
+              automatic.message,
+            )),
+            ...(automatic.near ?? []),
+          ]);
+          for (const id of [...matches]
+            .filter(isOpen)
+            .slice(0, MAX_MATCHED_DOCUMENTS))
+            offer(id, "reference", available.get(id)!.title, "match");
+          unmatched = [...available.keys()].filter(isOpen).length;
         }
         if (
           whole &&
@@ -651,6 +707,7 @@ export function createContextStore(db: Database) {
             leftOut: [...leaveOut].filter((id) => chosen.has(id)),
             historyMessageIds: scope.historyMessageIds,
             omitted: [...omitted, ...plan.omitted],
+            ...(unmatched !== undefined && { unmatched }),
           },
         };
       };
@@ -703,6 +760,9 @@ export function createContextStore(db: Database) {
         };
       };
     },
+
+    researchSaves: (projectId: string, runIds: readonly string[]) =>
+      researchSaves(db, projectId, runIds),
 
     /** Manifests and outcomes of runs, and what has changed since, by run. */
     async forRuns(workspaceId: string, projectId: string, runIds: string[]) {
@@ -775,7 +835,7 @@ export function createContextStore(db: Database) {
     );
     let blocked = false;
     for (const item of original.items) {
-      const { documentId, title, sha256, size, revision } = item;
+      const { documentId, title, sha256, size, revision, automatic } = item;
       const role = constraints.has(documentId) ? "constraint" : item.role;
       const reason =
         role === "profile" && !current.ownerProfile
@@ -797,7 +857,15 @@ export function createContextStore(db: Database) {
       }
       if (available.get(documentId)?.sha256 !== sha256)
         problems.push({ documentId, title, role, problem: "changed" });
-      candidates.push({ documentId, role, title, sha256, size, revision });
+      candidates.push({
+        documentId,
+        role,
+        title,
+        sha256,
+        size,
+        revision,
+        ...(automatic && role === "reference" && { automatic }),
+      });
     }
     // A constraint set since then applies too, at its current revision.
     for (const mark of marked) {

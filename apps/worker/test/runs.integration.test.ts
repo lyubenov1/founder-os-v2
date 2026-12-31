@@ -45,7 +45,7 @@ import {
   type FixtureScript,
 } from "@founderos/providers/fixture";
 import type { PgBoss } from "pg-boss";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createWorkerCodexProvider } from "../src/codex/worker-provider.js";
 import { readEvents } from "../../../packages/agents/test/read-events.js";
 import { createQueueClient } from "../src/queue.js";
@@ -1817,6 +1817,51 @@ describe("research turns", () => {
       await runIn(["succeeded"], again.runId);
       expect(sessions[2]).toBeUndefined();
     } finally {
+      await context.setResearch(projectId, false);
+      await instance.stop();
+    }
+  });
+
+  it("are saved after each research run and once at the start, and a failed save harms no run", async () => {
+    const context = createContextStore(db);
+    await context.setResearch(projectId, true);
+    const own = createFixtureProvider({ scripts: scripts("research-save") });
+    let saves = 0;
+    let finish: () => void = () => {};
+    const slow = new Promise<void>((resolve) => (finish = resolve));
+    const { instance } = await supervisor("unused-save", undefined, 2_000, {
+      saveResearch: async () => {
+        saves += 1;
+        if (saves === 2) throw new Error("synthetic failure");
+        if (saves === 3) await slow;
+        return [];
+      },
+      research: {
+        ...own,
+        research: (request, _given, signal) =>
+          own.execute({ ...request, prompt: "reply" }, signal),
+      },
+    });
+    try {
+      await vi.waitFor(() => expect(saves).toBe(1));
+      const chat = await startTurn("reply");
+      await runIn(["succeeded"], chat.runId);
+      for (const expected of [2, 3]) {
+        const started = await research(chat.branchId);
+        if (started.status !== "started") throw new Error(started.reason);
+        await runIn(["succeeded"], started.runId);
+        await vi.waitFor(() => expect(saves).toBe(expected));
+      }
+      // A stop waits for the save, which still needs the database.
+      let stopped = false;
+      const stop = instance.stop().then(() => (stopped = true));
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(stopped).toBe(false);
+      finish();
+      await stop;
+      expect(saves).toBe(3);
+    } finally {
+      finish();
       await context.setResearch(projectId, false);
       await instance.stop();
     }

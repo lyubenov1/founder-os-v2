@@ -65,6 +65,11 @@ export function createContextApi(options: ContextApiOptions) {
           input.data.documentId,
           input.data.role,
         );
+        if (saved.status === "research_record")
+          return failure(409, "research_record", {
+            message:
+              "The research document holds text from outside and the app changes it, so it cannot be a constraint or preference. Put what you decide into a document of your own.",
+          });
         if (saved.status !== "saved") return failure(404, "not_found");
       }
       return view(current.workspace.id, current.projectId);

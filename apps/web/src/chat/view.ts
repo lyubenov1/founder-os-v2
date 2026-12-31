@@ -23,6 +23,13 @@ export type ChatRun = ReturnType<typeof browserRun> & {
   context?: ReturnType<typeof browserRunContext>;
   session?: "new" | "resumed" | null;
   waitsForProject?: string | null;
+  /** Whether it is a web research run, and what became of its assessment. */
+  research?: boolean;
+  saved?: {
+    proposalId: string;
+    state: string;
+    documentId: string | null;
+  } | null;
 };
 export type ChatApproval = ReturnType<typeof browserApproval>;
 export type RunState = ChatRun["state"];

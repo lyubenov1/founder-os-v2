@@ -1,0 +1,3 @@
+ALTER TABLE "knowledge_proposals" ADD COLUMN "automatic" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "knowledge_proposals_automatic_run" ON "knowledge_proposals" USING btree ("source_run_id") WHERE "knowledge_proposals"."automatic";--> statement-breakpoint
+ALTER TABLE "knowledge_proposals" ADD CONSTRAINT "knowledge_proposals_automatic" CHECK (NOT "knowledge_proposals"."automatic" OR ("knowledge_proposals"."source_run_id" IS NOT NULL AND "knowledge_proposals"."source_message_id" IS NOT NULL));

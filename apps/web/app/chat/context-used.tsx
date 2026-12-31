@@ -8,6 +8,11 @@ const omitted = {
   unavailable: "it was not available",
 };
 
+const automatic = {
+  record: "added by the app: this project's research",
+  match: "added by the app: it matches your message",
+};
+
 const withheld = {
   excluded: "it was excluded",
   conflict: "it is in conflict",
@@ -86,6 +91,7 @@ export function ContextUsed({
                       {item.title}
                     </a>{" "}
                     · {item.role} · revision {item.revision}
+                    {item.automatic && ` · ${automatic[item.automatic]}`}
                     {item.withheld
                       ? ` · withheld, not sent: ${withheld[item.withheld]}`
                       : context.checked && !context.sentCount && " · not sent"}
@@ -104,6 +110,13 @@ export function ContextUsed({
                   </li>
                 ))}
               </ul>
+            )}
+            {context.unmatched > 0 && (
+              <p>
+                {context.unmatched === 1
+                  ? "1 other document of this project did not match your message."
+                  : `${context.unmatched} other documents of this project did not match your message.`}
+              </p>
             )}
             {context.changes.length > 0 && (
               <>

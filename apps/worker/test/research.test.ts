@@ -16,6 +16,7 @@ import {
   linkSources,
   messageParts,
   readSearchPlan,
+  sourceList,
 } from "../src/research/text.js";
 import type {
   SearchRequest,
@@ -639,5 +640,77 @@ describe("a research run", () => {
     );
     expect(outcome).toMatchObject({ status: "rejected", noProcess: true });
     expect(t.execute).not.toHaveBeenCalled();
+  });
+});
+
+describe("the next version of an assessment", () => {
+  const url = "https://seen.example/a_b&sol;c";
+  const first = () => {
+    const sources = createSources();
+    const text = sources.number({
+      text: "Shops pay x and more.",
+      citations: [{ url, title: "Prices [2027]", start: 10, end: 11 }],
+    });
+    return `> A label.\n\n${linkSources(text, sources)}\n\n## Sources\n${sourceList(sources)}\n`;
+  };
+
+  it("keeps the sources of the text the app wrote, under new numbers", () => {
+    const sources = createSources();
+    sources.number({
+      text: "x",
+      citations: [
+        { url: "https://new.example/", title: "New", start: 0, end: 1 },
+      ],
+    });
+    expect(sources.recall(first(), true)).toBe(
+      "> A label.\n\nShops pay [2] and more.\n",
+    );
+    expect(sources.has(url)).toBe(true);
+    expect(sources.get(2)).toEqual({ number: 2, url, title: "Prices  2027" });
+    expect(linkSources("Still true [2].", sources)).toContain("](<https://");
+  });
+
+  it("takes no source from a text the owner changed", () => {
+    const sources = createSources();
+    const text = `${first()}`.replace("pay", "really pay");
+    expect(sources.recall(text, false)).toBe(
+      "> A label.\n\nShops really pay  and more.\n",
+    );
+    expect(sources.has(url)).toBe(false);
+    expect(sources.list()).toEqual([]);
+  });
+
+  it("reads long hostile text without delay", () => {
+    const started = performance.now();
+    for (const text of [
+      "[".repeat(200_000),
+      "[a](<".repeat(40_000),
+      "\n## Sources\n".repeat(20_000),
+      `[${"a".repeat(1_999)}`.repeat(100),
+    ])
+      createSources().recall(text, true);
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
+  it("gives it to the assessment only", async () => {
+    const t = setup(
+      [{ reply: plan(["Q?"]) }, { reply: "Narrow." }],
+      [() => ({ text: "Found." }), () => ({ text: "More." })],
+    );
+    const started = await t.provider.research(
+      t.request,
+      {
+        planPrompt: "p",
+        own: nothing,
+        earlier: { text: "EARLIER-ASSESSMENT", unchanged: true },
+      },
+      new AbortController().signal,
+    );
+    if (started.status !== "started") throw new Error(started.status);
+    for await (const event of started.events) void event;
+    expect(t.prompts[0]).not.toContain("EARLIER-ASSESSMENT");
+    expect(JSON.stringify(t.searches)).not.toContain("EARLIER-ASSESSMENT");
+    expect(t.prompts[1]).toContain('{"assessment":"EARLIER-ASSESSMENT"}');
+    expect(t.prompts[1]).toContain("What changed");
   });
 });

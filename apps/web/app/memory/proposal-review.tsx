@@ -98,8 +98,10 @@ export function ProposalReview({
       </p>
       {detail.outside && (
         <p>
-          From a captured signal, not verified by FounderOS. The written
-          document says so.
+          {detail.automatic
+            ? "An assessment of the app after web research. FounderOS does not verify its sources."
+            : "From a captured signal or web research, not verified by FounderOS."}{" "}
+          The written document says so.
         </p>
       )}
       {(proposed > 0 || inDocument > 0) && (
@@ -179,6 +181,13 @@ export function ProposalReview({
           </>
         )}
       </dl>
+      {detail.automatic && open && (
+        <p role="note">
+          You changed the research document, so the app did not write this
+          update. Approving replaces the whole text, your edits included. They
+          stay in the document’s history.
+        </p>
+      )}
       {state === "conflicted" &&
         detail.events.at(-1)?.note === "path_taken" && (
           <p role="note">

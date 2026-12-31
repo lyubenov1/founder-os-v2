@@ -48,7 +48,9 @@ export function ContextSettingsPanel({ projectId }: { projectId: string }) {
       <h2 id="context-heading">Chat context</h2>
       <p>
         Constraints are sent with every turn of this project. Preferences are
-        sent unless you leave them out of a turn.
+        sent unless you leave them out of a turn. Chat also adds this project’s
+        research and documents that match a message, unless you turn that off
+        for the message.
       </p>
       <p className="form-message" role="status">
         {message}
@@ -93,9 +95,11 @@ export function ContextSettingsPanel({ projectId }: { projectId: string }) {
               <li key={document.documentId}>
                 <label>
                   {document.title} ({sizeText(document.size)}){" "}
+                  {document.documentId === settings.recordId &&
+                    "· research, kept by the app "}
                   <select
                     value={role.get(document.documentId) ?? ""}
-                    disabled={busy}
+                    disabled={busy || document.documentId === settings.recordId}
                     onChange={(event) =>
                       void change({
                         documentId: document.documentId,

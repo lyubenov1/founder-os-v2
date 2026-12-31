@@ -9,10 +9,13 @@ import {
   renderContextPrompt,
   RESEARCH_AGENT_VERSION,
   researchAllowed,
+  researchRecord,
+  textHash,
   textNotOwn,
   toApprovalRequestedEvent,
   type ApprovalRecord,
   type ClaimOutcome,
+  type KnowledgeService,
   supervisorEvent,
   type EnqueueRun,
   type RunRecord,
@@ -117,6 +120,8 @@ export type RunSupervisorOptions = {
   readonly prepareSandbox: PrepareSandbox;
   /** The workspace folder, where pinned document revisions are read. */
   readonly workspaceDir?: string;
+  /** Saves the assessments of finished research runs that are not saved yet. */
+  readonly saveResearch?: KnowledgeService["saveResearch"];
   /** Lease on a running run. Another worker reconciles the run once it lapses. */
   readonly leaseMs?: number;
   /** How often the lease is renewed and the termination intent is read. */
@@ -534,7 +539,22 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
       );
       return;
     }
-    request = { ...request, prompt: context.prompt };
+    // Research is given the earlier assessment apart from the documents, with
+    // its sources, because it writes the next version of it.
+    const record = research && (await researchRecord(db, request.projectId));
+    const earlier =
+      record &&
+      context.documents.find((one) => one.documentId === record.documentId);
+    request = {
+      ...request,
+      prompt: earlier
+        ? renderContextPrompt(
+            context.documents.filter((one) => one !== earlier),
+            request.prompt,
+            claimed.historyMessageIds.length > 0,
+          )
+        : context.prompt,
+    };
     const own = context.documents.filter((one) => !notOwn.has(one.documentId));
     const signal = run.controller.signal;
     let started: Awaited<ReturnType<AgentProvider["execute"]>> | "aborted";
@@ -551,6 +571,12 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
                   titles: own.map((one) => one.title),
                   documents: own.map((one) => one.text),
                 },
+                ...(earlier && {
+                  earlier: {
+                    text: earlier.text,
+                    unchanged: record.written.has(textHash(earlier.text)),
+                  },
+                }),
               },
               signal,
             )
@@ -672,6 +698,29 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
         sideEffects: "unknown",
       });
     }
+    if (research) await saveResearch();
+  }
+
+  let saving: Promise<void> = Promise.resolve();
+  /**
+   * Saves finished assessments. What cannot be saved now is tried again after
+   * the next research run and when the worker starts.
+   */
+  function saveResearch() {
+    const work = async () => {
+      try {
+        for (const { runId, outcome } of (await options.saveResearch?.()) ?? [])
+          log({
+            event: "founderos_research_saved",
+            runId,
+            detail: outcome.ok ? outcome.state : outcome.code,
+          });
+      } catch (error) {
+        logFailure("founderos_research_save_failed", error);
+      }
+    };
+    saving = saving.then(work);
+    return saving;
   }
 
   /**
@@ -1043,6 +1092,9 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
     },
   );
 
+  // Assessments whose save a crash cut off. Runs do not wait for it.
+  void saveResearch();
+
   return {
     ownerId,
     /** Runs this worker is executing now. */
@@ -1066,6 +1118,7 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
     const running = [...active.values()];
     await Promise.all(running.map(stopForShutdown));
     await Promise.all(running.map((run) => run.done));
+    await saving;
   }
 }
 

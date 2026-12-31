@@ -1,14 +1,22 @@
-import { causeCode, createProjectStore } from "@founderos/agents";
+import {
+  causeCode,
+  createDocumentService,
+  createDocumentStore,
+  createKnowledgeService,
+  createProjectStore,
+} from "@founderos/agents";
 import {
   readWorkspaceManifest,
   WorkspaceError,
 } from "@founderos/core/workspace-location";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
+import { realpath } from "node:fs/promises";
+import { homedir } from "node:os";
 import { createServer, type Server } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { ensurePlanAccessToken } from "@founderos/providers";
+import { createRedactor, ensurePlanAccessToken } from "@founderos/providers";
 import { loadCodexProcessConfig } from "./codex/process.js";
 import { createWorkerCodexProvider } from "./codex/worker-provider.js";
 import {
@@ -19,6 +27,7 @@ import {
   type Database,
 } from "@founderos/database/connection";
 import { workerProviders } from "./fixture-provider.js";
+import { createFixtureResearch } from "./fixture-research.js";
 import { workerHealth } from "./health.js";
 import { createQueueClient } from "./queue.js";
 import { createResearchProvider } from "./research/provider.js";
@@ -55,6 +64,24 @@ function codexConfig() {
   } catch {
     throw new CodexConfigInvalid();
   }
+}
+
+/** What writes research documents, by the same rules as the web app. */
+function knowledgeFor(db: Database, workspaceId: string, workspaceDir: string) {
+  const store = createDocumentStore(db);
+  const projects = createProjectStore(db);
+  return createKnowledgeService({
+    db,
+    workspaceId,
+    workspaceDir,
+    store,
+    documents: createDocumentService({
+      workspace: { id: workspaceId, dir: workspaceDir },
+      store,
+      projects: () => projects.listProjects(workspaceId),
+    }),
+    redact: createRedactor([homedir()]),
+  });
 }
 
 async function reserveWorker(runtimeId: string, signal: AbortSignal) {
@@ -150,7 +177,10 @@ async function main() {
       const providers = workerProviders(db);
       if (providers.has("fixture"))
         console.log("founderos_fixture_provider_enabled");
-      let research: ReturnType<typeof createResearchProvider> | undefined;
+      let research: ReturnType<typeof createResearchProvider> | undefined =
+        providers.has("fixture") && !codex
+          ? createFixtureResearch()
+          : undefined;
       if (codex) {
         const provider = createWorkerCodexProvider(db, codex);
         providers.set("codex-app-server", provider);
@@ -162,10 +192,18 @@ async function main() {
             accessToken: () => ensurePlanAccessToken(planDir),
           });
       }
+      const workspaceDir = process.env.FOUNDEROS_WORKSPACE_DIR!;
+      const knowledge = knowledgeFor(
+        db,
+        workspaceId,
+        // Documents are written only where no part of the path is a link.
+        await realpath(workspaceDir),
+      );
       const supervisor = await startRunSupervisor({
         db,
         workspaceId,
-        workspaceDir: process.env.FOUNDEROS_WORKSPACE_DIR!,
+        workspaceDir,
+        saveResearch: () => knowledge.saveResearch(),
         boss,
         providers,
         ...(research ? { research } : {}),

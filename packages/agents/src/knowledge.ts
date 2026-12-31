@@ -5,12 +5,13 @@ import { schema, type Database } from "@founderos/database/connection";
 import {
   classifyPath,
   foldName,
+  frontMatterBlock,
   isKnowledgeError,
   MAX_FILE_BYTES,
   OWNER_PROFILE_PATH,
   PROJECT_KNOWN_FILES,
 } from "@founderos/knowledge";
-import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import type { DocumentService, EditOutcome } from "./document-service.js";
 import type { DocumentRecord, DocumentStore } from "./documents.js";
 import {
@@ -25,6 +26,8 @@ import {
   type RecordKind,
   type RecordRef,
 } from "./knowledge-records.js";
+import { RESEARCH_AGENT_VERSION } from "./conversations.js";
+import { researchRecord } from "./research-records.js";
 import { causeCode } from "./sql-state.js";
 
 /*
@@ -116,6 +119,12 @@ export type ProposalOutcome =
   | { ok: true; id: string; state: ProposalState }
   | { ok: false; code: ProposalRefusal };
 
+/** Where research is saved; a number follows when the name is taken. */
+const RESEARCH_TITLE = "Research assessment";
+const researchPath = (number: number) =>
+  `knowledge/research-assessment${number > 1 ? `-${number}` : ""}.md`;
+const MAX_RESEARCH_PATHS = 20;
+
 const refuse = (code: ProposalRefusal) => ({ ok: false as const, code });
 
 /**
@@ -193,6 +202,21 @@ export function createKnowledgeService(options: {
     return row ?? null;
   }
 
+  /** Whether research ran in a conversation, so its replies may hold its findings. */
+  async function researched(conversationId: string) {
+    const [run] = await db
+      .select({ id: runs.id })
+      .from(runs)
+      .where(
+        and(
+          eq(runs.conversationId, conversationId),
+          eq(runs.agentVersionId, RESEARCH_AGENT_VERSION),
+        ),
+      )
+      .limit(1);
+    return run !== undefined;
+  }
+
   /** The text a proposal may quote, and whose words it is. */
   async function source(
     projectId: string,
@@ -244,7 +268,9 @@ export function createKnowledgeService(options: {
         author: model ? "model" : "owner",
         runId: run?.id ?? null,
         label: model ? "Assistant message" : "Your message",
-        outside: row.signalId !== null,
+        outside:
+          row.signalId !== null ||
+          (model && (await researched(row.message.conversationId))),
       };
     }
     const found = await documents.read(from.documentId, projectId, from.sha256);
@@ -331,8 +357,9 @@ export function createKnowledgeService(options: {
    * their own message, from a record that rests on no accepted reply, or from a
    * document that never received model text; a document keeps what it received
    * from a captured signal too. A chat message is judged by its role, and by
-   * whether its conversation was started from a signal, so a reply elsewhere
-   * that quotes captured text has the model label but not the other. `earlier`
+   * whether its conversation was started from a signal, or for a reply had web
+   * research, so a reply elsewhere that quotes such text has the model label
+   * but not the other. `earlier`
    * labels are never dropped.
    */
   async function classify(
@@ -357,7 +384,11 @@ export function createKnowledgeService(options: {
       ({ model, outside } = await received(proposal.sourceDocumentId));
     } else {
       const [row] = await db
-        .select({ role: messages.role, signalId: conversations.signalId })
+        .select({
+          role: messages.role,
+          signalId: conversations.signalId,
+          conversationId: messages.conversationId,
+        })
         .from(messages)
         .innerJoin(conversations, eq(conversations.id, messages.conversationId))
         .where(
@@ -367,7 +398,9 @@ export function createKnowledgeService(options: {
           ),
         );
       model = row?.role !== "user";
-      outside = !!row?.signalId;
+      outside =
+        !!row?.signalId ||
+        (!!row && model && (await researched(row.conversationId)));
     }
     return {
       author: model || earlier?.author === "model" ? "model" : "owner",
@@ -396,7 +429,7 @@ export function createKnowledgeService(options: {
   /** The target and text of a version, checked to be writable. */
   async function prepare(
     projectId: string,
-    origin: { sourceDocumentId: string | null },
+    origin: { sourceDocumentId: string | null; automatic: boolean },
     draft: ProposalDraft,
     { author, outside }: { author: "owner" | "model"; outside: boolean },
   ) {
@@ -408,6 +441,7 @@ export function createKnowledgeService(options: {
       text,
       unverified: author === "model",
       outside,
+      research: origin.automatic,
     });
     const problem = await unwritable(content, target.fields);
     if (problem) return refuse(problem);
@@ -489,7 +523,11 @@ export function createKnowledgeService(options: {
     };
   }
 
-  const after = (version: VersionRow, before: string) =>
+  const after = (
+    { automatic }: Pick<ProposalRow, "automatic">,
+    version: VersionRow,
+    before: string,
+  ) =>
     applyChange(before, {
       mode: version.mode as ChangeMode,
       text: version.text,
@@ -497,6 +535,7 @@ export function createKnowledgeService(options: {
       passage: version.passage,
       unverified: version.author === "model",
       outside: version.outside,
+      research: automatic,
     });
 
   /** The text of the revision a version was written against. */
@@ -647,7 +686,7 @@ export function createKnowledgeService(options: {
           return await conflict("created_moved");
       }
       const before = await baseText(projectId, version);
-      const content = before === null ? null : after(version, before);
+      const content = before === null ? null : after(proposal, version, before);
       if (content === null || textHash(content) !== result)
         return await conflict("target_unavailable");
       const outcome = await write(projectId, version, content);
@@ -746,13 +785,14 @@ export function createKnowledgeService(options: {
       : refuse("request_changed");
   }
 
-  return {
+  const service = {
     source,
 
     /** The sender makes the ID, so a repeated request is stored once. */
     async create(
       projectId: string,
       input: ProposalDraft & { id: string; source: ProposalSource },
+      automatic = false,
     ): Promise<ProposalOutcome> {
       const { id } = input;
       const earlier = await repeated(projectId, input);
@@ -776,6 +816,7 @@ export function createKnowledgeService(options: {
         sourceKind: record?.record ?? null,
         sourceRecordId: record?.id ?? null,
         sourceRecordSeq: record?.seq ?? null,
+        automatic,
       };
       const prepared = await prepare(
         projectId,
@@ -867,7 +908,8 @@ export function createKnowledgeService(options: {
             target.currentRevision === current.expectedRevision
           : !target;
         const before = unchanged ? await baseText(projectId, current) : null;
-        const content = before === null ? null : after(current, before);
+        const content =
+          before === null ? null : after(proposal, current, before);
         if (content === null) {
           const moved = await record(
             proposal,
@@ -1036,6 +1078,7 @@ export function createKnowledgeService(options: {
       return rows.map(({ proposal, current }) => ({
         id: proposal.id,
         state: proposal.state as ProposalState,
+        automatic: proposal.automatic,
         author: current.author as "model" | "owner",
         outside: current.outside,
         kind: current.kind as ProposalKind,
@@ -1082,6 +1125,7 @@ export function createKnowledgeService(options: {
       return {
         id,
         state: proposal.state as ProposalState,
+        automatic: proposal.automatic,
         author: current.author as "model" | "owner",
         source: {
           messageId: proposal.sourceMessageId,
@@ -1123,7 +1167,7 @@ export function createKnowledgeService(options: {
             await documents.open(current.documentId!, projectId)
           )?.content.includes(current.text),
         laterChanged: history.some((event) => event.note === "later_changed"),
-        after: before === null ? null : after(current, before),
+        after: before === null ? null : after(proposal, current, before),
         events: history.map((event) => ({
           version: event.version,
           type: event.type,
@@ -1132,7 +1176,138 @@ export function createKnowledgeService(options: {
         })),
       };
     },
+
+    /**
+     * Saves the assessments of finished research runs that are not saved yet,
+     * oldest first. Repeating it writes nothing twice.
+     */
+    async saveResearch(): Promise<
+      { runId: string; outcome: ProposalOutcome }[]
+    > {
+      const open = await db
+        .select({
+          runId: runs.id,
+          projectId: projects.id,
+          messageId: runs.assistantMessageId,
+        })
+        .from(runs)
+        .innerJoin(projects, eq(projects.id, runs.projectId))
+        .leftJoin(
+          proposals,
+          and(eq(proposals.sourceRunId, runs.id), proposals.automatic),
+        )
+        .where(
+          and(
+            eq(projects.workspaceId, workspaceId),
+            eq(runs.agentVersionId, RESEARCH_AGENT_VERSION),
+            eq(runs.state, "succeeded"),
+            or(
+              isNull(proposals.id),
+              inArray(proposals.state, ["proposed", "approved"]),
+            ),
+          ),
+        )
+        .orderBy(asc(runs.createdAt), asc(runs.id));
+      const saved: { runId: string; outcome: ProposalOutcome }[] = [];
+      for (const { runId, projectId, messageId } of open)
+        saved.push({
+          runId,
+          outcome: await saveAssessment(projectId, runId, messageId!),
+        });
+      return saved;
+    },
   };
+
+  /**
+   * One assessment becomes the text of the project's research document. The
+   * app decides only while that document holds nothing but what the app wrote;
+   * after an edit of the owner the update waits for their review.
+   */
+  async function saveAssessment(
+    projectId: string,
+    runId: string,
+    messageId: string,
+  ): Promise<ProposalOutcome> {
+    // One proposal for each run, also when two processes try.
+    const id = createdId({ proposalId: runId, version: 0 });
+    await documents.reconcile();
+    const record = await researchRecord(db, projectId);
+    if (!(await load(projectId, id))) {
+      const from = await source(projectId, { messageId });
+      if (!from) return refuse("source_unavailable");
+      const request = {
+        id,
+        source: { messageId },
+        text: from.text,
+        kind: "research_note" as const,
+        reason: "Saved by the app after web research.",
+      };
+      const found =
+        record && (await documents.open(record.documentId, projectId));
+      if (found) {
+        const { content } = found;
+        const passage = content
+          .slice(frontMatterBlock(content).length)
+          .replace(/^[\r\n]+/, "");
+        const target = {
+          scope: "project" as const,
+          documentId: record.documentId,
+        };
+        const made = await service.create(
+          projectId,
+          {
+            ...request,
+            target: passage.trim()
+              ? { ...target, mode: "replace", passage }
+              : { ...target, mode: "append" },
+          },
+          true,
+        );
+        if (!made.ok) return made;
+      } else {
+        for (let number = 1; ; number += 1) {
+          const made = await service.create(
+            projectId,
+            {
+              ...request,
+              target: {
+                scope: "project",
+                mode: "create",
+                path: researchPath(number),
+                title: RESEARCH_TITLE,
+              },
+            },
+            true,
+          );
+          if (made.ok) break;
+          if (made.code !== "exists" || number === MAX_RESEARCH_PATHS)
+            return made;
+        }
+      }
+    }
+    const { proposal, current } = (await load(projectId, id))!;
+    if (proposal.state === "approved") return service.apply(projectId, id);
+    const ownText = current.documentId
+      ? record?.documentId === current.documentId &&
+        record.written.has(current.expectedRevision!)
+      : !record;
+    // Version 1 is the app's; a later one is the owner's work.
+    if (proposal.state !== "proposed" || current.version !== 1 || !ownText)
+      return { ok: true, id, state: proposal.state as ProposalState };
+    return service.approve(
+      projectId,
+      id,
+      {
+        version: current.version,
+        textSha256: current.textSha256,
+        path: current.path,
+        expectedRevision: current.expectedRevision,
+      },
+      "Written by the app: the document held no edits of the owner.",
+    );
+  }
+
+  return service;
 }
 
 export type KnowledgeService = ReturnType<typeof createKnowledgeService>;

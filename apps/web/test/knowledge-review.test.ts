@@ -11,6 +11,7 @@ const detail = (
 ): ProposalDetail => ({
   id: "id",
   state: "proposed",
+  automatic: false,
   author: "model",
   source: {
     messageId: "message",

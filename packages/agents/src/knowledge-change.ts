@@ -11,10 +11,20 @@ export type ChangeMode = "create" | "append" | "replace";
 
 export const UNVERIFIED_LABEL = "> May contain a model's words, unverified.";
 
-export const OUTSIDE_LABEL =
+export const OUTSIDE_LABEL = "> From outside, not verified by FounderOS.";
+/** As documents written before web research have it. */
+const EARLIER_OUTSIDE_LABEL =
   "> From a captured signal, not verified by FounderOS.";
 
-const LABELS = [UNVERIFIED_LABEL, OUTSIDE_LABEL];
+export const RESEARCH_LABEL =
+  "> Written by the app after web research. Its sources are not verified by FounderOS.";
+
+const LABELS = [
+  UNVERIFIED_LABEL,
+  OUTSIDE_LABEL,
+  EARLIER_OUTSIDE_LABEL,
+  RESEARCH_LABEL,
+];
 
 /** A browser sends LF only; match and write with the text's own endings. */
 export function matchEndings(content: string, text: string) {
@@ -190,6 +200,11 @@ export type Change = {
   unverified: boolean;
   /** So is text resting on unsupported claims of an outside source. */
   outside?: boolean;
+  /**
+   * An assessment the app itself saves. Its links were already limited to
+   * addresses the search returned, so it stays readable Markdown.
+   */
+  research?: boolean;
 };
 
 /**
@@ -201,9 +216,16 @@ export type Change = {
 export function applyChange(before: string, change: Change): string | null {
   const labels = [
     ...(change.unverified ? [UNVERIFIED_LABEL] : []),
-    ...(change.outside ? [OUTSIDE_LABEL] : []),
+    ...(change.research
+      ? [RESEARCH_LABEL]
+      : change.outside
+        ? [OUTSIDE_LABEL]
+        : []),
   ];
-  const text = change.outside ? markdownBlock(change.text) : change.text;
+  const text =
+    change.outside && !change.research
+      ? markdownBlock(change.text)
+      : change.text;
   const block = [...labels, text].join("\n\n");
   const line = (text: string) => (text.endsWith("\n") ? text : `${text}\n`);
   if (change.mode === "create") {

@@ -64,6 +64,17 @@ export type ChatApiOptions = {
   readonly workspace: () => Promise<{ id: string; dir: string } | null>;
   /** Creates the project's folders. Repeating keeps what is there. */
   readonly prepareProject?: (dir: string, projectId: string) => Promise<void>;
+  /** Gives a new project the owner's profile and preferences. */
+  readonly inheritContext?: (
+    workspace: { id: string; dir: string },
+    projectId: string,
+  ) => Promise<void>;
+  /** Documents of the project near a text in meaning; none if not available. */
+  readonly nearDocuments?: (
+    workspace: { id: string; dir: string },
+    projectId: string,
+    text: string,
+  ) => Promise<string[]>;
   readonly fixtureEnabled: boolean;
   /** Whether live providers may be chosen. Off unless the owner opts in. */
   readonly liveProvidersEnabled?: boolean;
@@ -115,6 +126,8 @@ const renameConversationBody = z.strictObject({
 const createProjectBody = z.strictObject({
   id: uuid,
   name: z.string().trim().min(1).max(100),
+  /** Starts with the owner profile and a copy of the owner's preferences. */
+  inherit: z.boolean().optional(),
 });
 const createBranchBody = z.strictObject({ parentMessageId: uuid });
 const startTurnBody = z.strictObject({
@@ -131,6 +144,8 @@ const startTurnBody = z.strictObject({
     .strictObject({
       add: z.array(uuid).max(100),
       leaveOut: z.array(uuid).max(100),
+      /** Adds the research document and what matches the message. */
+      automatic: z.boolean().optional(),
     })
     .optional(),
 });
@@ -254,11 +269,15 @@ export function createChatApi(options: ChatApiOptions) {
       if (!input) return failure(400, "invalid_input");
       const workspace = await options.workspace();
       if (!workspace) return failure(503, "workspace_unavailable");
+      const { inherit, ...values } = input;
       const outcome = await options
         .projects()
-        .createProject({ ...input, workspaceId: workspace.id });
+        .createProject({ ...values, workspaceId: workspace.id });
       if (outcome.status !== "rejected") {
         await options.prepareProject?.(workspace.dir, outcome.project.id);
+        // Also for a repeated request, whose first try may have ended before.
+        if (inherit)
+          await options.inheritContext?.(workspace, outcome.project.id);
         return json(outcome.status === "created" ? 201 : 200, {
           project: browserProject(outcome.project, redact),
         });
@@ -381,6 +400,10 @@ export function createChatApi(options: ChatApiOptions) {
           current.scope,
           runs.map((run) => run.id),
         );
+        const saves = await options.context().researchSaves(
+          current.scope,
+          runs.map((run) => run.id),
+        );
         const sessions = sessionChoices(runs, messages ?? []);
         return json(200, {
           branch: browserBranch(branch),
@@ -391,6 +414,8 @@ export function createChatApi(options: ChatApiOptions) {
             ...browserRun(run, redact),
             context: browserRunContext(contexts.get(run.id), redact),
             session: sessions.get(run.id) ?? null,
+            research: run.agentVersionId === RESEARCH_AGENT_VERSION,
+            saved: saves.get(run.id) ?? null,
             waitsForProject: waitsForProject(run, liveElsewhere, redact),
           })),
           pendingApprovals: approvals.map((approval) =>
@@ -472,6 +497,17 @@ export function createChatApi(options: ChatApiOptions) {
         const current = await requestScope(request);
         if (current instanceof Response) return current;
         const { workspace } = current;
+        const { automatic, ...chosen } = input.context ?? {
+          add: [],
+          leaveOut: [],
+        };
+        const near =
+          automatic &&
+          (await options.nearDocuments?.(
+            workspace,
+            current.scope,
+            input.content,
+          ));
         const started = await options.conversations().startTurn(
           {
             branchId,
@@ -494,7 +530,13 @@ export function createChatApi(options: ChatApiOptions) {
           await options.enqueue(),
           options
             .context()
-            .selection(input.context ?? { add: [], leaveOut: [] }),
+            .selection(
+              chosen,
+              undefined,
+              automatic
+                ? { message: input.content, ...(near && { near }) }
+                : undefined,
+            ),
         );
         if (started.status !== "started")
           return conversationRefusal(started.reason);

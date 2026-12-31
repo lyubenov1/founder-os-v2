@@ -20,6 +20,8 @@ export type ContextSettings = {
     title: string;
     available: boolean;
   }[];
+  /** The research document, which the app writes. */
+  recordId: string | null;
   limits: { documents: number; bytes: number };
 };
 

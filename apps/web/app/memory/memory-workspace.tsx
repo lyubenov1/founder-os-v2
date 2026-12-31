@@ -391,8 +391,8 @@ export function MemoryWorkspace({
           )}
           {quoted.outside && (
             <p role="note">
-              From a captured signal, not verified by FounderOS. The written
-              text will say so.
+              From outside, not verified by FounderOS. The written text will say
+              so.
             </p>
           )}
           <ProposalForm
@@ -529,7 +529,10 @@ export function MemoryWorkspace({
                 · {stateLabels[item.state]} · {kindLabels[item.kind]}
                 {item.author === "model" &&
                   " · may contain a model’s words, unverified"}
-                {item.outside && " · from a captured signal, not verified"}
+                {item.outside &&
+                  (item.automatic
+                    ? " · saved by the app after web research"
+                    : " · from outside, not verified")}
               </li>
             ))}
           </ul>

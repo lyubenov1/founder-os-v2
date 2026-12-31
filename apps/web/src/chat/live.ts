@@ -19,6 +19,8 @@ import { liveProvidersEnabled } from "./run-spec";
 import { createQueueClient } from "@founderos/worker/queue";
 import { ensureRunQueue, runEnqueuer } from "@founderos/worker/runs";
 import { webDatabase, webOwnerStore } from "../live-auth";
+import { documentsFor } from "../documents/live";
+import { logFailure } from "../log-failure";
 import { webWorkspace } from "../web-workspace";
 import { createChatApi, type ChatApiOptions } from "./api";
 import { createRedactor, sensitiveRoots } from "./projection";
@@ -57,6 +59,26 @@ export const chatOptions: ChatApiOptions = {
   enqueue: webEnqueuer,
   workspace: webWorkspace,
   prepareProject: ensureProjectFolders,
+  inheritContext: async (workspace, projectId) => {
+    const store = chatOptions.context();
+    await store.setOwnerProfile(projectId, true);
+    const { service } = documentsFor(workspace);
+    for (const { documentId, fresh } of await service.copyPreferences(
+      projectId,
+    ))
+      if (fresh)
+        await store.setRole(workspace.id, projectId, documentId, "preference");
+  },
+  nearDocuments: async (workspace, projectId, text) => {
+    try {
+      const { semantic } = documentsFor(workspace);
+      return await semantic.near(workspace.id, projectId, text);
+    } catch (error) {
+      // Words alone still find documents.
+      logFailure("near_documents", error);
+      return [];
+    }
+  },
   fixtureEnabled: fixtureProviderEnabled(),
   liveProvidersEnabled: liveProvidersEnabled(),
   redact: createRedactor(sensitiveRoots()),

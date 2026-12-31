@@ -435,6 +435,7 @@ export function browserRunContext(
       title: redact(item.title),
       role: item.role,
       revision: item.revision,
+      automatic: item.automatic ?? null,
       withheld:
         outcome?.withheld.find((w) => w.documentId === item.documentId)
           ?.reason ?? null,
@@ -445,6 +446,7 @@ export function browserRunContext(
       role,
       reason,
     })),
+    unmatched: manifest.unmatched ?? 0,
     /** Null until the worker has checked the documents. */
     checked: outcome !== null,
     sentCount: outcome?.sent.length ?? 0,

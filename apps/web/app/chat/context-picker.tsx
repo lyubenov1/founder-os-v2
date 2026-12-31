@@ -9,6 +9,8 @@ import {
 export type ContextChoice = {
   add: string[];
   leaveOut: string[];
+  /** Not to add documents that match the message. Absent: they are added. */
+  onlyChosen?: boolean;
   /** Names of added documents, for when one is no longer listed. */
   titles: Record<string, string>;
 };
@@ -169,6 +171,7 @@ export function ContextPicker({
   choice,
   locked,
   overLimit = "what does not fit is left out, and constraints that do not fit stop the turn.",
+  automatic = false,
   onChange,
   onToggle,
 }: {
@@ -179,6 +182,8 @@ export function ContextPicker({
   locked: boolean;
   /** What happens when the documents do not fit. */
   overLimit?: string;
+  /** Whether the app may add documents that match the message. */
+  automatic?: boolean;
   onChange: (update: (choice: ContextChoice) => ContextChoice) => void;
   /** The list was opened or closed. */
   onToggle: () => void;
@@ -237,7 +242,22 @@ export function ContextPicker({
       <summary>
         Context: {included.length}{" "}
         {included.length === 1 ? "document" : "documents"}, {sizeText(bytes)}
+        {automatic && !choice.onlyChosen && ", and what matches your message"}
       </summary>
+      {automatic && (
+        <label>
+          <input
+            type="checkbox"
+            checked={!choice.onlyChosen}
+            disabled={locked}
+            onChange={(event) => {
+              const onlyChosen = !event.target.checked;
+              onChange((kept) => ({ ...kept, onlyChosen }));
+            }}
+          />{" "}
+          Also add this project’s research and documents that match the message
+        </label>
+      )}
       {over && (
         <p role="alert">
           Over the limit of {settings.limits.documents} documents and{" "}
@@ -290,6 +310,7 @@ export function ContextPicker({
             false,
             (on) =>
               onChange((kept) => ({
+                ...kept,
                 add: toggle(kept.add, d.documentId, on),
                 leaveOut: toggle(kept.leaveOut, d.documentId, false),
                 titles: { ...kept.titles, [d.documentId]: d.title },

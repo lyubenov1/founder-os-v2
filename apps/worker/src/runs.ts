@@ -575,7 +575,11 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
                 },
                 ...(earlier && {
                   // Without the earlier findings its questions are open again.
-                  researched: await researchedPlans(db, request.projectId),
+                  researched: await researchedPlans(
+                    db,
+                    request.projectId,
+                    record.documentId,
+                  ),
                   earlier: {
                     // The front matter stays the owner's through every update,
                     // so no link in it came from a search.

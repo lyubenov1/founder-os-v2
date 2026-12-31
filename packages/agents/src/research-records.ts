@@ -81,19 +81,30 @@ export async function researchRecord(
 const MAX_PLANS = 5;
 
 /**
- * What the latest finished research of the project asked, newest first. These
- * lines were written before any search, so they hold no text from outside.
+ * What research asked whose assessment is in this document, newest first.
+ * These lines were written before any search, so they hold no text from
+ * outside.
  */
-export async function researchedPlans(source: Source, projectId: string) {
+export async function researchedPlans(
+  source: Source,
+  projectId: string,
+  documentId: string,
+) {
   const plan = sql<string>`${runEvents.event}->'payload'->>'summary'`;
   const rows = await source
     .select({ plan, at: runs.createdAt })
     .from(runEvents)
     .innerJoin(runs, eq(runs.id, runEvents.runId))
+    .innerJoin(proposals, eq(proposals.sourceRunId, runs.id))
+    .innerJoin(events, eq(events.proposalId, proposals.id))
     .where(
       and(
         eq(runs.projectId, projectId),
-        eq(runs.state, "succeeded"),
+        eq(proposals.automatic, true),
+        eq(proposals.state, "applied"),
+        eq(events.type, "applied"),
+        eq(events.version, 1),
+        eq(events.documentId, documentId),
         eq(runEvents.type, "tool.requested"),
         sql`${runEvents.event}->'payload'->>'toolName' = 'research_plan'`,
       ),
@@ -198,8 +209,7 @@ const MAX_MATCHED_CHARS = 8_000;
 /**
  * The project's documents that share telling words with a message, best first.
  * A word counts for more the fewer documents have it, and one that nearly all
- * have says nothing. A longer word also finds its other endings, as in museum
- * and museums. Scope is a condition of the query that ranks.
+ * have says nothing. A word also finds its plural in s, and the other way. Scope is a condition of the query that ranks.
  */
 export async function matchingDocuments(
   source: Source,
@@ -214,8 +224,9 @@ export async function matchingDocuments(
       select ${documents.id} as id, ${documents.currentRevision} as revision
       from ${documents} where ${readable(workspaceId, projectId, false)}
     ), words as (
-      select word, case when length(word) >= 5 and word ~ '^[[:alpha:]]+$'
-        then to_tsquery('simple', left(word, -1) || ':*')
+      select word, case when length(word) >= 4 and word ~ '^[[:alpha:]]+$'
+        then to_tsquery('simple',
+          word || '|' || word || 's|' || regexp_replace(word, 's$', ''))
         else plainto_tsquery('simple', word) end as query
       from (select distinct unnest(tsvector_to_array(
         to_tsvector('simple', ${message.slice(0, MAX_MATCHED_CHARS)}::text))) as word) as all_words

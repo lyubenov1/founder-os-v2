@@ -53,7 +53,14 @@ const search = (id: string, action?: Event): Event => ({
 });
 const done: Event = {
   type: "response.completed",
-  response: { usage: { input_tokens: 10, output_tokens: 4 } },
+  response: {
+    usage: {
+      input_tokens: 10,
+      input_tokens_details: { cached_tokens: 3 },
+      output_tokens: 4,
+      output_tokens_details: { reasoning_tokens: 2 },
+    },
+  },
 };
 
 it("sends one request that holds only the plan and forbids live websites", async () => {
@@ -136,7 +143,7 @@ it("keeps queries, sources, opened pages and citations in order", async () => {
     stop: null,
     text: "First. Costs 5 €.",
     started: 2,
-    tokens: { input: 10, cached: 0, output: 4, reasoning: 0 },
+    tokens: { input: 10, cached: 3, output: 4, reasoning: 2 },
     actions: [
       {
         type: "search",

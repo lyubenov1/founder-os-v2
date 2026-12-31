@@ -1816,6 +1816,8 @@ describe("research turns", () => {
       if (again.status !== "started") throw new Error(again.reason);
       await runIn(["succeeded"], again.runId);
       expect(sessions[2]).toBeUndefined();
+      // Nothing was saved, so its questions are still open.
+      expect(inputs[1]).not.toHaveProperty("researched");
     } finally {
       await context.setResearch(projectId, false);
       await instance.stop();

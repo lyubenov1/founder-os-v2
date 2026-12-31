@@ -89,7 +89,7 @@ Reply with one JSON object only: {"topic": "...", "questions": ["..."]}.
 The plan is sent to an outside search service. Never put names of the owner or their contacts, credentials, private figures, plans or sentences of the owner's documents in it. Describe the subject in your own words, only as far as a search needs.`;
 
 const planAgainInstructions = `
-- The questions of earlier research are listed above; its findings are kept and will be used again. Do not ask them again in other words. Ask what the owner's message newly raises and what earlier questions did not cover, also if that makes fewer questions than you could ask. Repeat one only if its answer has probably changed since its date, or the message casts doubt on it.`;
+- The questions of earlier research are listed above; its assessment is kept and will be used again. Do not ask them again in other words. Ask what the owner's message newly raises and what earlier questions did not cover, also if that makes fewer questions than you could ask. Repeat one only if it may have stayed unanswered, its answer has probably changed since its date, or the message casts doubt on it.`;
 
 const searchInstructions = `Research the questions with web search and report findings.
 - Cite the source of every factual claim. Prefer primary sources and give dates and figures.

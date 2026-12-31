@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
+  chmod,
   link,
   mkdir,
   mkdtemp,
@@ -486,7 +487,7 @@ describe("starter preferences", () => {
     ]);
   });
 
-  it("keeps a copy at the original's text until the copy is edited", async () => {
+  it("keeps a copy at the original's text while both are the same", async () => {
     const { dir, service, store, at, put } = await setup();
     await service.applyPreferences(texts);
     await service.copyPreferences(second);
@@ -519,12 +520,46 @@ describe("starter preferences", () => {
     await service.reconcile();
     expect(await documentOf(second)).toEqual(settled);
 
-    // An old text that the owner puts back is an edit too.
+    // A copy that differs is the project's own, also with an old text.
     await save(second, started);
     await save(first, "fourth text");
     expect(await copy()).toBe(started);
     await service.reconcile();
     expect(await copy()).toBe(started);
+    // It follows again only once both are the same.
+    await save(first, started);
+    await save(first, "fifth text");
+    expect(await copy()).toBe("fifth text");
+    // The original gone, and back with another text.
+    await unlink(join(dir, at("brain/strategy.md")));
+    await service.reconcile();
+    expect(await copy()).toBe("fifth text");
+  });
+
+  it("saves the original also when a copy cannot be written", async () => {
+    const { dir, service, store, at } = await setup();
+    await service.applyPreferences(texts);
+    await service.copyPreferences(second);
+    const folder = join(dir, at("brain", second));
+    const original = (await store.list(workspaceId)).find(
+      (one) => one.path === at("brain/strategy.md"),
+    )!;
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    await chmod(folder, 0o500);
+    try {
+      expect(
+        await service.save({
+          id: original.id,
+          projectId: first,
+          content: "next text",
+          expectedRevision: original.currentRevision,
+        }),
+      ).toMatchObject({ status: "saved" });
+      expect(errors).toHaveBeenCalled();
+    } finally {
+      await chmod(folder, 0o700);
+      errors.mockRestore();
+    }
   });
 
   it("never follows into a file the owner wrote for the project", async () => {

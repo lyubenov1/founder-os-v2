@@ -679,6 +679,15 @@ describe("a research run", () => {
       () => ({ text: "Found." }),
     ]).run();
     expect(partly.end).toMatchObject({ payload: { usage: UNKNOWN_USAGE } });
+    // A run that failed used something too.
+    const failed = await setup(steps, [
+      search,
+      () => ({ ...search(), stop: "usage_limit" }),
+    ]).run();
+    expect(failed.end).toMatchObject({
+      type: "run.failed",
+      payload: { usage: { tokens: { totalTokens: 2_210 } } },
+    });
   });
 
   it("never continues an earlier session", async () => {

@@ -27,7 +27,11 @@ import {
   type DocumentService,
   type KnowledgeService,
 } from "../src/index.js";
-import { createdId, researchedPlans } from "../src/research-records.js";
+import {
+  createdId,
+  researchedPlans,
+  researchRecord,
+} from "../src/research-records.js";
 import {
   createDatabase,
   createPool,
@@ -742,18 +746,55 @@ describe("automatic context", () => {
   });
 });
 
-it("lists what finished research of the project asked, and nothing else", async () => {
+it("lists what research asked whose assessment is in the document", async () => {
   const mine = await project("Asked");
   const theirs = await project("Asked elsewhere");
   await researched(mine, "One.", "succeeded", "first plan");
+  await knowledge.saveResearch();
   await researched(mine, "Two.", "failed", "failed plan");
   await researched(mine, "Three.", "succeeded", "second plan");
   await researched(theirs, "Four.", "succeeded", "other project");
-  const date = expect.stringMatching(/^\d{4}-\d\d-\d\d$/) as string;
-  expect(await researchedPlans(db, mine)).toEqual([
-    { date, plan: "second plan" },
-    { date, plan: "first plan" },
-  ]);
+  await knowledge.saveResearch();
+  const record = (await researchRecord(db, mine))!;
+  const plans = async () =>
+    (await researchedPlans(db, mine, record.documentId)).map((one) => {
+      expect(one.date).toMatch(/^\d{4}-\d\d-\d\d$/);
+      return one.plan;
+    });
+  expect(await plans()).toEqual(["second plan", "first plan"]);
+  // An update that waits for review is not in the document.
+  const { document: now, content } = (await documents.open(
+    record.documentId,
+    mine,
+  ))!;
+  await documents.save({
+    id: now.id,
+    projectId: mine,
+    content: `${content}\nMy note.\n`,
+    expectedRevision: now.currentRevision,
+  });
+  await researched(mine, "Five.", "succeeded", "waiting plan");
+  await knowledge.saveResearch();
+  expect(await plans()).toEqual(["second plan", "first plan"]);
+});
+
+it("matches plurals and survives odd words", async () => {
+  const id = await project("Odd words");
+  const note = await document(id, "party", "The party pays.");
+  await document(id, "part", "A part of a partner.");
+  await document(id, "other", "Something else.");
+  const match = (message: string) =>
+    matchingDocuments(db, workspace.id, id, message);
+  expect(await match("Which parties and partys?")).toEqual([note.id]);
+  expect(await match("party")).toEqual([note.id]);
+  for (const odd of [
+    "' \\ :* | & ! ( ) <-> \"",
+    "it's:* a\\b x|y",
+    "😀😀😀😀 naïve",
+    "a".repeat(5_000),
+    "s ss sss ssss sssss",
+  ])
+    await expect(match(odd)).resolves.toBeInstanceOf(Array);
 });
 
 it("finds a short note beside a long research document, in another word form", async () => {

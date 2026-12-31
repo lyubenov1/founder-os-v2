@@ -33,6 +33,7 @@ import {
 } from "@founderos/knowledge";
 import { chunkDocument } from "./chunks.js";
 import { heldDocument, holdReason } from "./documents.js";
+import { textHash } from "./knowledge-change.js";
 import { causeCode } from "./sql-state.js";
 import type {
   DocumentChange,
@@ -200,7 +201,9 @@ export function createDocumentService(options: DocumentServiceOptions) {
   const write = <T>(work: () => Promise<T>) =>
     locked(async () => {
       await reconcileLocked();
-      return work();
+      const result = await work();
+      await followPreferences();
+      return result;
     });
 
   function current(document: DocumentRecord): DocumentChange {
@@ -595,7 +598,90 @@ export function createDocumentService(options: DocumentServiceOptions) {
     }
   }
 
-  const reconcile = () => locked(() => reconcileLocked());
+  const reconcile = () =>
+    locked(async () => {
+      await reconcileLocked();
+      await followPreferences();
+    });
+
+  /** What a copy of each revision holds, oldest first, by the newest one. */
+  const copied = new Map<string, string[]>();
+  async function asCopied(document: DocumentRecord) {
+    const key = `${document.id}:${document.currentRevision}`;
+    let texts = copied.get(key);
+    if (!texts) {
+      texts = [];
+      for (const { gitObjectId } of (await store.revisions(document.id))
+        .slice()
+        .reverse())
+        texts.push(
+          textHash(
+            withoutId(
+              decodeUtf8(await readRevision(root, document.scope, gitObjectId)),
+            ),
+          ),
+        );
+      copied.clear();
+      copied.set(key, texts);
+    }
+    return texts;
+  }
+
+  /**
+   * A copy of a preference file takes on each new text of the original until
+   * the owner edits the copy: its revisions are then no longer a run through
+   * those of the original, also when an old text was put back.
+   */
+  async function followPreferences() {
+    const project = await initialProject();
+    if (!project) return;
+    const active = (await store.list(workspaceId)).filter(
+      (document) => document.status === "active",
+    );
+    for (const file of PROJECT_KNOWN_FILES) {
+      const at = (document: DocumentRecord, projectId: string) =>
+        foldName(document.path) === foldName(scopedPath(projectId, file));
+      const original = active.find((document) => at(document, project.id));
+      const copies = active.filter(
+        (document) =>
+          document.scope.kind === "project" &&
+          document.scope.projectId !== project.id &&
+          at(document, document.scope.projectId),
+      );
+      if (!original || copies.length === 0) continue;
+      try {
+        const texts = await asCopied(original);
+        for (const copy of copies) {
+          if (copy.currentRevision === texts.at(-1)) continue;
+          let next = 0;
+          const follows = (await store.revisions(copy.id))
+            .slice()
+            .reverse()
+            .every(({ sha256 }) => {
+              next = texts.indexOf(sha256, next) + 1;
+              return next > 0;
+            });
+          if (!follows) continue;
+          const { content } = await readDocument(
+            root,
+            original.scope,
+            original.path,
+          );
+          const written = await writeDocument({
+            root,
+            scope: copy.scope,
+            path: copy.path,
+            content: withoutId(content),
+            expectedRevision: copy.currentRevision,
+          });
+          if (written.ok) await adopt(copy.scope, written.path, copy.id);
+        }
+      } catch (error) {
+        // The next scan tries again; the write that led here is not undone.
+        console.error("Updating a preference copy failed.", causeCode(error));
+      }
+    }
+  }
 
   const inProject = (document: DocumentRecord, projectId: string) =>
     document.scope.kind === "owner" || document.scope.projectId === projectId;

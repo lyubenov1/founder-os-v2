@@ -485,6 +485,59 @@ describe("starter preferences", () => {
       expect.objectContaining({ file: "brain/strategy.md", fresh: false }),
     ]);
   });
+
+  it("keeps a copy at the original's text until the copy is edited", async () => {
+    const { dir, service, store, at, put } = await setup();
+    await service.applyPreferences(texts);
+    await service.copyPreferences(second);
+    const target = join(dir, at("brain/strategy.md", second));
+    const copy = () => readFile(target, "utf8");
+    const documentOf = async (projectId: typeof first) =>
+      (await store.list(workspaceId)).find(
+        (one) => one.path === at("brain/strategy.md", projectId),
+      )!;
+    const save = async (projectId: typeof first, content: string) => {
+      const { id, currentRevision } = await documentOf(projectId);
+      expect(
+        await service.save({
+          id,
+          projectId,
+          content,
+          expectedRevision: currentRevision,
+        }),
+      ).toMatchObject({ status: "saved" });
+    };
+    const started = await copy();
+
+    // Saved in the app, and changed by another editor, without its identity.
+    await save(first, "second text");
+    expect(await copy()).toBe("second text");
+    await put(at("brain/strategy.md"), "---\nid: mine\n---\nthird text");
+    await service.reconcile();
+    expect(await copy()).toBe("---\n---\nthird text");
+    const settled = await documentOf(second);
+    await service.reconcile();
+    expect(await documentOf(second)).toEqual(settled);
+
+    // An old text that the owner puts back is an edit too.
+    await save(second, started);
+    await save(first, "fourth text");
+    expect(await copy()).toBe(started);
+    await service.reconcile();
+    expect(await copy()).toBe(started);
+  });
+
+  it("never follows into a file the owner wrote for the project", async () => {
+    const { dir, service, at, put } = await setup();
+    await service.applyPreferences(texts);
+    await put(at("brain/strategy.md", second), "own strategy");
+    await service.reconcile();
+    await put(at("brain/strategy.md"), "changed");
+    await service.reconcile();
+    expect(
+      await readFile(join(dir, at("brain/strategy.md", second)), "utf8"),
+    ).toBe("own strategy");
+  });
 });
 
 describe("exclusion", () => {

@@ -542,10 +542,11 @@ export function DocumentsWorkspace({
         </div>
         {project && !project.isInitial && (
           <p>
-            Copied files that are new here are marked as preferences: they go
-            with each chat turn of this project to the provider then chosen,
-            unless you leave them out or they are over the size limit. Editing
-            one starts a new provider session.
+            A copy follows the original until you edit it here. Copied files
+            that are new here are marked as preferences: they go with each chat
+            turn of this project to the provider then chosen, unless you leave
+            them out or they are over the size limit. Editing one starts a new
+            provider session.
           </p>
         )}
       </section>

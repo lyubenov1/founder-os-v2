@@ -200,11 +200,8 @@ export function createDocumentService(options: DocumentServiceOptions) {
   /** The one entry for owner writes. */
   const write = <T>(work: () => Promise<T>) =>
     locked(async () => {
-      const before = await originals();
       await reconcileLocked();
-      const result = await work();
-      await followPreferences(before);
-      return result;
+      return following(work);
     });
 
   function current(document: DocumentRecord): DocumentChange {
@@ -369,6 +366,10 @@ export function createDocumentService(options: DocumentServiceOptions) {
 
   /** `resolving` is a conflicted document the owner asks to settle now. */
   async function reconcileLocked(resolving?: string) {
+    await following(() => scanLocked(resolving));
+  }
+
+  async function scanLocked(resolving?: string) {
     const projects = await options.projects();
     const registered = new Set(projects.map((project) => project.id));
     const scopes: DocumentScope[] = [
@@ -599,12 +600,20 @@ export function createDocumentService(options: DocumentServiceOptions) {
     }
   }
 
-  const reconcile = () =>
-    locked(async () => {
-      const before = await originals();
-      await reconcileLocked();
+  const reconcile = () => locked(() => reconcileLocked());
+
+  /**
+   * Runs what may record a new text of a preference file, and then gives that
+   * text to its copies, also if the rest of the step failed.
+   */
+  async function following<T>(step: () => Promise<T>) {
+    const before = await originals();
+    try {
+      return await step();
+    } finally {
       await followPreferences(before);
-    });
+    }
+  }
 
   /** The initial project's preference files as recorded now. */
   async function originals() {

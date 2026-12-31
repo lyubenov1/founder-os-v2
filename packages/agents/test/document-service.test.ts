@@ -530,10 +530,24 @@ describe("starter preferences", () => {
     await save(first, started);
     await save(first, "fifth text");
     expect(await copy()).toBe("fifth text");
-    // The original gone, and back with another text.
+    // Whatever records the change first: opening it, or a write that fails.
+    await put(at("brain/strategy.md"), "sixth text");
+    await service.open((await documentOf(first)).id, first);
+    expect(await copy()).toBe("sixth text");
+    await put(at("brain/strategy.md"), "seventh text");
+    await expect(
+      service.create({
+        projectId: first,
+        scope: "project",
+        path: "../outside.md",
+        content: "x",
+      }),
+    ).rejects.toThrow();
+    expect(await copy()).toBe("seventh text");
+    // Without the original the copy stays.
     await unlink(join(dir, at("brain/strategy.md")));
     await service.reconcile();
-    expect(await copy()).toBe("fifth text");
+    expect(await copy()).toBe("seventh text");
   });
 
   it("saves the original also when a copy cannot be written", async () => {

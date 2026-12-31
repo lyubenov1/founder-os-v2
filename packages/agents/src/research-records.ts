@@ -209,7 +209,8 @@ const MAX_MATCHED_CHARS = 8_000;
 /**
  * The project's documents that share telling words with a message, best first.
  * A word counts for more the fewer documents have it, and one that nearly all
- * have says nothing. A word also finds its plural in s, and the other way. Scope is a condition of the query that ranks.
+ * have says nothing. A word of four letters or more also finds its plural in s,
+ * and the other way. Scope is a condition of the query that ranks.
  */
 export async function matchingDocuments(
   source: Source,

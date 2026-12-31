@@ -1,3 +1,4 @@
+import { documentBody } from "@founderos/agents";
 import {
   checkRunEventStream,
   CONTRACT_VERSION,
@@ -678,6 +679,15 @@ describe("the next version of an assessment", () => {
     );
     expect(sources.has(url)).toBe(false);
     expect(sources.list()).toEqual([]);
+  });
+
+  it("takes no source from the front matter, which stays the owner's", () => {
+    const text = `---\ntitle: "[ref](<https://unreturned.example/>)"\n---\n\n${first()}`;
+    const sources = createSources();
+    expect(documentBody(text)).toBe(first());
+    sources.recall(documentBody(text), true);
+    expect(sources.has("https://unreturned.example/")).toBe(false);
+    expect(sources.has(url)).toBe(true);
   });
 
   it("reads long hostile text without delay", () => {

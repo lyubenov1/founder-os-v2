@@ -5,7 +5,6 @@ import { schema, type Database } from "@founderos/database/connection";
 import {
   classifyPath,
   foldName,
-  frontMatterBlock,
   isKnowledgeError,
   MAX_FILE_BYTES,
   OWNER_PROFILE_PATH,
@@ -27,7 +26,7 @@ import {
   type RecordRef,
 } from "./knowledge-records.js";
 import { RESEARCH_AGENT_VERSION } from "./conversations.js";
-import { createdId, researchRecord } from "./research-records.js";
+import { createdId, documentBody, researchRecord } from "./research-records.js";
 import { causeCode } from "./sql-state.js";
 
 /*
@@ -512,8 +511,14 @@ export function createKnowledgeService(options: {
     };
   }
 
+  /** Until the owner edits it. Then it is a proposal like any other. */
+  const isAutomatic = (
+    proposal: Pick<ProposalRow, "automatic">,
+    { version }: Pick<VersionRow, "version">,
+  ) => proposal.automatic && version === 1;
+
   const after = (
-    { automatic }: Pick<ProposalRow, "automatic">,
+    proposal: Pick<ProposalRow, "automatic">,
     version: VersionRow,
     before: string,
   ) =>
@@ -524,7 +529,7 @@ export function createKnowledgeService(options: {
       passage: version.passage,
       unverified: version.author === "model",
       outside: version.outside,
-      research: automatic,
+      research: isAutomatic(proposal, version),
     });
 
   /** The text of the revision a version was written against. */
@@ -669,8 +674,17 @@ export function createKnowledgeService(options: {
         if (now?.path !== version.path) return await conflict("target_moved");
       }
       // Also a file of an unrecorded write: that it was ours cannot be shown.
+      // Only an assessment of the app is taken up again, if it is there to the
+      // letter, since no one had been shown its text to put there.
       if (!version.documentId) {
-        if (await documentAt(version.path)) return await conflict("path_taken");
+        const there = await documentAt(version.path);
+        if (
+          there?.status === "active" &&
+          there.currentRevision === result &&
+          isAutomatic(proposal, version)
+        )
+          return await applied(there);
+        if (there) return await conflict("path_taken");
         if (await store.get(workspaceId, createdId(version)))
           return await conflict("created_moved");
       }
@@ -860,7 +874,7 @@ export function createKnowledgeService(options: {
         }
         const prepared = await prepare(
           projectId,
-          proposal,
+          { ...proposal, automatic: false },
           { ...draft, text },
           await classify(projectId, proposal, current),
         );
@@ -1068,7 +1082,7 @@ export function createKnowledgeService(options: {
       return rows.map(({ proposal, current }) => ({
         id: proposal.id,
         state: proposal.state as ProposalState,
-        automatic: proposal.automatic,
+        automatic: isAutomatic(proposal, current),
         author: current.author as "model" | "owner",
         outside: current.outside,
         kind: current.kind as ProposalKind,
@@ -1115,7 +1129,7 @@ export function createKnowledgeService(options: {
       return {
         id,
         state: proposal.state as ProposalState,
-        automatic: proposal.automatic,
+        automatic: isAutomatic(proposal, current),
         author: current.author as "model" | "owner",
         source: {
           messageId: proposal.sourceMessageId,
@@ -1250,9 +1264,7 @@ export function createKnowledgeService(options: {
         record && (await documents.open(record.documentId, projectId));
       if (found) {
         const { content } = found;
-        const passage = content
-          .slice(frontMatterBlock(content).length)
-          .replace(/^[\r\n]+/, "");
+        const passage = documentBody(content);
         const target = {
           scope: "project" as const,
           documentId: record.documentId,

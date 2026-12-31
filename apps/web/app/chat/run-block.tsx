@@ -261,6 +261,8 @@ function SavedResearch({
       Memory
     </a>
   );
+  if (saved?.state === "applied")
+    return <p>You edited this assessment before it was saved. See {review}.</p>;
   if (saved?.state === "undone" || saved?.state === "rejected")
     return (
       <p>This assessment is not in the research document. See {review}.</p>

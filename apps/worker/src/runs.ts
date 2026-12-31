@@ -9,6 +9,7 @@ import {
   renderContextPrompt,
   RESEARCH_AGENT_VERSION,
   researchAllowed,
+  documentBody,
   researchRecord,
   textHash,
   textNotOwn,
@@ -573,7 +574,9 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
                 },
                 ...(earlier && {
                   earlier: {
-                    text: earlier.text,
+                    // The front matter stays the owner's through every update,
+                    // so no link in it came from a search.
+                    text: documentBody(earlier.text),
                     unchanged: record.written.has(textHash(earlier.text)),
                   },
                 }),

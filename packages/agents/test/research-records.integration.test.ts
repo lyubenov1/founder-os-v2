@@ -1,5 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -27,6 +34,7 @@ import {
   runMigrations,
   type Database,
 } from "@founderos/database";
+import { ensureProjectFolders } from "@founderos/knowledge";
 import { createTestDatabase } from "@founderos/database/testing";
 import {
   CONTRACT_VERSION,
@@ -42,6 +50,8 @@ let knowledge: KnowledgeService;
 let teardown: (() => Promise<void>) | undefined;
 /** Makes the next write of a document fail after it happened. */
 let failAfterWrite = false;
+/** Leaves only the file of the next new document, without a record of it. */
+let failBeforeHistory = false;
 function cutOff<T>(written: T) {
   if (!failAfterWrite) return written;
   failAfterWrite = false;
@@ -79,7 +89,18 @@ beforeAll(async () => {
     documents: {
       ...documents,
       save: async (input) => cutOff(await documents.save(input)),
-      create: async (input) => cutOff(await documents.create(input)),
+      create: async (input) => {
+        if (failBeforeHistory) {
+          failBeforeHistory = false;
+          await ensureProjectFolders(workspace.dir, input.projectId!);
+          await writeFile(
+            join(workspace.dir, `projects/${input.projectId}/${input.path}`),
+            input.content,
+          );
+          throw new Error("Connection lost.");
+        }
+        return cutOff(await documents.create(input));
+      },
     },
   });
 });
@@ -414,6 +435,15 @@ describe("the research document", () => {
       ),
     ).toMatchObject({ ok: true, state: "applied" });
     expect(await recordOf(id)).toBe(record);
+    // The owner's version is a proposal like any other: fenced, not called an
+    // assessment of the app, and no save of the research document.
+    expect((await documents.open(mine.id, id))!.content).toContain(
+      "```text\nNarrow.\n```",
+    );
+    expect((await knowledge.detail(id, proposalId))!.automatic).toBe(false);
+    expect(
+      (await context().researchSaves(id, [run.runId])).get(run.runId),
+    ).toMatchObject({ state: "applied", documentId: null });
     const before = (await documents.open(mine.id, id))!.content;
     const last = await researched(id, "Reject.");
     expect(await outcomes()).toEqual(["proposed"]);
@@ -441,6 +471,32 @@ describe("the research document", () => {
     ).toEqual({ status: "research_record" });
     expect(await outcomes()).toEqual(["applied"]);
     expect(await recordOf(id)).toBe(found!.id);
+  });
+
+  it("takes up its first file when a crash left only that, and no other file", async () => {
+    const id = await project("File only");
+    await researched(id, "Investigate.");
+    failBeforeHistory = true;
+    expect(await outcomes()).toEqual(["write_failed"]);
+    expect(await outcomes()).toEqual(["applied"]);
+    expect(await textOf(id)).toContain("Investigate.");
+    const files = async (projectId: string) =>
+      (await createDocumentStore(db).list(workspace.id)).filter((one) =>
+        one.path.startsWith(`projects/${projectId}/knowledge/`),
+      );
+    expect(await files(id)).toHaveLength(1);
+
+    const other = await project("File changed");
+    await researched(other, "Investigate.");
+    failBeforeHistory = true;
+    expect(await outcomes()).toEqual(["write_failed"]);
+    const path = `projects/${other}/knowledge/research-assessment.md`;
+    await writeFile(join(workspace.dir, path), "Mine now.\n");
+    expect(await outcomes()).toEqual(["conflicted"]);
+    expect(await recordOf(other)).toBeNull();
+    expect(await readFile(join(workspace.dir, path), "utf8")).toBe(
+      "Mine now.\n",
+    );
   });
 
   it("does not take the name, and so the mark, of a removed document", async () => {

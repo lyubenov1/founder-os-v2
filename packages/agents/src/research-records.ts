@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { schema, type Database } from "@founderos/database/connection";
-import { foldName } from "@founderos/knowledge";
+import { foldName, frontMatterBlock } from "@founderos/knowledge";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Tx } from "./conversations.js";
 import { readable } from "./documents.js";
@@ -30,6 +30,10 @@ export function createdId(version: { proposalId: string; version: number }) {
     .digest("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
+
+/** A document without its front matter, which may be the owner's. */
+export const documentBody = (content: string) =>
+  content.slice(frontMatterBlock(content).length).replace(/^[\r\n]+/, "");
 
 export type ResearchRecord = {
   documentId: string;
@@ -117,7 +121,7 @@ export async function isResearchDocument(
 export type ResearchSave = {
   proposalId: string;
   state: string;
-  /** The document it was written to, once it was. */
+  /** The research document, once the app's own version was written to it. */
   documentId: string | null;
 };
 
@@ -138,7 +142,11 @@ export async function researchSaves(
     .from(proposals)
     .leftJoin(
       events,
-      and(eq(events.proposalId, proposals.id), eq(events.type, "applied")),
+      and(
+        eq(events.proposalId, proposals.id),
+        eq(events.type, "applied"),
+        eq(events.version, 1),
+      ),
     )
     .where(
       and(

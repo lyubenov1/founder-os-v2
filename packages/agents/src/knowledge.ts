@@ -5,6 +5,7 @@ import { schema, type Database } from "@founderos/database/connection";
 import {
   classifyPath,
   foldName,
+  withWriteLock,
   isKnowledgeError,
   MAX_FILE_BYTES,
   OWNER_PROFILE_PATH,
@@ -164,16 +165,13 @@ export function createKnowledgeService(options: {
         }
       : null;
 
-  // One operation at a time per proposal, so a rejection cannot cross a write.
-  const queue = new Map<string, Promise<unknown>>();
-  function serially<T>(id: string, work: () => Promise<T>): Promise<T> {
-    const next = (queue.get(id) ?? Promise.resolve()).then(work, work);
-    queue.set(
-      id,
-      next.catch(() => undefined),
-    );
-    return next;
-  }
+  /**
+   * One decision at a time, across the web app and the worker, so that neither
+   * an edit nor a rejection can cross an approval and its write. Every write of
+   * a document takes this lock too; the one holding it may take it again.
+   */
+  const exclusively = <T>(work: () => Promise<T>) =>
+    withWriteLock(options.workspaceDir, work);
 
   async function load(projectId: string, id: string) {
     const [row] = await db
@@ -559,7 +557,13 @@ export function createKnowledgeService(options: {
       const moved = await tx
         .update(proposals)
         .set({ state: to })
-        .where(and(eq(proposals.id, proposal.id), eq(proposals.state, from)))
+        .where(
+          and(
+            eq(proposals.id, proposal.id),
+            eq(proposals.version, proposal.version),
+            eq(proposals.state, from),
+          ),
+        )
         .returning({ id: proposals.id });
       if (moved.length === 0) return false;
       await tx.insert(events).values({
@@ -592,6 +596,7 @@ export function createKnowledgeService(options: {
    * however alike, was not recorded as written by this proposal.
    */
   async function written(
+    proposal: ProposalRow,
     version: VersionRow,
     approval: typeof events.$inferSelect,
   ) {
@@ -599,7 +604,17 @@ export function createKnowledgeService(options: {
       workspaceId,
       version.documentId ?? createdId(version),
     );
-    if (!document) return null;
+    if (!document) {
+      // A crash can leave the file alone, without the identity. That it was
+      // ours cannot be shown, except for an assessment of the app that is
+      // there to the letter: no one had been shown its text to put there.
+      if (version.documentId || !isAutomatic(proposal, version)) return null;
+      const there = await documentAt(version.path);
+      return there?.status === "active" &&
+        there.currentRevision === approval.resultSha256
+        ? there
+        : null;
+    }
     // The path also pins the project.
     if (
       !version.documentId &&
@@ -666,25 +681,16 @@ export function createKnowledgeService(options: {
     };
     try {
       await documents.reconcile();
-      const done = await written(version, approval!);
+      const done = await written(proposal, version, approval!);
       if (done) return await applied(done);
       // A renamed target is not the destination that was approved.
       if (version.documentId) {
         const now = await store.get(workspaceId, version.documentId);
         if (now?.path !== version.path) return await conflict("target_moved");
       }
-      // Also a file of an unrecorded write: that it was ours cannot be shown.
-      // Only an assessment of the app is taken up again, if it is there to the
-      // letter, since no one had been shown its text to put there.
+      // Also a file of an unrecorded write that is not shown to be ours.
       if (!version.documentId) {
-        const there = await documentAt(version.path);
-        if (
-          there?.status === "active" &&
-          there.currentRevision === result &&
-          isAutomatic(proposal, version)
-        )
-          return await applied(there);
-        if (there) return await conflict("path_taken");
+        if (await documentAt(version.path)) return await conflict("path_taken");
         if (await store.get(workspaceId, createdId(version)))
           return await conflict("created_moved");
       }
@@ -694,7 +700,7 @@ export function createKnowledgeService(options: {
         return await conflict("target_unavailable");
       const outcome = await write(projectId, version, content);
       if (outcome.status === "saved") return await applied(outcome.document);
-      const raced = await written(version, approval!);
+      const raced = await written(proposal, version, approval!);
       if (raced) return await applied(raced);
       if (outcome.status === "stale") return await conflict("target_changed");
       return await conflict(
@@ -853,7 +859,7 @@ export function createKnowledgeService(options: {
       version: number,
       draft: ProposalDraft,
     ): Promise<ProposalOutcome> {
-      return serially(id, async () => {
+      return exclusively(async () => {
         const found = await load(projectId, id);
         if (!found) return refuse("not_found");
         const { proposal, current } = found;
@@ -890,7 +896,7 @@ export function createKnowledgeService(options: {
       shown: ReviewBinding,
       reason: string,
     ): Promise<ProposalOutcome> {
-      return serially(id, async () => {
+      return exclusively(async () => {
         const found = await load(projectId, id);
         if (!found) return refuse("not_found");
         const { proposal, current } = found;
@@ -970,7 +976,7 @@ export function createKnowledgeService(options: {
 
     /** Tries the write of an approved change again. */
     apply(projectId: string, id: string): Promise<ProposalOutcome> {
-      return serially(id, async () => {
+      return exclusively(async () => {
         const found = await load(projectId, id);
         if (!found) return refuse("not_found");
         if (found.proposal.state === "applied")
@@ -986,7 +992,7 @@ export function createKnowledgeService(options: {
       version: number,
       reason: string,
     ): Promise<ProposalOutcome> {
-      return serially(id, async () => {
+      return exclusively(async () => {
         const found = await load(projectId, id);
         if (!found) return refuse("not_found");
         const { proposal, current } = found;
@@ -998,7 +1004,7 @@ export function createKnowledgeService(options: {
           // A change that already landed is recorded as applied instead.
           await documents.reconcile();
           const approval = await lastEvent(id, "approved");
-          if (await written(current, approval!)) {
+          if (await written(proposal, current, approval!)) {
             await carryOut(projectId, proposal, current);
             return refuse("wrong_state");
           }
@@ -1011,7 +1017,7 @@ export function createKnowledgeService(options: {
 
     /** Only while the document is still as the change left it. */
     undo(projectId: string, id: string): Promise<ProposalOutcome> {
-      return serially(id, async () => {
+      return exclusively(async () => {
         const found = await load(projectId, id);
         if (!found) return refuse("not_found");
         const { proposal, current } = found;

@@ -47,9 +47,13 @@ const workspace = { id: randomUUID(), dir: "" };
 let db: Database;
 let documents: DocumentService;
 let knowledge: KnowledgeService;
+/** As in another process: it shares only the database and the workspace. */
+let other: KnowledgeService;
 let teardown: (() => Promise<void>) | undefined;
 /** Makes the next write of a document fail after it happened. */
 let failAfterWrite = false;
+/** Waits before a step of the first service. */
+let pause: ((step: "reconcile" | "save") => Promise<void>) | undefined;
 /** Leaves only the file of the next new document, without a record of it. */
 let failBeforeHistory = false;
 function cutOff<T>(written: T) {
@@ -80,19 +84,30 @@ beforeAll(async () => {
     store: createDocumentStore(db),
     projects: () => projects.listProjects(workspace.id),
   });
-  knowledge = createKnowledgeService({
+  const shared = {
     db,
     workspaceId: workspace.id,
     workspaceDir: workspace.dir,
     store: createDocumentStore(db),
-    redact: (text) => text,
+    redact: (text: string) => text,
+  };
+  other = createKnowledgeService({ ...shared, documents });
+  knowledge = createKnowledgeService({
+    ...shared,
     documents: {
       ...documents,
-      save: async (input) => cutOff(await documents.save(input)),
+      reconcile: async () => {
+        await documents.reconcile();
+        await pause?.("reconcile");
+      },
+      save: async (input) => {
+        await pause?.("save");
+        return cutOff(await documents.save(input));
+      },
       create: async (input) => {
         if (failBeforeHistory) {
           failBeforeHistory = false;
-          await ensureProjectFolders(workspace.dir, input.projectId!);
+          await ensureProjectFolders(workspace.dir, input.projectId);
           await writeFile(
             join(workspace.dir, `projects/${input.projectId}/${input.path}`),
             input.content,
@@ -471,6 +486,70 @@ describe("the research document", () => {
     ).toEqual({ status: "research_record" });
     expect(await outcomes()).toEqual(["applied"]);
     expect(await recordOf(id)).toBe(found!.id);
+  });
+
+  it.each(["reconcile", "save"] as const)(
+    "lets no decision of another process cross an approval and its write (%s)",
+    async (step) => {
+      const id = await project(`Race ${step}`);
+      await researched(id, "One.");
+      await outcomes();
+      const run = await researched(id, "Two.");
+      const waiting = async () =>
+        (await context().researchSaves(id, [run.runId])).get(run.runId);
+      let reach: () => void = () => {};
+      let open: () => void = () => {};
+      const reached = new Promise<void>((resolve) => (reach = resolve));
+      const gate = new Promise<void>((resolve) => (open = resolve));
+      pause = async (at) => {
+        // With a proposal there, the first reconcile is the one of approve.
+        if (at !== step || !(await waiting())) return;
+        pause = undefined;
+        reach();
+        await gate;
+      };
+      const saving = outcomes();
+      await reached;
+      const { proposalId } = (await waiting())!;
+      const shown = (await other.list(id)).find((one) => one.id === proposalId);
+      expect(shown!.state).toBe(step === "save" ? "approved" : "proposed");
+      const rejecting = other.reject(id, proposalId, 1, "");
+      const editing = other.edit(id, proposalId, 1, {
+        text: "Mine.",
+        kind: "research_note",
+        reason: "",
+        target: {
+          scope: "project",
+          mode: "append",
+          documentId: await recordOf(id),
+        },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      open();
+      expect(await saving).toEqual(["applied"]);
+      expect(await rejecting).toEqual({ ok: false, code: "wrong_state" });
+      expect(await editing).toEqual({ ok: false, code: "wrong_state" });
+      expect(await waiting()).toMatchObject({ state: "applied" });
+      expect((await knowledge.detail(id, proposalId))!.version).toBe(1);
+      expect(await textOf(id)).toContain("Two.");
+      expect(await knowledge.undo(id, proposalId)).toMatchObject({ ok: true });
+    },
+  );
+
+  it("is recorded when the owner rejects a save whose file is already there", async () => {
+    const id = await project("Rejected late");
+    const run = await researched(id, "Investigate.");
+    failBeforeHistory = true;
+    expect(await outcomes()).toEqual(["write_failed"]);
+    const { proposalId } = (await context().researchSaves(id, [run.runId])).get(
+      run.runId,
+    )!;
+    expect(await other.reject(id, proposalId, 1, "")).toEqual({
+      ok: false,
+      code: "wrong_state",
+    });
+    expect(await textOf(id)).toContain("Investigate.");
+    expect(await knowledge.undo(id, proposalId)).toMatchObject({ ok: true });
   });
 
   it("takes up its first file when a crash left only that, and no other file", async () => {

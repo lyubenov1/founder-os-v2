@@ -732,6 +732,8 @@ export function createDocumentService(options: DocumentServiceOptions) {
 
   return {
     reconcile,
+    /** Holds the workspace against every other writer during `work`. */
+    exclusively: locked,
     open,
     conflictLocations,
 

@@ -5,7 +5,6 @@ import { schema, type Database } from "@founderos/database/connection";
 import {
   classifyPath,
   foldName,
-  withWriteLock,
   isKnowledgeError,
   MAX_FILE_BYTES,
   OWNER_PROFILE_PATH,
@@ -168,10 +167,11 @@ export function createKnowledgeService(options: {
   /**
    * One decision at a time, across the web app and the worker, so that neither
    * an edit nor a rejection can cross an approval and its write. Every write of
-   * a document takes this lock too; the one holding it may take it again.
+   * a document takes this lock too, and may do so inside `exclusively`. It has
+   * to be the lock of this very service: the web build can hold the module of
+   * the lock twice, and each copy would wait for the other.
    */
-  const exclusively = <T>(work: () => Promise<T>) =>
-    withWriteLock(options.workspaceDir, work);
+  const { exclusively } = documents;
 
   async function load(projectId: string, id: string) {
     const [row] = await db

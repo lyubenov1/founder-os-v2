@@ -132,7 +132,7 @@ test("a failed first send keeps the chosen context", async ({ page, slot }) => {
   });
 
   const choice = { add: [extra.id], leaveOut: [prefs.id] };
-  expect(await send(page)).toEqual(choice);
+  expect(await send(page)).toEqual({ ...choice, automatic: true });
   await page.waitForURL(/\/chat\/[0-9a-f-]{36}/);
   await expect(message).toHaveValue("fixture:stream");
   // Nothing can be sent before the new conversation has loaded.
@@ -141,7 +141,7 @@ test("a failed first send keeps the chosen context", async ({ page, slot }) => {
   await expect(page.getByRole("checkbox", { name: /prefs/ })).not.toBeChecked();
   await expect(page.getByRole("checkbox", { name: /extra/ })).toBeChecked();
 
-  expect(await send(page)).toEqual(choice);
+  expect(await send(page)).toEqual({ ...choice, automatic: true });
   await expect(page.getByRole("button", { name: "Run again" })).toBeVisible();
   // The choice was for that turn only.
   await expect(page.getByRole("checkbox", { name: /prefs/ })).toBeChecked();
@@ -184,7 +184,11 @@ test("a context choice that no longer applies is dropped with a note", async ({
 
   // While the settings cannot be read, the server decides.
   await page.route("**/api/context*", (route) => route.abort(), { times: 1 });
-  expect(await send(page)).toEqual({ add: [extra.id], leaveOut: [prefs.id] });
+  expect(await send(page)).toEqual({
+    add: [extra.id],
+    leaveOut: [prefs.id],
+    automatic: true,
+  });
   await expect(
     page.getByText("A constraint cannot be left out of a turn."),
   ).toBeVisible();
@@ -200,7 +204,7 @@ test("a context choice that no longer applies is dropped with a note", async ({
   // Nothing is sent until the owner sends again.
   await expect(page.getByRole("button", { name: "Run again" })).toHaveCount(0);
 
-  expect(await send(page)).toEqual({ add: [], leaveOut: [] });
+  expect(await send(page)).toEqual({ add: [], leaveOut: [], automatic: true });
   await expect(page.getByRole("button", { name: "Run again" })).toBeVisible();
   await expect(note).toHaveCount(0);
 });
@@ -255,7 +259,11 @@ test("a left-out document stays left out with its draft", async ({
   await page.reload();
   await expect(page.getByText(/^Context: 0 documents,/)).toBeVisible();
   await expect(note).toHaveCount(0);
-  expect(await send(page)).toEqual({ add: [], leaveOut: [prefs.id] });
+  expect(await send(page)).toEqual({
+    add: [],
+    leaveOut: [prefs.id],
+    automatic: true,
+  });
 });
 
 test("the constraint note goes away when it stops being true", async ({
@@ -406,7 +414,7 @@ test("Send checks a choice against the settings of now", async ({
   await expect(button).toBeDisabled();
   answer();
   await expect(page.getByRole("button", { name: "Run again" })).toBeVisible();
-  expect(turns).toEqual([{ add: [], leaveOut: [prefs.id] }]);
+  expect(turns).toEqual([{ add: [], leaveOut: [prefs.id], automatic: true }]);
 });
 
 for (const succeeds of [true, false]) {
@@ -573,7 +581,7 @@ test("the choice cannot change while the first message creates its conversation"
   await expect(row).toBeDisabled();
   release();
   expect(((await sent).postDataJSON() as { context: unknown }).context).toEqual(
-    { add: [], leaveOut: [] },
+    { add: [], leaveOut: [], automatic: true },
   );
   await expect(page.getByRole("button", { name: "Run again" })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /prefs/ })).toBeEnabled();
@@ -596,13 +604,21 @@ test("a document added for one turn does not go with the next message", async ({
   await page.getByRole("checkbox", { name: /extra/ }).check();
   await page.getByRole("checkbox", { name: /prefs/ }).uncheck();
   const release = await hold(page, "**/turns*", "POST", "continue");
-  expect(await send(page)).toEqual({ add: [extra.id], leaveOut: [prefs.id] });
+  expect(await send(page)).toEqual({
+    add: [extra.id],
+    leaveOut: [prefs.id],
+    automatic: true,
+  });
   await message.fill("fixture:stream two");
   release();
   await expect(page.getByRole("button", { name: "Run again" })).toHaveCount(2);
   await expect(message).toHaveValue("fixture:stream two");
   // What was left out stays out.
-  expect(await send(page)).toEqual({ add: [], leaveOut: [prefs.id] });
+  expect(await send(page)).toEqual({
+    add: [],
+    leaveOut: [prefs.id],
+    automatic: true,
+  });
 });
 
 test("a message is said to be kept only where it is", async ({
@@ -651,7 +667,7 @@ test("a choice changed while a first send fails stays with the message", async (
   const message = page.getByRole("textbox", { name: "Message" });
   await message.fill("fixture:stream one");
   const release = await hold(page, "**/turns*", "POST", "abort");
-  expect(await send(page)).toEqual({ add: [], leaveOut: [] });
+  expect(await send(page)).toEqual({ add: [], leaveOut: [], automatic: true });
   if (!(await page.getByRole("checkbox", { name: /prefs/ }).isVisible()))
     await page.getByText(/^Context: 1 document,/).click();
   await page.getByRole("checkbox", { name: /prefs/ }).uncheck();
@@ -809,5 +825,9 @@ test("the composer forecasts a new session, and the document list filters", asyn
   await expect(
     page.getByRole("checkbox", { name: /gamma-notes/ }),
   ).toBeVisible();
-  expect(await send(page)).toEqual({ add: [beta.id], leaveOut: [] });
+  expect(await send(page)).toEqual({
+    add: [beta.id],
+    leaveOut: [],
+    automatic: true,
+  });
 });

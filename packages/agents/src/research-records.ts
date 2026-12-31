@@ -198,20 +198,25 @@ const MAX_MATCHED_CHARS = 8_000;
 /**
  * The project's documents that share telling words with a message, best first.
  * A word counts for more the fewer documents have it, and one that nearly all
- * have says nothing. Scope is a condition of the query that ranks.
+ * have says nothing. A longer word also finds its other endings, as in museum
+ * and museums. Scope is a condition of the query that ranks.
  */
 export async function matchingDocuments(
   source: Source,
   workspaceId: string,
   projectId: string,
   message: string,
+  /** Whether a document may be added; others do not set the bar for it. */
+  isOpen: (id: string) => boolean = () => true,
 ): Promise<string[]> {
   const found = await source.execute<{ id: string; score: number }>(sql`
     with scope as materialized (
       select ${documents.id} as id, ${documents.currentRevision} as revision
       from ${documents} where ${readable(workspaceId, projectId, false)}
     ), words as (
-      select word, plainto_tsquery('simple', word) as query
+      select word, case when length(word) >= 5 and word ~ '^[[:alpha:]]+$'
+        then to_tsquery('simple', left(word, -1) || ':*')
+        else plainto_tsquery('simple', word) end as query
       from (select distinct unnest(tsvector_to_array(
         to_tsvector('simple', ${message.slice(0, MAX_MATCHED_CHARS)}::text))) as word) as all_words
       where length(word) >= 3 order by length(word) desc, word limit ${MAX_WORDS}
@@ -232,9 +237,10 @@ export async function matchingDocuments(
       and (known.total <= 3 or known.having_it <= 0.8 * known.total))
     order by score desc, hits.id
   `);
+  const open = found.rows.filter((row) => isOpen(row.id));
   // Far behind the best match is no match.
-  const best = Number(found.rows[0]?.score ?? 0);
-  return found.rows
+  const best = Number(open[0]?.score ?? 0);
+  return open
     .filter((row) => Number(row.score) >= best / 4)
     .map((row) => row.id);
 }

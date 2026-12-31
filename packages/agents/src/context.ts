@@ -689,6 +689,7 @@ export function createContextStore(db: Database) {
               workspaceId,
               projectId,
               automatic.message,
+              isOpen,
             )),
             ...(automatic.near ?? []),
           ]);

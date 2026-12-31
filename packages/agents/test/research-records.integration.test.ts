@@ -755,3 +755,30 @@ it("lists what finished research of the project asked, and nothing else", async 
     { date, plan: "first plan" },
   ]);
 });
+
+it("finds a short note beside a long research document, in another word form", async () => {
+  const id = await project("Museums");
+  const note = await document(id, "talks", "Two museums search by hand.");
+  await document(id, "garden", "Tomatoes need water in July.");
+  await researched(
+    id,
+    "What did we conclude about the museum idea, what are my own limits and strategy, and was there anything suspicious in the research?",
+  );
+  await knowledge.saveResearch();
+  const started = await turn(
+    id,
+    "What did we conclude about the museum idea, what are my own limits and strategy, and was there anything suspicious in the research?",
+  );
+  const manifest = (
+    await context().forRuns(workspace.id, id, [started.runId])
+  ).get(started.runId)!.manifest;
+  expect(
+    manifest.items.map(({ documentId, automatic }) => [
+      documentId === note.id ? "talks" : "other",
+      automatic,
+    ]),
+  ).toEqual([
+    ["other", "record"],
+    ["talks", "match"],
+  ]);
+});

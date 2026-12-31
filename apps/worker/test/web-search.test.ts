@@ -136,7 +136,7 @@ it("keeps queries, sources, opened pages and citations in order", async () => {
     stop: null,
     text: "First. Costs 5 €.",
     started: 2,
-    tokens: { input: 10, output: 4 },
+    tokens: { input: 10, cached: 0, output: 4, reasoning: 0 },
     actions: [
       {
         type: "search",

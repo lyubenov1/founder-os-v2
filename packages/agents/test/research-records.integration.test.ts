@@ -27,7 +27,7 @@ import {
   type DocumentService,
   type KnowledgeService,
 } from "../src/index.js";
-import { createdId } from "../src/research-records.js";
+import { createdId, researchedPlans } from "../src/research-records.js";
 import {
   createDatabase,
   createPool,
@@ -207,6 +207,7 @@ async function researched(
   projectId: string,
   text: string,
   state: "succeeded" | "failed" = "succeeded",
+  plan?: string,
 ) {
   await context().setResearch(projectId, true);
   const started = await turn(projectId, "Is it worth it?", { research: true });
@@ -229,6 +230,18 @@ async function researched(
       type: "session.started",
       payload: { providerId: "fixture", resumed: false, modelId: null },
     },
+    ...(plan === undefined
+      ? []
+      : ["web_search", "research_plan"].map((toolName) => ({
+          ...base,
+          type: "tool.requested",
+          payload: {
+            toolCallId: toolName,
+            toolName,
+            kind: "other",
+            summary: toolName === "research_plan" ? plan : "from outside",
+          },
+        }))),
     {
       ...base,
       type: "message.completed",
@@ -727,4 +740,18 @@ describe("automatic context", () => {
     const { runId } = await turn(id, "thanks please continue '); drop table");
     expect(await items(runId)).toEqual([]);
   });
+});
+
+it("lists what finished research of the project asked, and nothing else", async () => {
+  const mine = await project("Asked");
+  const theirs = await project("Asked elsewhere");
+  await researched(mine, "One.", "succeeded", "first plan");
+  await researched(mine, "Two.", "failed", "failed plan");
+  await researched(mine, "Three.", "succeeded", "second plan");
+  await researched(theirs, "Four.", "succeeded", "other project");
+  const date = expect.stringMatching(/^\d{4}-\d\d-\d\d$/) as string;
+  expect(await researchedPlans(db, mine)).toEqual([
+    { date, plan: "second plan" },
+    { date, plan: "first plan" },
+  ]);
 });

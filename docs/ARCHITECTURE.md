@@ -246,7 +246,7 @@ After a research run succeeds, the app saves its assessment to one document of t
 
 - It is a [proposal](#knowledge-review) that the app itself makes and, in one case only, approves: when the document is new, or its current text is exactly one the app wrote. A proposal counts as the app's by a mark that no request can set, and only until the owner edits it; from then on it is a proposal like any other. Once the owner has changed the document, an update waits on `/memory` for the owner's decision.
 - Each version stays in the document's history and can be undone. A save that a crash cut off is tried again after the next research run and when the worker starts, and is not written twice.
-- The document carries the outside label, cannot be marked as a constraint or preference, also not before its save is recorded, and neither its text nor its sources reach a planning step or a search. A reply from a conversation with research counts as outside text when it is proposed for another document.
+- The document carries the outside label, cannot be marked as a constraint or preference, also not before its save is recorded, and neither its text nor its sources reach a planning step or a search. Planning is given only the questions that the last five finished runs asked, which were written before any search, so that it can ask what is still open. A reply from a conversation with research counts as outside text when it is proposed for another document.
 - The next assessment gets the earlier one as quoted data, with its sources under new numbers if the app wrote the text, and is asked to say what changed. Planning does not see it, so a later run may repeat a search.
 
 ## Safety rules

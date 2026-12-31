@@ -51,7 +51,12 @@ export type SearchResult = {
   actions: SearchAction[];
   /** Searches, opened pages and finds that were started. */
   started: number;
-  tokens: { input: number; output: number } | null;
+  tokens: {
+    input: number;
+    cached: number;
+    output: number;
+    reasoning: number;
+  } | null;
   durationMs: number;
 };
 
@@ -268,7 +273,15 @@ export async function searchWeb(request: SearchRequest): Promise<SearchResult> {
           const input = count(usage.input_tokens);
           const output = count(usage.output_tokens);
           if (input !== null && output !== null)
-            result.tokens = { input, output };
+            result.tokens = {
+              input,
+              cached:
+                count(object(usage.input_tokens_details).cached_tokens) ?? 0,
+              output,
+              reasoning:
+                count(object(usage.output_tokens_details).reasoning_tokens) ??
+                0,
+            };
           return end(event.type === "response.completed" ? null : "incomplete");
         }
         case "response.failed":

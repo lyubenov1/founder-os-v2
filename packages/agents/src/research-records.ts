@@ -16,6 +16,8 @@ const {
   knowledgeProposals: proposals,
   knowledgeProposalVersions: versions,
   knowledgeProposalEvents: events,
+  runEvents,
+  runs,
 } = schema;
 
 type Source = Database | Tx;
@@ -73,6 +75,35 @@ export async function researchRecord(
       ),
     ),
   };
+}
+
+/** How many finished runs planning looks back on. */
+const MAX_PLANS = 5;
+
+/**
+ * What the latest finished research of the project asked, newest first. These
+ * lines were written before any search, so they hold no text from outside.
+ */
+export async function researchedPlans(source: Source, projectId: string) {
+  const plan = sql<string>`${runEvents.event}->'payload'->>'summary'`;
+  const rows = await source
+    .select({ plan, at: runs.createdAt })
+    .from(runEvents)
+    .innerJoin(runs, eq(runs.id, runEvents.runId))
+    .where(
+      and(
+        eq(runs.projectId, projectId),
+        eq(runs.state, "succeeded"),
+        eq(runEvents.type, "tool.requested"),
+        sql`${runEvents.event}->'payload'->>'toolName' = 'research_plan'`,
+      ),
+    )
+    .orderBy(desc(runs.createdAt), desc(runEvents.seq))
+    .limit(MAX_PLANS);
+  return rows.map((row) => ({
+    date: row.at.toISOString().slice(0, 10),
+    plan: row.plan,
+  }));
 }
 
 /**

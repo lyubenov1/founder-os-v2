@@ -4,6 +4,7 @@ import {
   CONTRACT_VERSION,
   parseAgentEvent,
   UNKNOWN_USAGE,
+  type Usage,
   type AgentEvent,
   type AgentProvider,
   type AgentRequest,
@@ -231,7 +232,12 @@ it("shortens only the longest findings, and never drops one", () => {
   });
 });
 
-type Step = { reply?: string; events?: Partial<AgentEvent>[]; hang?: boolean };
+type Step = {
+  reply?: string;
+  events?: Partial<AgentEvent>[];
+  hang?: boolean;
+  usage?: Usage;
+};
 
 /** An inner provider that answers each session in turn. */
 function setup(
@@ -285,7 +291,7 @@ function setup(
       yield {
         ...base,
         type: "run.completed",
-        payload: { usage: UNKNOWN_USAGE },
+        payload: { usage: step.usage ?? UNKNOWN_USAGE },
       } as AgentEvent;
     };
     return Promise.resolve({
@@ -632,6 +638,49 @@ describe("a research run", () => {
     expect(second.execute).toHaveBeenCalledTimes(1);
   });
 
+  it("reports what all steps used, or nothing when one does not say", async () => {
+    const usage = (inputTokens: number, outputTokens: number): Usage => ({
+      cost: { status: "unknown" },
+      tokens: {
+        status: "reported",
+        scope: "turn",
+        inputTokens,
+        cachedInputTokens: 1,
+        outputTokens,
+        reasoningOutputTokens: 2,
+        totalTokens: inputTokens + outputTokens,
+      },
+    });
+    const steps = [
+      { reply: plan(["Q?"]), usage: usage(100, 10) },
+      { reply: "Narrow.", usage: usage(200, 20) },
+    ];
+    const search = () => ({
+      text: "Found.",
+      tokens: { input: 1_000, cached: 5, output: 50, reasoning: 7 },
+    });
+    const all = await setup(steps, [search, search]).run();
+    expect(all.end).toMatchObject({
+      type: "run.completed",
+      payload: {
+        usage: {
+          tokens: {
+            inputTokens: 2_300,
+            cachedInputTokens: 12,
+            outputTokens: 130,
+            reasoningOutputTokens: 18,
+            totalTokens: 2_430,
+          },
+        },
+      },
+    });
+    const partly = await setup(steps, [
+      search,
+      () => ({ text: "Found." }),
+    ]).run();
+    expect(partly.end).toMatchObject({ payload: { usage: UNKNOWN_USAGE } });
+  });
+
   it("never continues an earlier session", async () => {
     const t = setup([], []);
     const outcome = await t.provider.research(
@@ -712,6 +761,7 @@ describe("the next version of an assessment", () => {
       {
         planPrompt: "p",
         own: nothing,
+        researched: [{ date: "2026-12-31", plan: "ASKED-BEFORE" }],
         earlier: {
           text: `EARLIER-ASSESSMENT ${first()}`,
           unchanged: true,
@@ -722,6 +772,8 @@ describe("the next version of an assessment", () => {
     if (started.status !== "started") throw new Error(started.status);
     for await (const event of started.events) void event;
     expect(t.prompts[0]).not.toContain("EARLIER-ASSESSMENT");
+    expect(t.prompts[0]).toContain('"plan":"ASKED-BEFORE"');
+    expect(JSON.stringify(t.searches)).not.toContain("ASKED-BEFORE");
     // Neither its words nor the addresses and titles of its sources.
     expect(t.searches).toHaveLength(2);
     for (const part of ["EARLIER-ASSESSMENT", "seen.example", "Prices"])

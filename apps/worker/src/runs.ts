@@ -10,6 +10,7 @@ import {
   RESEARCH_AGENT_VERSION,
   researchAllowed,
   documentBody,
+  researchedPlans,
   researchRecord,
   textHash,
   textNotOwn,
@@ -573,6 +574,8 @@ export async function startRunSupervisor(options: RunSupervisorOptions) {
                   documents: own.map((one) => one.text),
                 },
                 ...(earlier && {
+                  // Without the earlier findings its questions are open again.
+                  researched: await researchedPlans(db, request.projectId),
                   earlier: {
                     // The front matter stays the owner's through every update,
                     // so no link in it came from a search.

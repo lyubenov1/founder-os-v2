@@ -20,6 +20,7 @@ import {
   type DocumentService,
   type KnowledgeService,
 } from "../src/index.js";
+import { createdId } from "../src/research-records.js";
 import {
   createDatabase,
   createPool,
@@ -41,6 +42,11 @@ let knowledge: KnowledgeService;
 let teardown: (() => Promise<void>) | undefined;
 /** Makes the next write of a document fail after it happened. */
 let failAfterWrite = false;
+function cutOff<T>(written: T) {
+  if (!failAfterWrite) return written;
+  failAfterWrite = false;
+  throw new Error("Connection lost.");
+}
 
 beforeAll(async () => {
   const fixture = await createTestDatabase();
@@ -72,14 +78,8 @@ beforeAll(async () => {
     redact: (text) => text,
     documents: {
       ...documents,
-      save: async (input) => {
-        const saved = await documents.save(input);
-        if (failAfterWrite) {
-          failAfterWrite = false;
-          throw new Error("Connection lost.");
-        }
-        return saved;
-      },
+      save: async (input) => cutOff(await documents.save(input)),
+      create: async (input) => cutOff(await documents.create(input)),
     },
   });
 });
@@ -355,6 +355,105 @@ describe("the research document", () => {
     ).toHaveLength(2);
   });
 
+  it("takes no request of a client for its own, whatever ID it has", async () => {
+    const id = await project("Claimed");
+    const run = await researched(id, "Investigate.");
+    // The ID an earlier version of the app derived from the visible run ID.
+    const claimed = createdId({ proposalId: run.runId, version: 0 });
+    const planted = await knowledge.create(id, {
+      id: claimed,
+      source: { messageId: run.userMessage.id },
+      text: "Is it worth it?",
+      kind: "fact",
+      reason: "",
+      target: {
+        scope: "project",
+        mode: "create",
+        path: "knowledge/planted.md",
+        title: "Planted",
+      },
+    });
+    expect(planted).toMatchObject({ ok: true, state: "proposed" });
+    expect(await outcomes()).toEqual(["applied"]);
+    expect((await knowledge.detail(id, claimed))!.state).toBe("proposed");
+    expect(await textOf(id)).toContain("Investigate.");
+  });
+
+  it("does not take over a document the owner sent an update to", async () => {
+    const id = await project("Retargeted");
+    await researched(id, "Investigate.");
+    await outcomes();
+    const record = await recordOf(id);
+    const mine = await document(id, "mine", "My own words.\n");
+    await edit(id, (text) => `${text}\nMy note.\n`);
+    const run = await researched(id, "Narrow.");
+    expect(await outcomes()).toEqual(["proposed"]);
+    const { proposalId } = (await context().researchSaves(id, [run.runId])).get(
+      run.runId,
+    )!;
+    expect(
+      await knowledge.edit(id, proposalId, 1, {
+        text: "Narrow.",
+        kind: "research_note",
+        reason: "",
+        target: { scope: "project", mode: "append", documentId: mine.id },
+      }),
+    ).toMatchObject({ ok: true });
+    const shown = (await knowledge.detail(id, proposalId))!;
+    expect(
+      await knowledge.approve(
+        id,
+        proposalId,
+        {
+          version: shown.version,
+          textSha256: shown.textSha256,
+          path: shown.target.path,
+          expectedRevision: shown.target.expectedRevision,
+        },
+        "",
+      ),
+    ).toMatchObject({ ok: true, state: "applied" });
+    expect(await recordOf(id)).toBe(record);
+    const before = (await documents.open(mine.id, id))!.content;
+    const last = await researched(id, "Reject.");
+    expect(await outcomes()).toEqual(["proposed"]);
+    expect((await documents.open(mine.id, id))!.content).toBe(before);
+    expect(await textOf(id)).toContain("My note.");
+    const waiting = (await context().researchSaves(id, [last.runId])).get(
+      last.runId,
+    )!;
+    expect(await knowledge.reject(id, waiting.proposalId, 1, "")).toMatchObject(
+      { ok: true },
+    );
+  });
+
+  it("cannot be marked while its save is not recorded yet", async () => {
+    const id = await project("Unrecorded");
+    await researched(id, "From outside.");
+    failAfterWrite = true;
+    expect(await outcomes()).toEqual(["write_failed"]);
+    expect(await recordOf(id)).toBeNull();
+    const [found] = (await createDocumentStore(db).list(workspace.id)).filter(
+      (one) => one.path === `projects/${id}/knowledge/research-assessment.md`,
+    );
+    expect(
+      await context().setRole(workspace.id, id, found!.id, "constraint"),
+    ).toEqual({ status: "research_record" });
+    expect(await outcomes()).toEqual(["applied"]);
+    expect(await recordOf(id)).toBe(found!.id);
+  });
+
+  it("does not take the name, and so the mark, of a removed document", async () => {
+    const id = await project("Removed");
+    const mine = await document(id, "research-assessment", "Mine.\n");
+    await context().setRole(workspace.id, id, mine.id, "preference");
+    await rm(join(workspace.dir, mine.path));
+    await documents.reconcile();
+    await researched(id, "From outside.");
+    expect(await outcomes()).toEqual(["applied"]);
+    expect(await recordOf(id)).not.toBe(mine.id);
+  });
+
   it("saves nothing of a run that failed", async () => {
     const id = await project("Failed");
     await researched(id, "Half a finding.", "failed");
@@ -390,6 +489,35 @@ describe("the research document", () => {
       outside: true,
     });
     expect(detail.after).toContain("```text\nFrom outside.\n```");
+  });
+});
+
+describe("a new project's inherited context", () => {
+  it("appears at once, is finished by a repeat, and undoes no later choice", async () => {
+    const id = await project("Inherits");
+    const path = `projects/${id}/knowledge/style.md`;
+    const failing = context().inherit(id, async () => {
+      await document(id, "style", "Short.\n");
+      throw new Error("synthetic crash");
+    });
+    await expect(failing).rejects.toThrow("synthetic crash");
+    expect(await context().view(workspace.id, id)).toMatchObject({
+      ownerProfile: false,
+      marks: [],
+    });
+    await context().inherit(id, () => Promise.resolve([path]));
+    expect(await context().view(workspace.id, id)).toMatchObject({
+      ownerProfile: true,
+      marks: [{ title: "style", role: "preference" }],
+    });
+    await context().setOwnerProfile(id, false);
+    let copied = false;
+    await context().inherit(id, () => {
+      copied = true;
+      return Promise.resolve([path]);
+    });
+    expect(copied).toBe(false);
+    expect((await context().view(workspace.id, id)).ownerProfile).toBe(false);
   });
 });
 

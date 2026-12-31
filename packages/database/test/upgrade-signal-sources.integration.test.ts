@@ -99,10 +99,10 @@ describe("upgrading to recorded sources", () => {
     const after = await read();
     for (const table of tables) {
       const column = table === "conversations" ? "signal_id" : "source_run_id";
-      // A proposal keeps its own columns; they are the same as before.
+      // A proposal keeps its own columns, and an old one is never the app's.
       expect(after[table]).toEqual(
         table === "knowledge_proposals"
-          ? before[table]
+          ? { ...before[table], automatic: false }
           : { ...before[table], [column]: null },
       );
     }

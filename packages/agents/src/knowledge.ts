@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { schema, type Database } from "@founderos/database/connection";
@@ -27,7 +27,7 @@ import {
   type RecordRef,
 } from "./knowledge-records.js";
 import { RESEARCH_AGENT_VERSION } from "./conversations.js";
-import { researchRecord } from "./research-records.js";
+import { createdId, researchRecord } from "./research-records.js";
 import { causeCode } from "./sql-state.js";
 
 /*
@@ -126,17 +126,6 @@ const researchPath = (number: number) =>
 const MAX_RESEARCH_PATHS = 20;
 
 const refuse = (code: ProposalRefusal) => ({ ok: false as const, code });
-
-/**
- * The identity a create gives its new document. No other write uses it, so a
- * document that has it was made by this version.
- */
-function createdId(version: { proposalId: string; version: number }) {
-  const hex = createHash("sha256")
-    .update(`${version.proposalId}:${version.version}`)
-    .digest("hex");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
-}
 
 /** The path in the workspace of a document to be created. */
 const targetPath = (
@@ -837,8 +826,9 @@ export function createKnowledgeService(options: {
           .values({ proposalId: id, version: 1, ...prepared.values });
         return true;
       });
-      // The same request, sent twice at once.
-      if (!stored) return (await repeated(projectId, input))!;
+      // The same request, sent twice at once, or a run that is saved already.
+      if (!stored)
+        return (await repeated(projectId, input)) ?? refuse("wrong_state");
       return { ok: true, id, state: "proposed" };
     },
 
@@ -1228,15 +1218,29 @@ export function createKnowledgeService(options: {
     runId: string,
     messageId: string,
   ): Promise<ProposalOutcome> {
-    // One proposal for each run, also when two processes try.
-    const id = createdId({ proposalId: runId, version: 0 });
     await documents.reconcile();
     const record = await researchRecord(db, projectId);
-    if (!(await load(projectId, id))) {
+    // Found by the mark that only the app sets, never by an ID, which a
+    // request could have used first. The database keeps it to one for a run.
+    const savedAs = async () => {
+      const [row] = await db
+        .select({ id: proposals.id })
+        .from(proposals)
+        .where(
+          and(
+            eq(proposals.sourceRunId, runId),
+            eq(proposals.projectId, projectId),
+            proposals.automatic,
+          ),
+        );
+      return row?.id;
+    };
+    let id = await savedAs();
+    if (!id) {
       const from = await source(projectId, { messageId });
       if (!from) return refuse("source_unavailable");
       const request = {
-        id,
+        id: randomUUID(),
         source: { messageId },
         text: from.text,
         kind: "research_note" as const,
@@ -1265,7 +1269,16 @@ export function createKnowledgeService(options: {
         );
         if (!made.ok) return made;
       } else {
+        // Also not the name of a removed document, whose identity and marks
+        // would come back with it.
+        const used = new Set(
+          (await store.list(workspaceId)).map((one) => foldName(one.path)),
+        );
         for (let number = 1; ; number += 1) {
+          const path = foldName(
+            `projects/${projectId}/${researchPath(number)}`,
+          );
+          if (used.has(path) && number < MAX_RESEARCH_PATHS) continue;
           const made = await service.create(
             projectId,
             {
@@ -1285,6 +1298,7 @@ export function createKnowledgeService(options: {
         }
       }
     }
+    id = (await savedAs())!;
     const { proposal, current } = (await load(projectId, id))!;
     if (proposal.state === "approved") return service.apply(projectId, id);
     const ownText = current.documentId

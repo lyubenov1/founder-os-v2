@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { schema, type Database } from "@founderos/database/connection";
+import { foldName } from "@founderos/knowledge";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Tx } from "./conversations.js";
 import { readable } from "./documents.js";
@@ -12,10 +14,22 @@ const {
   documents,
   documentChunks,
   knowledgeProposals: proposals,
+  knowledgeProposalVersions: versions,
   knowledgeProposalEvents: events,
 } = schema;
 
 type Source = Database | Tx;
+
+/**
+ * The identity a create gives its new document. No other write uses it, so a
+ * document that has it was made by this version.
+ */
+export function createdId(version: { proposalId: string; version: number }) {
+  const hex = createHash("sha256")
+    .update(`${version.proposalId}:${version.version}`)
+    .digest("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
 
 export type ResearchRecord = {
   documentId: string;
@@ -38,6 +52,8 @@ export async function researchRecord(
         eq(proposals.projectId, projectId),
         eq(proposals.automatic, true),
         eq(events.type, "applied"),
+        // A later version is the owner's own work, wherever they put it.
+        eq(events.version, 1),
         eq(documents.projectId, projectId),
         eq(documents.status, "active"),
       ),
@@ -53,6 +69,49 @@ export async function researchRecord(
       ),
     ),
   };
+}
+
+/**
+ * Whether the app made the document for research, also while the save is not
+ * recorded yet, after a rename, and for one that is no longer the current one.
+ */
+export async function isResearchDocument(
+  source: Source,
+  projectId: string,
+  document: { id: string; path: string },
+) {
+  const rows = await source
+    .select({
+      proposalId: versions.proposalId,
+      version: versions.version,
+      path: versions.path,
+      mode: versions.mode,
+      written: events.documentId,
+    })
+    .from(versions)
+    .innerJoin(proposals, eq(proposals.id, versions.proposalId))
+    .leftJoin(
+      events,
+      and(
+        eq(events.proposalId, versions.proposalId),
+        eq(events.version, versions.version),
+        eq(events.type, "applied"),
+      ),
+    )
+    .where(
+      and(
+        eq(proposals.projectId, projectId),
+        eq(proposals.automatic, true),
+        eq(versions.version, 1),
+      ),
+    );
+  return rows.some(
+    (row) =>
+      row.written === document.id ||
+      (row.mode === "create" &&
+        (createdId(row) === document.id ||
+          foldName(row.path) === foldName(document.path))),
+  );
 }
 
 export type ResearchSave = {

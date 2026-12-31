@@ -702,15 +702,22 @@ describe("the next version of an assessment", () => {
       {
         planPrompt: "p",
         own: nothing,
-        earlier: { text: "EARLIER-ASSESSMENT", unchanged: true },
+        earlier: {
+          text: `EARLIER-ASSESSMENT ${first()}`,
+          unchanged: true,
+        },
       },
       new AbortController().signal,
     );
     if (started.status !== "started") throw new Error(started.status);
     for await (const event of started.events) void event;
     expect(t.prompts[0]).not.toContain("EARLIER-ASSESSMENT");
-    expect(JSON.stringify(t.searches)).not.toContain("EARLIER-ASSESSMENT");
-    expect(t.prompts[1]).toContain('{"assessment":"EARLIER-ASSESSMENT"}');
+    // Neither its words nor the addresses and titles of its sources.
+    expect(t.searches).toHaveLength(2);
+    for (const part of ["EARLIER-ASSESSMENT", "seen.example", "Prices"])
+      expect(JSON.stringify(t.searches)).not.toContain(part);
+    expect(t.prompts[1]).toContain('{"assessment":"EARLIER-ASSESSMENT');
+    expect(t.prompts[1]).toContain("seen.example");
     expect(t.prompts[1]).toContain("What changed");
   });
 });

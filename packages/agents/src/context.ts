@@ -20,6 +20,7 @@ import {
 import { MAX_PROMPT_CHARS, type Tx } from "./conversations.js";
 import { readable } from "./documents.js";
 import {
+  isResearchDocument,
   matchingDocuments,
   researchRecord,
   researchSaves,
@@ -484,8 +485,8 @@ export function createContextStore(db: Database) {
 
     /**
      * Marks or unmarks a document. Only an active one of the project is marked,
-     * and never the research document: it holds text from outside, and the app
-     * changes it.
+     * and never one the app made for research: it holds text from outside, and
+     * the app changes it.
      */
     async setRole(
       workspaceId: string,
@@ -506,11 +507,8 @@ export function createContextStore(db: Database) {
           await tx.delete(marks).where(where);
           return true;
         }
-        record =
-          (await researchRecord(tx, projectId))?.documentId === documentId;
-        if (record) return false;
         const [document] = await tx
-          .select({ id: documents.id })
+          .select({ id: documents.id, path: documents.path })
           .from(documents)
           .where(
             and(
@@ -522,6 +520,8 @@ export function createContextStore(db: Database) {
           found = false;
           return false;
         }
+        record = await isResearchDocument(tx, projectId, document);
+        if (record) return false;
         if (mark?.role === role) return false;
         await tx
           .insert(marks)
@@ -543,6 +543,50 @@ export function createContextStore(db: Database) {
         .insert(settings)
         .values({ projectId, revision: 0, ownerProfile: false, research })
         .onConflictDoUpdate({ target: settings.projectId, set: { research } });
+    },
+
+    /**
+     * Gives a new project the owner profile, and marks its copies of the
+     * owner's preference files. `copy` makes them and names their paths. All
+     * settings appear at once, so a project that has any is left as it is: a
+     * repeated request finishes what a crash cut off and undoes no choice.
+     */
+    async inherit(projectId: string, copy: () => Promise<string[]>) {
+      const settled = async (source: Source) =>
+        (
+          await source
+            .select({ id: settings.projectId })
+            .from(settings)
+            .where(eq(settings.projectId, projectId))
+        ).length > 0;
+      if (await settled(db)) return;
+      const paths = await copy();
+      await db.transaction(async (tx) => {
+        const added = await tx
+          .insert(settings)
+          .values({ projectId, revision: 1, ownerProfile: true })
+          .onConflictDoNothing()
+          .returning({ id: settings.projectId });
+        if (added.length === 0) return;
+        const copies = await tx
+          .select({ documentId: documents.id })
+          .from(documents)
+          .where(
+            and(
+              eq(documents.projectId, projectId),
+              eq(documents.status, "active"),
+              inArray(documents.path, paths),
+            ),
+          );
+        if (copies.length > 0)
+          await tx.insert(marks).values(
+            copies.map(({ documentId }) => ({
+              projectId,
+              documentId,
+              role: "preference",
+            })),
+          );
+      });
     },
 
     async setOwnerProfile(projectId: string, enabled: boolean) {

@@ -208,10 +208,6 @@ export function createResearchProvider(config: {
     const deadline = Date.now() + limits.maxDurationMs;
     const signal = AbortSignal.any([outer, cancelled.signal]);
     const sources = createSources();
-    // Only the assessment sees it: it holds the owner's context.
-    const earlier =
-      inputs.earlier &&
-      sources.recall(inputs.earlier.text, inputs.earlier.unchanged);
     const findings: string[] = [];
     let calls = 0;
 
@@ -536,7 +532,11 @@ export function createResearchProvider(config: {
         message: `${stopErrors[stop.stop as "time_limit"][1]} The assessment uses what was found until then.`,
       });
 
-    // Assess.
+    // Assess. Only now is the earlier assessment read, sources included: it
+    // holds the owner's context, and no search may be given any of it.
+    const earlier =
+      inputs.earlier &&
+      sources.recall(inputs.earlier.text, inputs.earlier.unchanged);
     yield* step("research", `Assessing the findings of ${used} searches`);
     const carried = carry();
     if (cut)

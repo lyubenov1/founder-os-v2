@@ -11,7 +11,10 @@ import {
   type ProjectStore,
   type RunStore,
 } from "@founderos/agents";
-import { ensureProjectFolders } from "@founderos/knowledge";
+import {
+  ensureProjectFolders,
+  PROJECT_KNOWN_FILES,
+} from "@founderos/knowledge";
 import { loadDatabaseConfig } from "@founderos/database/connection";
 import { localWebConfig } from "@founderos/security";
 import { fixtureProviderEnabled } from "@founderos/worker/fixture-provider";
@@ -60,14 +63,10 @@ export const chatOptions: ChatApiOptions = {
   workspace: webWorkspace,
   prepareProject: ensureProjectFolders,
   inheritContext: async (workspace, projectId) => {
-    const store = chatOptions.context();
-    await store.setOwnerProfile(projectId, true);
-    const { service } = documentsFor(workspace);
-    for (const { documentId, fresh } of await service.copyPreferences(
-      projectId,
-    ))
-      if (fresh)
-        await store.setRole(workspace.id, projectId, documentId, "preference");
+    await chatOptions.context().inherit(projectId, async () => {
+      await documentsFor(workspace).service.copyPreferences(projectId);
+      return PROJECT_KNOWN_FILES.map((file) => `projects/${projectId}/${file}`);
+    });
   },
   nearDocuments: async (workspace, projectId, text) => {
     try {

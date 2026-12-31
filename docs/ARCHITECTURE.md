@@ -227,11 +227,11 @@ Each checkout owns its database containers, volume, network, loopback ports and 
 
 Off until the owner allows it for a project on the Documents page, and started only by a message that asks for it. Turning it off also stops turns that still wait. It needs the ChatGPT plan connection. `apps/worker/src/research/` runs it as three steps of one run:
 
-| Step                                                                    | The owner's documents and messages                                               | Text from outside            | Can search |
-| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------- | ---------- |
-| Plan: Codex, new session                                                | yes, without replies and without documents that took in a reply or captured text | no                           | no         |
-| Search: requests to the OpenAI Responses API with its `web_search` tool | no, only the checked plan                                                        | yes                          | yes        |
-| Assess: Codex, new session                                              | yes                                                                              | the findings, as quoted data | no         |
+| Step                                                                    | The owner's documents and messages                                               | Text from outside                            | Can search |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------- | ---------- |
+| Plan: Codex, new session                                                | yes, without replies and without documents that took in a reply or captured text | no                                           | no         |
+| Search: requests to the OpenAI Responses API with its `web_search` tool | no, only the checked plan                                                        | yes: the follow-up gets the earlier findings | yes        |
+| Assess: Codex, new session                                              | yes                                                                              | the findings, as quoted data                 | no         |
 
 - **A query counts as public.** The provider may pass it to other search services. So a request that can search never holds a document, file, message or session. Before the plan leaves, the app drops questions that match simple patterns: contact details, key-like strings, common ways to write a path, numbers of three digits or more that also stand in a document or message (years excepted), and words quoted from them (8 in a row from a document or title, 12 from a message; a shorter document or earlier message whole from two words, a shorter title from four). These are heuristics, not a guarantee: other spellings pass. This cannot recognize a private fact in new words, so research is not for secrets.
 - **Pages** come from the provider's index (`external_web_access: false`). No live website is opened. Only an address the search service returned becomes a link in an assessment; any other is plain text. Later chat replies are not filtered this way.
@@ -244,9 +244,9 @@ Off until the owner allows it for a project on the Documents page, and started o
 
 After a research run succeeds, the app saves its assessment to one document of the project, `knowledge/research-assessment.md` or the next free name. The model has no part in the write: it names no file and gets no tool for it.
 
-- It is a [proposal](#knowledge-review) that the app itself makes and, in one case only, approves: when the document is new, or its current text is exactly one the app wrote. Once the owner has changed the document, an update waits on `/memory` for the owner's decision.
+- It is a [proposal](#knowledge-review) that the app itself makes and, in one case only, approves: when the document is new, or its current text is exactly one the app wrote. A proposal counts as the app's by a mark that no request can set, and only until the owner edits it. Once the owner has changed the document, an update waits on `/memory` for the owner's decision.
 - Each version stays in the document's history and can be undone. A save that a crash cut off is tried again after the next research run and when the worker starts, and is not written twice.
-- The document carries the outside label, cannot be marked as a constraint or preference, and never reaches the step that plans searches. A reply from a conversation with research counts as outside text when it is proposed for another document.
+- The document carries the outside label, cannot be marked as a constraint or preference, also not before its save is recorded, and neither its text nor its sources reach a planning step or a search. A reply from a conversation with research counts as outside text when it is proposed for another document.
 - The next assessment gets the earlier one as quoted data, with its sources under new numbers if the app wrote the text, and is asked to say what changed. Planning does not see it, so a later run may repeat a search.
 
 ## Safety rules

@@ -190,9 +190,10 @@ export function createSources() {
      * search, and it comes without its source numbers.
      */
     recall(text: string, unchanged: boolean) {
-      const [body = "", list = ""] = text.split(
-        /\n## Sources\n(?![^]*\n## Sources\n)/,
-      );
+      const heading = "\n## Sources\n";
+      const at = text.lastIndexOf(heading);
+      const body = at < 0 ? text : text.slice(0, at);
+      const list = at < 0 ? "" : text.slice(at + heading.length);
       const titles = new Map(
         [...list.matchAll(builtLink)].map(([, label, address]) => [
           plainAddress(written(address!)),

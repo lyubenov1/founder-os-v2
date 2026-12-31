@@ -129,10 +129,27 @@ test("an update of a research document the owner changed waits for review", asyn
   await panel.getByRole("checkbox", { name: "Allow web research" }).click();
   await expect(panel.getByText("Context settings saved.")).toBeVisible();
   await page.goto(`${slot.origin}/chat`);
+  // The page reads the first save just before the app approves it.
+  let early = 0;
+  await page.route(/\/api\/branches\/[^/?]+(\?|$)/, async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    const body = (await response.json()) as {
+      runs?: { saved?: { state: string; documentId: string | null } | null }[];
+    };
+    for (const run of body.runs ?? [])
+      if (run.saved?.state === "applied" && early < 2) {
+        early += 1;
+        run.saved = { ...run.saved, state: "proposed", documentId: null };
+      }
+    return route.fulfill({ response, json: body });
+  });
   await ask(page, "Is this idea worth it?", true);
-  await page
-    .getByRole("link", { name: "research assessment" })
-    .click({ timeout: 30_000 });
+  const link = page.getByRole("link", { name: "research assessment" });
+  await expect(link).toBeVisible({ timeout: 30_000 });
+  expect(early).toBe(2);
+  await page.unrouteAll({ behavior: "wait" });
+  await link.click();
   const text = page.getByRole("textbox", { name: "Markdown text" });
   await text.fill(`${await text.inputValue()}\nMy own note.\n`);
   await page.getByRole("button", { name: "Save", exact: true }).click();

@@ -219,6 +219,8 @@ export function ActionPreview({
 /** How often, and how many times, the page asks whether an assessment is saved. */
 const SAVE_CHECK_MS = 1_500;
 const SAVE_CHECKS = 10;
+/** Every save is a proposal for a moment; one that stays so waits for review. */
+const PROPOSED_CHECKS = 3;
 
 /** Where the assessment of a research run was saved, shortly after its end. */
 function SavedResearch({
@@ -232,8 +234,9 @@ function SavedResearch({
   onCheck: () => void;
 }) {
   const [checks, setChecks] = useState(0);
+  const proposed = saved?.state === "proposed";
   const waiting =
-    (!saved || saved.state === "approved") && checks < SAVE_CHECKS;
+    (!saved || proposed || saved.state === "approved") && checks < SAVE_CHECKS;
   useEffect(() => {
     if (!waiting) return;
     const timer = setTimeout(() => {
@@ -242,7 +245,8 @@ function SavedResearch({
     }, SAVE_CHECK_MS);
     return () => clearTimeout(timer);
   }, [waiting, checks, onCheck]);
-  if (waiting) return <p>Saving the assessment…</p>;
+  if (waiting && !(proposed && checks >= PROPOSED_CHECKS))
+    return <p>Saving the assessment…</p>;
   const query = new URLSearchParams({ project: projectId });
   if (saved?.state === "applied" && saved.documentId) {
     query.set("document", saved.documentId);
